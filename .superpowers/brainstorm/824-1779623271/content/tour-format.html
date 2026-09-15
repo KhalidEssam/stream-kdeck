@@ -1,0 +1,140 @@
+<h2>Guided Tour Format</h2>
+<p class="subtitle">How should each tour step look on screen?</p>
+
+<div class="cards">
+
+  <!-- Option A: Spotlight Overlay -->
+  <div class="card" data-choice="spotlight" onclick="toggleSelect(this)">
+    <div class="card-image" style="background:#0F0F14;padding:16px;border-radius:8px;position:relative;height:280px;overflow:hidden">
+      <!-- Fake phone screen -->
+      <div style="background:#1A1A2E;border-radius:10px;padding:10px;position:relative;z-index:1">
+        <div style="display:flex;gap:6px;align-items:center;margin-bottom:8px">
+          <div style="color:#fff;font-size:11px;font-weight:700">KDeck</div>
+          <div style="margin-left:auto;background:#333;border-radius:4px;padding:2px 6px;font-size:9px;color:#aaa">Plugins</div>
+          <div style="font-size:12px">⚙</div>
+          <div style="background:#1e3a2a;border-radius:4px;padding:2px 5px;font-size:9px;color:#44FF88">● Connected</div>
+        </div>
+        <div style="display:flex;gap:4px;margin-bottom:8px">
+          <div style="flex:1;background:#5B4FE8;border-radius:5px;padding:4px;text-align:center;font-size:9px;color:#fff">AI Tools</div>
+          <div style="flex:1;background:#222;border-radius:5px;padding:4px;text-align:center;font-size:9px;color:#888">Apps</div>
+          <div style="flex:1;background:#222;border-radius:5px;padding:4px;text-align:center;font-size:9px;color:#888">Media</div>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:4px">
+          <div style="width:28%;background:#1E2A3A;border-radius:8px;padding:8px 4px;text-align:center">
+            <div style="font-size:14px">✍️</div><div style="font-size:8px;color:#aaa;margin-top:2px">Write</div>
+          </div>
+          <div style="width:28%;background:#1E2A3A;border-radius:8px;padding:8px 4px;text-align:center">
+            <div style="font-size:14px">📝</div><div style="font-size:8px;color:#aaa;margin-top:2px">Summarize</div>
+          </div>
+          <div style="width:28%;background:#1E2A3A;border-radius:8px;padding:8px 4px;text-align:center">
+            <div style="font-size:14px">🔍</div><div style="font-size:8px;color:#aaa;margin-top:2px">Search</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Dark overlay with hole -->
+      <div style="position:absolute;inset:0;background:rgba(0,0,0,0.72);z-index:2;border-radius:10px"></div>
+
+      <!-- "Hole" over the tab bar area -->
+      <div style="position:absolute;top:52px;left:20px;right:20px;height:28px;background:#5B4FE8;border-radius:6px;z-index:3;box-shadow:0 0 0 3px #7A70FF"></div>
+
+      <!-- Tooltip -->
+      <div style="position:absolute;top:86px;left:20px;right:20px;z-index:4;background:#1E1E30;border:1px solid #5B4FE8;border-radius:10px;padding:10px">
+        <div style="font-size:10px;font-weight:700;color:#fff;margin-bottom:3px">Switch between tabs</div>
+        <div style="font-size:9px;color:#9898B0;line-height:1.4">AI Tools, Apps, and Media each show a different set of controls for your workflow.</div>
+        <div style="display:flex;justify-content:space-between;margin-top:8px;align-items:center">
+          <div style="font-size:8px;color:#555">Step 2 of 5</div>
+          <div style="display:flex;gap:4px">
+            <div style="background:#2A2A45;border-radius:4px;padding:2px 7px;font-size:8px;color:#aaa">← Back</div>
+            <div style="background:#5B4FE8;border-radius:4px;padding:2px 7px;font-size:8px;color:#fff">Next →</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Skip button -->
+      <div style="position:absolute;top:10px;right:12px;z-index:5;font-size:8px;color:#888;background:rgba(0,0,0,0.5);padding:2px 6px;border-radius:4px">Skip tour</div>
+    </div>
+    <div class="card-body">
+      <h3>A — Spotlight Overlay</h3>
+      <p>Darkened screen with a glowing highlight around the element being explained. Tooltip appears nearby. High visual focus — user knows exactly what to look at.</p>
+    </div>
+  </div>
+
+  <!-- Option B: Bottom Sheet Steps -->
+  <div class="card" data-choice="bottom-sheet" onclick="toggleSelect(this)">
+    <div class="card-image" style="background:#0F0F14;padding:16px;border-radius:8px;position:relative;height:280px;overflow:hidden">
+      <!-- Fake phone screen, normal state -->
+      <div style="background:#1A1A2E;border-radius:10px;padding:10px">
+        <div style="display:flex;gap:6px;align-items:center;margin-bottom:8px">
+          <div style="color:#fff;font-size:11px;font-weight:700">KDeck</div>
+          <div style="margin-left:auto;background:#333;border-radius:4px;padding:2px 6px;font-size:9px;color:#aaa">Plugins</div>
+          <div style="font-size:12px">⚙</div>
+          <div style="background:#1e3a2a;border-radius:4px;padding:2px 5px;font-size:9px;color:#44FF88">● Connected</div>
+        </div>
+        <div style="display:flex;gap:4px;margin-bottom:8px">
+          <div style="flex:1;background:#5B4FE8;border-radius:5px;padding:4px;text-align:center;font-size:9px;color:#fff">AI Tools</div>
+          <div style="flex:1;background:#222;border-radius:5px;padding:4px;text-align:center;font-size:9px;color:#888">Apps</div>
+          <div style="flex:1;background:#222;border-radius:5px;padding:4px;text-align:center;font-size:9px;color:#888">Media</div>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:4px">
+          <div style="width:28%;background:#1E2A3A;border-radius:8px;padding:8px 4px;text-align:center">
+            <div style="font-size:14px">✍️</div><div style="font-size:8px;color:#aaa;margin-top:2px">Write</div>
+          </div>
+          <div style="width:28%;background:#1E2A3A;border-radius:8px;padding:8px 4px;text-align:center">
+            <div style="font-size:14px">📝</div><div style="font-size:8px;color:#aaa;margin-top:2px">Summarize</div>
+          </div>
+          <div style="width:28%;background:#1E2A3A;border-radius:8px;padding:8px 4px;text-align:center">
+            <div style="font-size:14px">🔍</div><div style="font-size:8px;color:#aaa;margin-top:2px">Search</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Floating bottom sheet (tour card) -->
+      <div style="position:absolute;bottom:0;left:0;right:0;background:#1A1A2E;border-top-left-radius:16px;border-top-right-radius:16px;padding:14px;border-top:2px solid #5B4FE8;z-index:10">
+        <!-- Step dots -->
+        <div style="display:flex;gap:4px;justify-content:center;margin-bottom:8px">
+          <div style="width:6px;height:6px;border-radius:3px;background:#555"></div>
+          <div style="width:18px;height:6px;border-radius:3px;background:#5B4FE8"></div>
+          <div style="width:6px;height:6px;border-radius:3px;background:#555"></div>
+          <div style="width:6px;height:6px;border-radius:3px;background:#555"></div>
+          <div style="width:6px;height:6px;border-radius:3px;background:#555"></div>
+        </div>
+        <div style="font-size:11px;font-weight:700;color:#fff;margin-bottom:4px">Your AI Tile Grid</div>
+        <div style="font-size:9px;color:#9898B0;line-height:1.5">Tap any tile to instantly run that AI tool on your clipboard. Hold it to pin, remove, or customize the icon.</div>
+        <div style="display:flex;gap:6px;margin-top:10px">
+          <div style="flex:1;background:#2A2A45;border-radius:6px;padding:5px;text-align:center;font-size:9px;color:#888">Skip tour</div>
+          <div style="flex:2;background:#5B4FE8;border-radius:6px;padding:5px;text-align:center;font-size:9px;color:#fff;font-weight:700">Next →</div>
+        </div>
+      </div>
+    </div>
+    <div class="card-body">
+      <h3>B — Persistent Bottom Sheet</h3>
+      <p>A card that slides up from the bottom while the app stays fully visible. Step dots show progress. Less intrusive — the user can see the actual UI while reading about it.</p>
+    </div>
+  </div>
+
+  <!-- Option C: Full-screen Slides -->
+  <div class="card" data-choice="fullscreen" onclick="toggleSelect(this)">
+    <div class="card-image" style="background:#0F0F14;padding:16px;border-radius:8px;position:relative;height:280px;overflow:hidden">
+      <div style="background:#0F0F14;border-radius:10px;padding:14px;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center">
+        <div style="font-size:32px;margin-bottom:10px">🟣</div>
+        <div style="color:#fff;font-size:12px;font-weight:700;margin-bottom:6px">Your Tile Grid</div>
+        <div style="color:#9898B0;font-size:9px;line-height:1.5;max-width:180px;margin-bottom:14px">Tap any tile to run that AI action on whatever's in your clipboard. Results appear instantly.</div>
+        <div style="display:flex;gap:4px;margin-bottom:12px">
+          <div style="width:6px;height:6px;border-radius:3px;background:#555"></div>
+          <div style="width:18px;height:6px;border-radius:3px;background:#5B4FE8"></div>
+          <div style="width:6px;height:6px;border-radius:3px;background:#555"></div>
+          <div style="width:6px;height:6px;border-radius:3px;background:#555"></div>
+          <div style="width:6px;height:6px;border-radius:3px;background:#555"></div>
+        </div>
+        <div style="background:#5B4FE8;border-radius:8px;padding:6px 20px;font-size:9px;color:#fff;font-weight:700;margin-bottom:6px">Next →</div>
+        <div style="font-size:8px;color:#555">Skip tour</div>
+      </div>
+    </div>
+    <div class="card-body">
+      <h3>C — Full-screen Slides</h3>
+      <p>Each step takes the whole screen with an icon, title, and description. Clean and focused but the user can't see the real UI — they're reading about it, not looking at it.</p>
+    </div>
+  </div>
+
+</div>

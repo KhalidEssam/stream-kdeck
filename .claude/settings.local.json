@@ -112,7 +112,16 @@
       "Bash(python -c \"import sys,json; d=json.load\\(sys.stdin\\); print\\(json.dumps\\(d.get\\('scripts',{}\\), indent=2\\)\\)\")",
       "Bash(python -c \"import sys,json; d=json.load\\(sys.stdin\\); print\\('main:', d.get\\('main'\\)\\); print\\('deps:', list\\(d.get\\('dependencies',{}\\).keys\\(\\)\\)\\)\")",
       "Bash(Select-Object FullName)",
-      "PowerShell(cmd /c \"dir /a /b D:\\\\BMC\\\\stream-deck\\\\node_modules\\\\active-win\")"
+      "PowerShell(cmd /c \"dir /a /b D:\\\\BMC\\\\stream-deck\\\\node_modules\\\\active-win\")",
+      "PowerShell(cd \"D:\\\\BMC\\\\stream-deck\"; $gitDir = git rev-parse --git-dir; $gitCommon = git rev-parse --git-common-dir; Write-Host \"GIT_DIR: $gitDir\"; Write-Host \"GIT_COMMON: $gitCommon\"; Write-Host \"Branch: $\\(git branch --show-current\\)\")",
+      "Bash(cat apps/agent/jest.config.js)",
+      "Bash(cat apps/agent/jest.config.ts)",
+      "Bash(cat apps/agent/jest.config.json)",
+      "Bash(npx nx *)",
+      "Bash(python -c \"import sys,json; d=json.load\\(sys.stdin\\); print\\(d.get\\('scripts',{}\\)\\)\")",
+      "Bash(scripts/start-server.sh *)",
+      "Bash(awk '/describe\\\\\\(.*buildSpotlightPath/,/^describe\\\\\\(/ {if \\(/it\\\\\\(/\\) count++} END {print \"buildSpotlightPath tests:\", count}' apps/mobile/src/components/__tests__/GuidedTour.helpers.test.ts)",
+      "Bash(awk '/describe\\\\\\(.*resolveTooltipStyle/,/^$/ {if \\(/it\\\\\\(/\\) count++} END {print \"resolveTooltipStyle tests:\", count}' apps/mobile/src/components/__tests__/GuidedTour.helpers.test.ts)"
     ]
   },
   "enableAllProjectMcpServers": true,
