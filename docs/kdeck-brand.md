@@ -39,7 +39,11 @@ Use the web variables in `apps/web/app/globals.css` and native palette in `apps/
 
 Draw a precise device silhouette with a beveled edge, shallow key travel, outline glyphs and a single active key. The signal lines trace the connection between phone and computer. Place them behind the product or between the brand and form, away from text. Keep work areas still.
 
-On the homepage, the three illustrative presets switch the same eight positions. They demonstrate possible layouts and never send desktop commands. The Remotion Player runs a 36-frame sequence at 30 fps. Legends come in over 450 ms, then one key presses and releases. The illustration settles on a readable frame. Use the same SVG for initial paint and reduced motion. Keep Remotion out of the native bundle.
+On the homepage, the three illustrative presets share eight key positions. Each key demonstrates a possible mapping and never sends a desktop command. Activating one by touch, mouse or keyboard highlights the key and explains the outcome below the phone. Keep the explanation visible until the next selection.
+
+The Remotion Player runs a 36-frame sequence at 30 fps. On a preset change, legends come in over 450 ms, then one key presses and releases. On a tap, only the selected key travels and illustrates its action. Use the same SVG for initial paint and reduced motion. Keep Remotion out of the native bundle.
+
+The hero strings flow continuously behind the phone. Fade them before they reach the explanation, pause them offscreen and keep a pause control beside the presets. With reduced motion, show the still artwork and the selected outcome immediately.
 
 Use short press feedback for native controls. Prefer a brief cue when entering edit mode. Avoid continuous wobble and recurring prompts. Respect reduced-motion preferences and preserve the state indicator when motion is disabled.
 

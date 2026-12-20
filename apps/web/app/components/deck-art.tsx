@@ -18,28 +18,93 @@ const icons = {
   undo: 'M8 4 2 10l6 6 M2 10h12q8 0 8 10',
 };
 
+// Icon, key label, and the outcome of this sample desktop mapping.
 export const presets = {
-  Streaming: [['live','Go live'],['mic','Mic'],['camera','Camera'],['record','Record'],['layers','Scenes'],['chat','Chat'],['wave','Mixer'],['play','Play']],
-  Editing: [['cut','Split'],['mark','Marker'],['undo','Undo'],['play','Play'],['layers','Tracks'],['wave','Audio'],['screen','Preview'],['send','Export']],
-  Coding: [['terminal','Terminal'],['code','Editor'],['git','Git'],['play','Run'],['layers','Windows'],['chat','Chat'],['screen','Browser'],['send','Deploy']],
+  Streaming: [
+    ['live', 'Go live', 'Stream started', 'OBS sends your current scene to your audience.'],
+    ['mic', 'Mic', 'Microphone muted', 'Your viewers still hear the game audio.'],
+    ['camera', 'Camera', 'Camera hidden', 'Your webcam disappears from the scene in OBS.'],
+    ['record', 'Record', 'Recording started', 'OBS saves a local copy of your session.'],
+    ['layers', 'Scenes', 'Scene switched', 'OBS cuts from your starting screen to gameplay.'],
+    ['chat', 'Chat', 'Chat opened', 'Your stream chat comes to the front on your desktop.'],
+    ['wave', 'Mixer', 'Music turned down', 'The music fades back so your voice comes through.'],
+    ['play', 'Play', 'Music playing', 'Your background playlist picks up where you left off.'],
+  ],
+  Editing: [
+    ['cut', 'Split', 'Clip split', 'The clip becomes two pieces at the playhead.'],
+    ['mark', 'Marker', 'Marker added', 'A flag marks this frame so you can find it later.'],
+    ['undo', 'Undo', 'Last edit undone', 'Your timeline returns to the previous edit.'],
+    ['play', 'Play', 'Playback started', 'The timeline plays from the current frame.'],
+    ['layers', 'Tracks', 'Track selected', 'Your editor selects the next track in the timeline.'],
+    ['wave', 'Audio', 'Audio lowered', 'The selected clip plays back at a lower volume.'],
+    ['screen', 'Preview', 'Preview expanded', 'Your video fills the screen for a closer look.'],
+    ['send', 'Export', 'Export window opened', 'Choose a format and save your finished video.'],
+  ],
+  Coding: [
+    ['terminal', 'Terminal', 'Terminal opened', 'A command prompt opens inside your editor.'],
+    ['code', 'Editor', 'Editor focused', 'Your code editor returns to the foreground.'],
+    ['git', 'Git', 'Changes listed', 'Git shows the files you changed in this project.'],
+    ['play', 'Run', 'Project running', 'Your editor starts the active run configuration.'],
+    ['layers', 'Windows', 'Window switched', 'Your last active window comes back into focus.'],
+    ['chat', 'Chat', 'Team chat opened', 'Your messaging app opens on the desktop.'],
+    ['screen', 'Browser', 'Browser opened', 'Your browser loads the local development site.'],
+    ['send', 'Deploy', 'Deployment started', 'A saved workflow sends your build to staging.'],
+  ],
 } as const;
 export type Preset = keyof typeof presets;
 
 const tones = ['#faf9ff','#61dbbc','#74bfff','#ff858f','#ac9bff','#ffbc7c','#62d8c5','#f0efff'];
 
-export function SignalLines() {
-  return (
-    <svg className="signal-lines" viewBox="0 0 1100 660" fill="none" aria-hidden="true">
-      {Array.from({length: 60}, (_, i) => (
-        <path key={i} stroke="currentColor" strokeWidth="1.25" opacity={0.13 + i * 0.007}
-          d={`M0 ${470+i*3} C220 ${530-i*10} 265 ${-290+i*20} 540 ${250+i*3} S880 ${-220+i*16} 1160 ${100+i*5}`} />
-      ))}
-    </svg>
-  );
+// The drawing and the accessible hit areas share a single coordinate system.
+export const phoneTransform = 'translate(400 285) rotate(-12) skewX(-5) scale(1 .96) translate(-348 -186)';
+export const keyTransform = (index: number) =>
+  `translate(${61 + index % 4 * 146} ${78 + Math.floor(index / 4) * 120})`;
+
+function KeyGlyph({ icon, progress }: { icon: keyof typeof icons; progress: number }) {
+  const glyph = <path d={icons[icon]} />;
+  if (!progress) return glyph;
+  switch (icon) {
+    case 'mic':
+    case 'camera':
+      return <>{glyph}<path d="M2 2L22 22" pathLength="1" strokeDasharray="1" strokeDashoffset={1 - progress} /></>;
+    case 'record':
+      return <>{glyph}<circle cx="12" cy="12" r={6 * progress} stroke="none" fill="currentColor" /></>;
+    case 'wave':
+      return <>{[4, 8, 10, 5, 7, 3].map((amplitude, i) => {
+        const h = amplitude * (1 - progress * 0.65) * (1 + Math.sin(progress * 16 + i) * 0.24);
+        return <path key={i} d={`M${2 + i * 4} ${12 - h}v${2 * h}`} />;
+      })}</>;
+    case 'play':
+      return <>
+        <g opacity={1 - progress}>{glyph}</g>
+        <path opacity={progress} d="M8 5v14M16 5v14" strokeWidth="4" />
+      </>;
+    case 'cut':
+      return <g transform="translate(0 7)">
+        <rect x={3 - 3 * progress} width="9" height="10" rx="1.5" />
+        <rect x={12 + 3 * progress} width="9" height="10" rx="1.5" />
+        <path d="M12 -4v18" opacity={progress} />
+      </g>;
+    case 'send':
+      return <><path d="M3 14v7h18v-7"/><path d="M12 15V2 M6 8l6-6 6 6" transform={`translate(0 ${6 * (1 - progress)})`} /></>;
+    case 'screen':
+      return <>{glyph}<rect x="5" y="7" width={14 * progress} height="7" fill="currentColor" stroke="none" rx="1" /></>;
+    default:
+      return <path d={icons[icon]} pathLength="1" strokeDasharray="1" strokeDashoffset={1 - progress} />;
+  }
+}
+
+export interface DeckFrame {
+  preset: Preset;
+  selected: number | null;
 }
 
 // The same SVG provides a full first paint, a reduced-motion still and the Player frames.
-export function DeckArt({preset, press = 0, reveal = 1}: {preset: Preset; press?: number; reveal?: number}) {
+export function DeckArt({ preset, selected, press = 0, reveal = 1, progress = 1 }: DeckFrame & {
+  press?: number;
+  reveal?: number;
+  progress?: number;
+}) {
   return (
     <svg viewBox="0 0 800 580" width="100%" height="100%" fill="none" aria-hidden="true">
       <defs>
@@ -57,7 +122,7 @@ export function DeckArt({preset, press = 0, reveal = 1}: {preset: Preset; press?
           <stop stopColor="#9480ff"/><stop offset="1" stopColor="#5e45e0"/>
         </linearGradient>
       </defs>
-      <g transform="translate(400 285) rotate(-12) skewX(-5) scale(1 .96) translate(-348 -186)">
+      <g transform={phoneTransform}>
         <rect y="15" width="696" height="372" rx="62" fill="url(#machined)" stroke="#88869d"/>
         <path d="M76 380v7 M620 380v7" stroke="#17161e" strokeWidth="5"/>
         <rect x="135" y="-5" width="85" height="10" rx="5" fill="url(#bevel)"/>
@@ -72,16 +137,19 @@ export function DeckArt({preset, press = 0, reveal = 1}: {preset: Preset; press?
           <circle cx="545" cy="51" r="5" fill="#61dbbc"/>
           <text x="559" y="56" fontSize="16" fill="#cfced9">Connected</text>
           {presets[preset].map(([icon,label],i) => {
-            const travel = i === 0 ? press * 6 : 0;
-            const progress = Math.max(0, Math.min(1, reveal * 1.7 - i * 0.1));
+            const active = i === (selected ?? 0);
+            const travel = active ? press * 6 : 0;
+            const legend = Math.max(0, Math.min(1, reveal * 1.7 - i * 0.1));
             return (
-              <g key={label} transform={`translate(${61+i%4*146} ${78+Math.floor(i/4)*120})`}>
-                <rect width="134" height="110" rx="18" fill={i ? '#0a0a10' : '#382d89'}/>
+              <g key={label} transform={keyTransform(i)}>
+                <rect width="134" height="110" rx="18" fill={active ? '#382d89' : '#0a0a10'}/>
                 <g transform={`translate(0 ${travel})`}>
-                  <rect width="134" height="103" rx="17" fill={i ? 'url(#cap)' : 'url(#active)'} stroke={i ? '#484755' : '#b5a5ff'}/>
-                  <g opacity={progress} transform={`translate(0 ${(1-progress)*9})`}>
-                    <path d={icons[icon]} transform="translate(47 15) scale(1.7)" fill="none" stroke={tones[i]} strokeWidth="1.85" strokeLinecap="round" strokeLinejoin="round"/>
-                    <text x="67" y="83" fontSize="18" textAnchor="middle">{label}</text>
+                  <rect width="134" height="103" rx="17" fill={active ? 'url(#active)' : 'url(#cap)'} stroke={active ? '#b5a5ff' : '#484755'}/>
+                  <g opacity={legend} transform={`translate(0 ${(1-legend)*9})`}>
+                    <g transform="translate(47 15) scale(1.7)" fill="none" color={active ? '#fff' : tones[i]} stroke="currentColor" strokeWidth="1.85" strokeLinecap="round" strokeLinejoin="round">
+                      <KeyGlyph icon={icon} progress={selected === i ? progress : 0} />
+                    </g>
+                    <text className="deck-legend" x="67" y="83" fontSize="19" textAnchor="middle">{label}</text>
                   </g>
                 </g>
               </g>

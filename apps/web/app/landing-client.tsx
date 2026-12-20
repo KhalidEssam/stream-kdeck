@@ -1,6 +1,6 @@
 import { PurchasePanel, type PurchasePlanOption } from './purchase-panel';
-import { SignalLines } from './components/deck-art';
 import { DeckPreview } from './components/deck-preview';
+import { paymentsPaused } from '@/lib/env';
 
 const features = [
   ['Launch apps', 'Open your editor, browser or game directly from a tile. Pick an app from your desktop and give it a name and icon.'],
@@ -18,7 +18,6 @@ export function LandingClient({ plans, currentUserEmail, hasLicense }: {
     <main>
       <section className="hero">
         <div className="landing-shell hero-inner">
-          <SignalLines />
           <div className="hero-copy">
             <p className="eyebrow">Mobile control deck</p>
             <h1>Your desktop,<br/><span>one tap away.</span></h1>
@@ -62,6 +61,17 @@ export function LandingClient({ plans, currentUserEmail, hasLicense }: {
               <h2>Already licensed</h2>
               <p className="summary">Manage your key and optional AI Pro subscription in your dashboard.</p>
               <a href="/dashboard/upgrade" className="primary compact">View AI Pro plans →</a>
+            </div>
+          ) : paymentsPaused() ? (
+            <div className="panel checkout-v2">
+              <div className="cv2-step">
+                <div className="cv2-base-top">
+                  <span className="cv2-base-name">Desktop license</span>
+                  <span className="cv2-base-price">{plans.find(plan => plan.id === 'desktop_license')?.price}</span>
+                </div>
+                <p className="summary">Purchases are temporarily paused. Already have a license?</p>
+                <a href="/login" className="nav-link">Sign in to your account →</a>
+              </div>
             </div>
           ) : <PurchasePanel plans={plans} currentUserEmail={currentUserEmail} />}
         </div>

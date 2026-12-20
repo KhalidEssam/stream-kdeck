@@ -2,6 +2,29 @@
 
 Next.js App Router website and serverless API layer for the SaaS licensing cycle.
 
+## Cloudflare Workers
+
+The `kdeck-web` Worker handles `kdeck.rwaq.app/*` through the existing proxied
+DNS record. Run these commands from the repository root with Wrangler signed in.
+
+```sh
+npm run build:worker --workspace apps/web
+npm run deploy:worker --workspace apps/web
+```
+
+The deploy command rebuilds the Worker. Use the workspace scripts so the
+build removes OpenNext's embedded dotenv defaults before deployment.
+Keep private settings in Worker secrets. Redeploying retains those secrets.
+The current deployment uses `NEON_DATABASE_URL` with the restricted runtime
+role, `KDECK_AUTH_SECRET`, `CRON_SECRET`, `RESEND_API_KEY`, `LICENSE_KEY_SECRET`,
+`OAUTH_TOKEN_ENCRYPTION_KEY` and the GitHub and Spotify client IDs and secrets.
+The Worker queries Neon over HTTP and sends real mail through Resend.
+
+Public settings live in `wrangler.jsonc`. While `KDECK_PAYMENTS_PAUSED` is
+`true`, the site disables checkout and returns HTTP 503 for Paymob routes,
+purchase sessions and subscription cancellation. Paymob credentials are
+absent. Cloudflare has no scheduled maintenance trigger configured.
+
 ## Local setup
 
 1. For a new checkout, copy `.env.example` to `.env.local`. Keep existing local secrets.

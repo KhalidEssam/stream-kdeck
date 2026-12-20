@@ -29,7 +29,7 @@ export async function POST(request: Request, { params }: Context) {
     const body = await request.json().catch(() => null);
     if (!body || typeof body !== 'object' || Array.isArray(body)) return failure('INVALID_BODY');
     if (action === 'activate')
-      return await activate(body, request.headers.get('x-vercel-forwarded-for') ?? 'local');
+      return await activate(body, request.headers.get('cf-connecting-ip') ?? request.headers.get('x-vercel-forwarded-for') ?? 'local');
     const token = bearer(request);
     const user = await readSession(token);
     if (user?.scope !== 'device' || !user.licensed) return failure('UNAUTHORIZED', 401);

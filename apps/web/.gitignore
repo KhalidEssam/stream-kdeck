@@ -1,4 +1,7 @@
 .next/
+.open-next/
+.wrangler/
+.dev.vars*
 out/
 node_modules/
 .env

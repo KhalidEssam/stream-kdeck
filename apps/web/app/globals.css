@@ -947,25 +947,67 @@ a.secondary { background: var(--panel); border-color: var(--line-strong); }
 .signal-lines {
   position: absolute;
   pointer-events: none;
-  width: 95%;
-  left: 32%;
-  top: 48%;
+  width: 173%;
+  left: -24%;
+  top: 50%;
   transform: translateY(-50%);
-  color: #9276ff;
-  mask-image: linear-gradient(90deg, transparent, #111 27%, #111 82%, transparent);
+  mask-image: linear-gradient(90deg, transparent 3%, black 27%, black 82%, transparent),
+              linear-gradient(transparent, black 10%, black 69%, transparent 86%);
+  mask-composite: intersect;
 }
 .deck-preview { position: relative; margin: 0; }
-.device { aspect-ratio: 800 / 580; pointer-events: none; }
-.deck-preview figcaption {
+.device { position: relative; aspect-ratio: 800 / 580; }
+.deck-render, .deck-controls { position: absolute; inset: 0; width: 100%; height: 100%; }
+.deck-render { pointer-events: none; }
+.deck-key {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 22px;
+  cursor: pointer;
+  background: transparent;
+}
+.deck-key:hover { background: rgb(206 196 255 / 10%); }
+.deck-key:active { background: rgb(206 196 255 / 18%); }
+.deck-key:focus-visible { outline: 4px solid #fff; outline-offset: -5px; }
+.deck-feedback {
+  display: grid;
+  place-items: center;
+  position: relative;
+  min-height: 4.5rem;
+  text-align: center;
+  line-height: 1.4;
+  text-wrap: balance;
+  color: var(--muted-strong);
+  font-size: .9375rem;
+}
+.deck-hint { display: inline-flex; align-items: center; gap: 9px; }
+.deck-hint svg { color: var(--accent-strong); flex-shrink: 0; }
+.deck-outcome strong { display: block; color: var(--foreground); font-size: 1.0625rem; margin-bottom: 2px; }
+@media (prefers-reduced-motion: no-preference) {
+  .deck-outcome { animation: deck-answer .23s ease-out; }
+  @keyframes deck-answer {
+    from { opacity: 0; transform: translateY(5px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+}
+.deck-options {
   display: flex;
-  margin: 8px auto 0;
-  width: fit-content;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 8px;
+}
+.deck-presets {
+  display: flex;
   padding: 3px;
   background: var(--panel);
   border: 1px solid var(--line-strong);
   border-radius: 12px;
 }
-.deck-preview button {
+.deck-presets button {
   padding: 0 clamp(10px, 1.6vw, 24px);
   min-height: 44px;
   font-size: .9375rem;
@@ -976,8 +1018,24 @@ a.secondary { background: var(--panel); border-color: var(--line-strong); }
   border-radius: 8px;
   cursor: pointer;
 }
-.deck-preview button:hover { color: var(--foreground); }
-.deck-preview button[aria-pressed=true] { color: var(--foreground); background: #383448; }
+.deck-presets button:hover { color: var(--foreground); }
+.deck-presets button[aria-pressed=true] { color: var(--foreground); background: #383448; }
+.signal-toggle {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 50%;
+  background: var(--panel);
+  color: var(--muted-strong);
+  cursor: pointer;
+}
+.signal-toggle:hover { color: var(--foreground); background: var(--panel-strong); }
+@media (prefers-reduced-motion: reduce) {
+  .signal-toggle { display: none; }
+}
 .section {
   border-top: 1px solid var(--line-strong);
   padding-block: clamp(56px, 7vw, 112px);
@@ -1023,13 +1081,18 @@ a.secondary { background: var(--panel); border-color: var(--line-strong); }
   .hero h1 { font-size: clamp(3rem, 15vw, 5rem); }
   .hero-inner { padding-block: 44px; }
   .hero-actions { margin-top: 24px; }
-  .signal-lines { width: 155%; top: 72%; left: -25%; }
+  .signal-lines { width: 155%; left: -25%; }
   .deck-preview { width: min(100%, 540px); margin-inline: auto; }
   .hero-actions a { padding-inline: 16px; gap: 8px; }
   .summary { margin-block: 18px; }
 }
+@media (max-width: 540px) {
+  .device { width: 110%; margin-inline: -5%; }
+  .deck-legend { font-size: 22px; }
+}
 @media (max-width: 400px) {
   .landing-shell, .navbar-shell, .footer-shell { width: calc(100% - 32px); }
+  .deck-presets button { padding-inline: 8px; font-size: .875rem; }
   .hero-actions a { padding-inline: 12px; font-size: .9375rem; }
   .cv2-cycle-wrap { grid-template-columns: 1fr; }
 }

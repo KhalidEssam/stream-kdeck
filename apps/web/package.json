@@ -5,13 +5,16 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
+    "build:worker": "node scripts/build-worker.mjs",
+    "deploy:worker": "npm run build:worker && wrangler deploy",
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "audit:ui": "node scripts/audit-ui.mjs",
-    "test:neon": "node --import tsx --test tests/neon.test.ts",
-    "audit:seo": "node scripts/audit-seo.mjs"
+    "audit:seo": "node scripts/audit-seo.mjs",
+    "test:neon": "node --import tsx --test tests/neon.test.ts"
   },
   "dependencies": {
+    "@neondatabase/serverless": "1.2.2",
     "@remotion/player": "4.0.549",
     "bcryptjs": "^3.0.3",
     "framer-motion": "^15.0.3",
@@ -23,12 +26,14 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",
+    "@opennextjs/cloudflare": "1.21.2",
     "@types/node": "^22.0.0",
     "@types/pg": "^8.23.1",
     "@types/react": "~19.3.4",
     "@types/react-dom": "~19.3.0",
     "playwright": "1.66.1",
     "tsx": "^4.23.16",
-    "typescript": "~6.0.3"
+    "typescript": "~6.0.3",
+    "wrangler": "4.176.0"
   }
 }

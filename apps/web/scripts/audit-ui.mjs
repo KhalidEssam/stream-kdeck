@@ -40,7 +40,15 @@ try {
 
   const demo = page.getByRole('button', {name: 'Editing', exact: true});
   await demo.click();
-  await page.getByRole('img', {name: /Editing controls/}).waitFor();
+  const controls = page.getByRole('group', {name: 'Editing controls'});
+  await controls.waitFor();
+  assert.equal(await controls.getByRole('button').count(), 8);
+  assert.equal(await page.locator('.signal-lines animate').count(), 0);
+  const split = controls.getByRole('button', {name: 'Split', exact: true});
+  await split.focus();
+  await page.keyboard.press('Enter');
+  assert.equal(await split.getAttribute('aria-pressed'), 'true');
+  assert.match(await page.locator('.deck-feedback').innerText(), /Clip split/);
   assert.equal(await demo.getAttribute('aria-pressed'), 'true');
   assert.equal(await page.locator('.checkout-v2').count(), 1);
   await page.locator('.hero-actions a').first().click();
@@ -56,8 +64,25 @@ try {
 
   await page.emulateMedia({reducedMotion: 'no-preference'});
   await page.getByRole('button', {name: 'Coding', exact: true}).click();
-  await page.locator('.device > div svg').waitFor();
-  await page.getByRole('img', {name: /Coding controls/}).waitFor();
+  await page.locator('.deck-render > div svg').waitFor();
+  await page.getByRole('group', {name: 'Coding controls'}).waitFor();
+  assert.equal(await page.locator('.deck-outcome').count(), 0);
+  await page.getByRole('button', {name: 'Pause background animation'}).click();
+  await page.waitForFunction(() => document.querySelector('.signal-lines').animationsPaused());
+  await page.getByRole('button', {name: 'Resume background animation'}).click();
+  await page.waitForFunction(() => !document.querySelector('.signal-lines').animationsPaused());
+  for (const preset of ['Coding', 'Streaming', 'Editing']) {
+    await page.getByRole('button', {name: preset, exact: true}).click();
+    const keys = page.getByRole('group', {name: preset + ' controls'}).getByRole('button');
+    assert.equal(await keys.count(), 8);
+    const answers = new Set();
+    for (const key of await keys.all()) {
+      await key.click();
+      assert.equal(await key.getAttribute('aria-pressed'), 'true');
+      answers.add(await page.locator('.deck-outcome').innerText());
+    }
+    assert.equal(answers.size, 8);
+  }
   assert.deepEqual(failures, []);
   console.log('Passed navigation, demo, pricing and responsive checks. No forms submitted.');
 } finally {

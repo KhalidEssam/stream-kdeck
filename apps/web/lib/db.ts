@@ -1,14 +1,20 @@
 import { Pool, type QueryResultRow } from 'pg';
+import { neon } from '@neondatabase/serverless';
 import { getEnv } from './env';
 
 let pool: Pool | undefined;
 
+function connection() {
+  const url = new URL(getEnv('NEON_DATABASE_URL'));
+  const local = ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname);
+  if (!local && !url.hostname.endsWith('.neon.tech')) throw new Error('Invalid database host');
+  url.search = '';
+  return { url, local };
+}
+
 export function database() {
   if (!pool) {
-    const url = new URL(getEnv('NEON_DATABASE_URL'));
-    const local = ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname);
-    if (!local && !url.hostname.endsWith('.neon.tech')) throw new Error('Invalid database host');
-    url.search = '';
+    const { url, local } = connection();
     pool = new Pool({
       connectionString: url.href,
       max: 5,
@@ -29,7 +35,10 @@ export async function sql<T extends QueryResultRow = QueryResultRow>(
   ...values: unknown[]
 ): Promise<T[]> {
   const text = parts.reduce((query, part, i) => query + '$' + i + part);
-  const { rows } = await database().query<T>(text, values);
+  // Sockets in Workers cannot be shared between requests.
+  const rows = process.env.KDECK_NEON_HTTP === 'true'
+    ? await neon(connection().url.href).query(text, values) as T[]
+    : (await database().query<T>(text, values)).rows;
   for (const row of rows) {
     for (const [key, value] of Object.entries(row)) {
       if (value instanceof Date) Object.assign(row, { [key]: value.toISOString() });

@@ -68,7 +68,7 @@ export function handler(action: Action, mobile = false) {
       }
       const email = get('email').trim().toLowerCase();
       if (email.length > 320 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return failure('INVALID_EMAIL');
-      const ip = request.headers.get('x-vercel-forwarded-for')?.split(',')[0];
+      const ip = request.headers.get('cf-connecting-ip') ?? request.headers.get('x-vercel-forwarded-for')?.split(',')[0];
       if (ip && !(await allowAttempt('ip:' + ip, 60))) return failure('RATE_LIMITED', 429);
       if (action === 'magic-link' || action === 'code') {
         await sendSignIn(email, action === 'code' ? 'code' : 'link');
