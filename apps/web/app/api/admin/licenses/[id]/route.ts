@@ -1,6 +1,6 @@
 import { NextRequest } from 'next/server';
 import { apiAuthErrorResponse, requireApiStaff } from '@/lib/auth/guards';
-import { getSupabaseAdmin } from '@/lib/supabase-admin';
+import { sql } from '@/lib/db';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -11,17 +11,14 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     const { id } = await params;
     const body = (await request.json()) as { action?: unknown };
     const action = typeof body.action === 'string' ? body.action : '';
-    const supabase = getSupabaseAdmin();
 
     if (action === 'revoke') {
-      const { error } = await supabase.from('licenses').update({ status: 'revoked' }).eq('id', id);
-      if (error) throw error;
+      await sql`UPDATE kdeck.licenses SET status='revoked' WHERE id=${id}`;
       return Response.json({ ok: true });
     }
 
     if (action === 'reset_credits') {
-      const { error } = await supabase.from('licenses').update({ credits_used: 0 }).eq('id', id);
-      if (error) throw error;
+      await sql`UPDATE kdeck.licenses SET credits_used=0 WHERE id=${id}`;
       return Response.json({ ok: true });
     }
 

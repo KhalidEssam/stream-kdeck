@@ -1,3 +1,5 @@
+import { PairingService } from './websocket/pairing.service';
+import { ScreenStreamService } from './streaming/screen-stream.service';
 import { Module } from '@nestjs/common';
 import { WsGateway } from './websocket/ws.gateway';
 import { AiRouterService } from './ai/ai-router.service';
@@ -30,6 +32,8 @@ import { CoreServicesModule } from './core-services.module';
   ],
   providers: [
     WsGateway,
+    PairingService,
+    ScreenStreamService,
     AiRouterService,
     CommandService,
     AppLaunchService,

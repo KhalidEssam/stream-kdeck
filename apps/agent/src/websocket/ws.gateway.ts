@@ -1,7 +1,15 @@
-import { WebSocketGateway, OnGatewayConnection, WebSocketServer } from '@nestjs/websockets';
-import { Server, WebSocket } from 'ws';
+import { WebSocketGateway, OnGatewayConnection } from '@nestjs/websockets';
+import { PairingService } from './pairing.service';
+import { PairedClient } from './paired-client';
+import { ScreenStreamService } from '../streaming/screen-stream.service';
+import { WebSocket } from 'ws';
 import { platform } from 'os';
 import {
+  isActionEnabled,
+  isPluginEnabled,
+  releaseFeatures,
+  visiblePacks,
+  LiveCommand,
   ConnectedMessage,
   MobileMessage,
   ActionResultMessage,
@@ -44,7 +52,6 @@ import { ActiveWindowService } from '../active-window/active-window.service';
 import { ContextProfileService } from '../context-profile/context-profile.service';
 import { ContextProfile } from '../context-profile/context-profile.service';
 import { MouseService } from '../mouse/mouse.service';
-import { MouseMoveMessage, MouseClickMessage, MouseScrollMessage } from '@control-surface/shared';
 import { PackRegistryService } from '../packs/pack-registry.service';
 import { ConnectorService } from '../integrations/connector.service';
 import { CloudIntegrationClientService } from '../integrations/cloud-integration-client.service';
@@ -65,14 +72,16 @@ function actionIncludesIntegration(action: ButtonAction): boolean {
   return false;
 }
 
-@WebSocketGateway()
+@WebSocketGateway({ maxPayload: 2 * 1024 * 1024 })
 export class WsGateway implements OnGatewayConnection {
-  @WebSocketServer()
-  server!: Server;
+  private readonly clients = new Set<PairedClient>();
+  private dragOwner?: PairedClient;
 
   private readonly pluginsReady: Promise<void>;
 
   constructor(
+    private readonly pairing: PairingService,
+    private readonly live: ScreenStreamService,
     private readonly commandService: CommandService,
     private readonly appRegistry: AppRegistryService,
     private readonly appSearch: AppSearchService,
@@ -103,8 +112,8 @@ export class WsGateway implements OnGatewayConnection {
     void this.packRegistry.load();
     this.mediaService.setBroadcastFn((sessions, plt) => this.broadcastMediaState(sessions, plt));
 
-    this.integrationRouter.register(this.obsService);
-    const catalogLoad = process.env.SUPABASE_URL && process.env.SUPABASE_ANON_KEY
+    if (releaseFeatures.obs) this.integrationRouter.register(this.obsService);
+    const catalogLoad = process.env.KDECK_API_URL || (process.env.SUPABASE_URL && process.env.SUPABASE_ANON_KEY)
       ? this.pluginCatalog.load()
       : Promise.resolve();
     this.pluginsReady = Promise.all([
@@ -115,28 +124,27 @@ export class WsGateway implements OnGatewayConnection {
     this.integrationState.startPolling();
   }
 
-  private sendDeckConfig(client: WebSocket): void {
-    const msg: DeckConfigMessage = {
+  private deckConfig(): DeckConfigMessage {
+    return {
       type: 'DECK_CONFIG',
-      tiles: this.appRegistry.getTiles(),
+      tiles: this.appRegistry.getTiles().filter(tile => isActionEnabled(tile.action)),
     };
-    client.send(JSON.stringify(msg));
+  }
+
+  private sendDeckConfig(client: PairedClient): void {
+    client.send(JSON.stringify(this.deckConfig()));
   }
 
   private broadcastDeckConfig(): void {
-    const msg: DeckConfigMessage = {
-      type: 'DECK_CONFIG',
-      tiles: this.appRegistry.getTiles(),
-    };
-    const payload = JSON.stringify(msg);
-    this.server.clients.forEach((client) => {
+    const payload = JSON.stringify(this.deckConfig());
+    this.clients.forEach((client) => {
       if (client.readyState === WebSocket.OPEN) client.send(payload);
     });
   }
 
   private broadcastLicenseStatus(): void {
     const payload = JSON.stringify(this.buildLicenseStatusMsg());
-    this.server.clients.forEach((client) => {
+    this.clients.forEach((client) => {
       if (client.readyState === WebSocket.OPEN) {
         client.send(payload);
       }
@@ -154,12 +162,12 @@ export class WsGateway implements OnGatewayConnection {
     };
   }
 
-  private sendLicenseStatus(client: WebSocket): void {
+  private sendLicenseStatus(client: PairedClient): void {
     client.send(JSON.stringify(this.buildLicenseStatusMsg()));
   }
 
   private async handleAppChanged(processName: string | null): Promise<void> {
-    if (processName && this.contextProfile.isCurated(processName)) {
+    if (releaseFeatures.ai && processName && this.contextProfile.isCurated(processName)) {
       const existing = this.contextProfile.getProfile(processName);
       const shouldGenerate = !existing || (existing.source === 'llm-failed' && existing.shortcuts.length === 0);
       if (shouldGenerate) {
@@ -178,7 +186,7 @@ export class WsGateway implements OnGatewayConnection {
   private broadcastQuotaExceeded(): void {
     const quotaMsg: AiQuotaExceededMessage = { type: 'AI_QUOTA_EXCEEDED', reason: 'credits_exhausted' };
     const payload = JSON.stringify(quotaMsg);
-    this.server.clients.forEach((client) => {
+    this.clients.forEach((client) => {
       if (client.readyState === WebSocket.OPEN) client.send(payload);
     });
     this.broadcastLicenseStatus();
@@ -203,28 +211,28 @@ export class WsGateway implements OnGatewayConnection {
     profile: ContextProfile | null,
   ): void {
     const payload = JSON.stringify(this.buildContextMsg(processName, profile));
-    this.server.clients.forEach((client) => {
+    this.clients.forEach((client) => {
       if (client.readyState === WebSocket.OPEN) client.send(payload);
     });
   }
 
-  private sendContextShortcuts(client: WebSocket): void {
+  private sendContextShortcuts(client: PairedClient): void {
     const pn = this.activeWindow.current;
     const profile = this.contextProfile.getProfile(pn);
     client.send(JSON.stringify(this.buildContextMsg(pn, profile)));
   }
 
-  private sendPackRegistry(client: WebSocket): void {
-    const msg: PackRegistryMessage = { type: 'PACK_REGISTRY', packs: this.packRegistry.getPacks() };
+  private sendPackRegistry(client: PairedClient): void {
+    const msg: PackRegistryMessage = { type: 'PACK_REGISTRY', packs: visiblePacks(this.packRegistry.getPacks()) };
     client.send(JSON.stringify(msg));
   }
 
-  private sendPluginCatalog(client: WebSocket): void {
-    const msg: PluginCatalogMessage = { type: 'PLUGIN_CATALOG', plugins: this.pluginCatalog.getPlugins() };
+  private sendPluginCatalog(client: PairedClient): void {
+    const msg: PluginCatalogMessage = { type: 'PLUGIN_CATALOG', plugins: this.pluginCatalog.getPlugins().filter(isPluginEnabled) };
     client.send(JSON.stringify(msg));
   }
 
-  private sendInstalledPlugins(client: WebSocket): void {
+  private sendInstalledPlugins(client: PairedClient): void {
     const msg: InstalledPluginsMessage = {
       type: 'INSTALLED_PLUGINS',
       installedPluginIds: this.pluginInstall.getInstalledPluginIds(),
@@ -238,18 +246,18 @@ export class WsGateway implements OnGatewayConnection {
       installedPluginIds: this.pluginInstall.getInstalledPluginIds(),
     };
     const payload = JSON.stringify(msg);
-    this.server.clients.forEach((client) => {
+    this.clients.forEach((client) => {
       if (client.readyState === WebSocket.OPEN) client.send(payload);
     });
   }
 
-  private sendPluginInstallStatus(client: WebSocket, msg: Omit<PluginInstallStatusMessage, 'type'>): void {
+  private sendPluginInstallStatus(client: PairedClient, msg: Omit<PluginInstallStatusMessage, 'type'>): void {
     client.send(JSON.stringify({ type: 'PLUGIN_INSTALL_STATUS', ...msg } satisfies PluginInstallStatusMessage));
   }
 
   private broadcastIntegrationState(msg: IntegrationStateMessage): void {
     const payload = JSON.stringify(msg);
-    this.server.clients.forEach((client) => {
+    this.clients.forEach((client) => {
       if (client.readyState === WebSocket.OPEN) client.send(payload);
     });
   }
@@ -257,12 +265,12 @@ export class WsGateway implements OnGatewayConnection {
   private broadcastMediaState(sessions: MediaSession[], plt: 'win32' | 'darwin'): void {
     const msg: MediaStateMessage = { type: 'MEDIA_STATE', sessions, platform: plt };
     const payload = JSON.stringify(msg);
-    this.server.clients.forEach((client) => {
+    this.clients.forEach((client) => {
       if (client.readyState === WebSocket.OPEN) client.send(payload);
     });
   }
 
-  private sendMediaState(client: WebSocket): void {
+  private sendMediaState(client: PairedClient): void {
     this.mediaService.startPolling();
     void this.mediaService.getSessions().then((sessions) => {
       const msg: MediaStateMessage = {
@@ -274,7 +282,30 @@ export class WsGateway implements OnGatewayConnection {
     });
   }
 
-  handleConnection(client: WebSocket): void {
+  handleConnection(socket: WebSocket): void {
+    this.pairing.connect(socket, this.licenseService.getUserId(),
+      client => this.connected(client),
+      (client, raw) => this.receive(client, raw),
+      client => {
+        this.clients.delete(client);
+        this.live.disconnect(client);
+        if (this.dragOwner === client) {
+          this.dragOwner = undefined;
+          void this.mouseService.clickMouse('left', 'up').catch(() => console.warn('[Agent] Cannot release drag'));
+        }
+        this.userContextRequestService.cancelForClient(client);
+        this.commandService.stopAllSpam();
+      });
+  }
+
+  forgetPhones() {
+    this.pairing.forgetAll();
+    this.live.stop();
+    for (const client of this.clients) client.close();
+  }
+
+  private connected(client: PairedClient) {
+    this.clients.add(client);
     const connected: ConnectedMessage = {
       type:         'CONNECTED',
       agentVersion: '0.1.0',
@@ -299,12 +330,28 @@ export class WsGateway implements OnGatewayConnection {
     });
 
     console.log('[Agent] Mobile client connected');
+  }
 
-    client.on('message', async (raw) => {
-      let data: MobileMessage;
-      try {
-        data = JSON.parse(raw.toString()) as MobileMessage;
-      } catch {
+  private async receive(client: PairedClient, raw: string) {
+    try {
+      const data = JSON.parse(raw) as MobileMessage | LiveCommand;
+      if (data.type === 'BUTTON_TAP' && !isActionEnabled(data.action)) {
+        client.send(JSON.stringify({ type: 'ACTION_RESULT', buttonId: data.buttonId,
+          success: false, error: 'This tool is temporarily unavailable.' } satisfies ActionResultMessage));
+        return;
+      }
+      if (data.type === 'ADD_TILE' && !isActionEnabled(data.tile.action)) {
+        this.sendDeckConfig(client);
+        return;
+      }
+      if (!releaseFeatures.obs && (data.type === 'SET_PLUGIN_CONNECTION' || data.type === 'TEST_PLUGIN_CONNECTION')) {
+        this.sendPluginConnectionStatus(client, { pluginId: data.pluginId, status: 'error',
+          error: 'Local plugin connections are temporarily unavailable.' });
+        return;
+      }
+      if (data.type === 'LIVE_START' || data.type === 'LIVE_STOP' || data.type === 'LIVE_POINTER' ||
+          data.type === 'LIVE_KEEPALIVE' || data.type === 'LIVE_ANSWER') {
+        this.live.handle(client, data);
         return;
       }
 
@@ -349,6 +396,10 @@ export class WsGateway implements OnGatewayConnection {
       }
 
       if (data.type === 'INSTALL_PLUGIN') {
+        if (!this.pluginCatalog.getPlugins().some(p => p.id === data.pluginId && isPluginEnabled(p))) {
+          this.sendPluginInstallStatus(client, { pluginId: data.pluginId, status: 'error', error: 'Plugin unavailable' });
+          return;
+        }
         const result = await this.safePluginInstall(() => this.pluginInstall.install(data.pluginId));
         this.sendPluginInstallStatus(client, {
           pluginId: data.pluginId,
@@ -605,21 +656,16 @@ export class WsGateway implements OnGatewayConnection {
         return;
       }
 
-      if (data.type === 'MOUSE_MOVE') {
-        const d = data as MouseMoveMessage;
-        await this.mouseService.moveMouse(d.dx, d.dy);
-        return;
-      }
-
-      if (data.type === 'MOUSE_CLICK') {
-        const d = data as MouseClickMessage;
-        await this.mouseService.clickMouse(d.button, d.action);
-        return;
-      }
-
-      if (data.type === 'MOUSE_SCROLL') {
-        const d = data as MouseScrollMessage;
-        await this.mouseService.scrollMouse(d.dx, d.dy);
+      if (data.type === 'MOUSE_MOVE' || data.type === 'MOUSE_CLICK' || data.type === 'MOUSE_SCROLL') {
+        try {
+          if (data.type === 'MOUSE_MOVE') await this.mouseService.moveMouse(data.dx, data.dy);
+          else if (data.type === 'MOUSE_CLICK') {
+            await this.mouseService.clickMouse(data.button, data.action);
+            if (data.button === 'left') this.dragOwner = data.action === 'down' ? client : undefined;
+          } else await this.mouseService.scrollMouse(data.dx, data.dy);
+        } catch (error) {
+          console.warn('[agent] Mouse input failed', error);
+        }
         return;
       }
 
@@ -638,7 +684,7 @@ export class WsGateway implements OnGatewayConnection {
       if (data.type === 'GET_RUN_HISTORY') {
         const msg: RunHistoryMessage = {
           type: 'RUN_HISTORY',
-          records: this.runHistoryService.getAll(),
+          records: this.runHistoryService.getAll().filter(record => isActionEnabled(record.action)),
         };
         client.send(JSON.stringify(msg));
         return;
@@ -647,7 +693,7 @@ export class WsGateway implements OnGatewayConnection {
       if (data.type !== 'BUTTON_TAP') return;
 
       console.log(`[Agent] BUTTON_TAP ${data.buttonId} (${data.action.kind})`);
-      const result = await this.commandService.execute(data.action, client);
+      const result = await this.commandService.execute(data.action, client, data.buttonId);
 
       if (result.quotaExceeded) {
         const quotaMsg: AiQuotaExceededMessage = { type: 'AI_QUOTA_EXCEEDED', reason: 'credits_exhausted' };
@@ -676,11 +722,10 @@ export class WsGateway implements OnGatewayConnection {
       if (data.action.kind === 'AI_CLIPBOARD') {
         this.sendLicenseStatus(client);
       }
-    });
-
-    client.on('close', () => {
-      this.userContextRequestService.cancelForClient(client);
-    });
+    } catch {
+      // Invalid commands must not leak their arguments or become unhandled rejections.
+      client.close();
+    }
   }
 
   private async safePluginInstall(
@@ -694,7 +739,7 @@ export class WsGateway implements OnGatewayConnection {
   }
 
   private sendPluginConnectionStatus(
-    client: WebSocket,
+    client: PairedClient,
     msg: Omit<PluginConnectionStatusMessage, 'type'>,
   ): void {
     client.send(JSON.stringify({ type: 'PLUGIN_CONNECTION_STATUS', ...msg } satisfies PluginConnectionStatusMessage));

@@ -8,6 +8,8 @@ export function LicenseActions({ id }: { id: string }) {
   const [error, setError] = useState<string | null>(null);
 
   async function run(action: 'revoke' | 'reset_credits') {
+    const prompt = action === 'revoke' ? 'Revoke this license and disable desktop access?' : 'Reset the AI credits for this license?';
+    if (!window.confirm(prompt)) return;
     setLoading(action);
     setError(null);
     const response = await fetch(`/api/admin/licenses/${id}`, {
@@ -32,7 +34,7 @@ export function LicenseActions({ id }: { id: string }) {
       <button className="secondary" type="button" onClick={() => run('reset_credits')} disabled={loading !== null}>
         {loading === 'reset_credits' ? 'Resetting...' : 'Reset credits'}
       </button>
-      {error && <p className="error">{error}</p>}
+      {error && <p role="alert" className="error">{error}</p>}
     </div>
   );
 }
@@ -70,8 +72,8 @@ export function PlatformConfigForm({ rows }: { rows: PlatformConfigRow[] }) {
           <small>{row.description}</small>
         </label>
       ))}
-      {error && <p className="error">{error}</p>}
-      {status === 'saved' && <p className="fine-print">Saved.</p>}
+      {error && <p role="alert" className="error">{error}</p>}
+      {status === 'saved' && <p className="fine-print" role="status">Saved.</p>}
       <button className="primary compact" type="submit" disabled={status === 'saving'}>
         {status === 'saving' ? 'Saving...' : 'Save config'}
       </button>

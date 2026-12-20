@@ -1,4 +1,5 @@
-import Link from 'next/link';
+import { WorkspaceTabs } from '../components/workspace-tabs';
+import { Brand } from '../components/brand';
 import { requireLicensed } from '@/lib/auth/session';
 import { LogoutButton } from './dashboard-actions';
 
@@ -18,19 +19,13 @@ export default async function DashboardLayout({ children }: { children: React.Re
       <div className="workspace-shell">
         <header className="workspace-header">
           <div>
-            <p className="eyebrow">Customer dashboard</p>
-            <h1>KDeck</h1>
+            <Brand />
+            <h1>Your dashboard</h1>
             <p>{session.user.email}</p>
           </div>
           <LogoutButton />
         </header>
-        <nav className="workspace-tabs" aria-label="Dashboard">
-          {navItems.map((item) => (
-            <Link key={item.href} href={item.href}>
-              {item.label}
-            </Link>
-          ))}
-        </nav>
+        <WorkspaceTabs label="Dashboard" items={navItems} />
         {children}
       </div>
     </main>

@@ -1,3 +1,4 @@
+import { dialogBrand, dialogStyle } from '../dialog-theme';
 import { Injectable } from '@nestjs/common';
 import { BrowserWindow, ipcMain } from 'electron';
 import { LicenseActivationError, LicenseService } from './license.service';
@@ -24,8 +25,10 @@ export class ActivationDialogService {
     }
 
     this.window = new BrowserWindow({
-      width:     440,
-      height:    300,
+      width:     480,
+      height:    390,
+      useContentSize: true,
+      backgroundColor: '#0d0d13',
       resizable: false,
       center:    true,
       title:     'Activate KDeck',
@@ -51,12 +54,12 @@ export class ActivationDialogService {
       if (error instanceof LicenseActivationError) {
         console.error(`[License] Activation failed - HTTP ${error.status ?? 'n/a'}, code: ${error.code}`);
         const msg: Record<string, string> = {
-          INVALID_KEY:               'Invalid license key. Check your purchase email.',
+          INVALID_KEY:               'Invalid license key. Check the key in your KDeck email.',
           REVOKED:                   'This license has been revoked. Contact support.',
           DEVICE_MISMATCH:           'Key is already activated on another machine. Contact support.',
           USER_NOT_FOUND:            'Account not found for this license. Contact support.',
           SESSION_GENERATION_FAILED: 'Server error creating session. Contact support.',
-          AGENT_NOT_CONFIGURED:      'Agent not configured. Set SUPABASE_URL in .env file.',
+          AGENT_NOT_CONFIGURED:      'Agent not configured. Set KDECK_API_URL in .env file.',
           NETWORK_ERROR:             'Check your internet connection and try again.',
         };
         return { success: false, error: msg[error.code] ?? `Activation failed (${error.code}). Contact support.` };
@@ -67,34 +70,28 @@ export class ActivationDialogService {
 
   private buildHtml(): string {
     return `<!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-           background: #0F0F14; color: #fff; padding: 28px; }
-    h2 { font-size: 15px; font-weight: 700; margin-bottom: 6px; }
-    p  { font-size: 12px; color: #888; margin-bottom: 20px; line-height: 1.5; }
-    input { width: 100%; padding: 10px 12px; border-radius: 8px;
-            border: 1px solid #333; background: #1A1A2E; color: #fff;
-            font-size: 13px; font-family: monospace; outline: none; }
-    input:focus { border-color: #5B4FE8; }
-    button { margin-top: 12px; width: 100%; padding: 11px; border-radius: 8px;
-             border: none; background: #5B4FE8; color: #fff;
-             font-size: 14px; font-weight: 700; cursor: pointer; }
-    button:disabled { opacity: 0.5; cursor: default; }
-    #err { color: #FF6B6B; font-size: 12px; margin-top: 8px; min-height: 16px; }
-    #ok  { color: #44FF88; font-size: 12px; margin-top: 8px; min-height: 16px; }
+    ${dialogStyle}
+    label { display: block; font-weight: 600; margin-bottom: 6px; }
+    #err { color: #ff858f; }
+    #ok { color: #61dbbc; }
+    #err:not(:empty), #ok:not(:empty) { margin-top: 8px; }
   </style>
 </head>
 <body>
-  <h2>Activate KDeck</h2>
-  <p>Enter the license key from your purchase confirmation email.</p>
-  <input id="k" type="text" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" autocomplete="off">
-  <div id="err"></div>
-  <div id="ok"></div>
-  <button id="btn" onclick="go()">Activate</button>
+  ${dialogBrand()}
+  <h1>Activate this desktop</h1>
+  <p>Enter the license key from your KDeck email.</p>
+  <form onsubmit="event.preventDefault(); go()">
+    <label for="k">License key</label>
+    <input id="k" type="text" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" autocomplete="off" spellcheck="false">
+    <div id="err" role="alert"></div>
+    <div id="ok" role="status"></div>
+    <button id="btn" class="full" type="submit">Activate</button>
+  </form>
   <script>
     const { ipcRenderer } = require('electron');
     async function go() {
@@ -105,7 +102,9 @@ export class ActivationDialogService {
       if (!key) { err.textContent = 'Please enter your license key.'; return; }
       btn.disabled = true; btn.textContent = 'Activating...';
       err.textContent = ''; ok.textContent = '';
-      const result = await ipcRenderer.invoke('cs:activate', key);
+      const result = await ipcRenderer.invoke('cs:activate', key).catch(() => ({
+        success: false, error: 'Could not reach KDeck Agent. Try again.'
+      }));
       if (result.success) {
         ok.textContent = 'Activated! You can close this window.';
         btn.textContent = 'Done';

@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { randomUUID } from 'crypto';
+import type { AgentClient } from '../websocket/paired-client';
 import { WebSocket } from 'ws';
 import {
   UserContextCancelMessage,
@@ -24,7 +25,7 @@ interface PendingEntry {
   reject: (err: Error) => void;
   timer: ReturnType<typeof setTimeout>;
   toolId: string;
-  client: WebSocket;
+  client: AgentClient;
 }
 
 interface CaptureParams {
@@ -40,7 +41,7 @@ interface CaptureParams {
 @Injectable()
 export class UserContextRequestService {
   private readonly pending = new Map<string, PendingEntry>();
-  private readonly pendingByClient = new Map<WebSocket, Map<string, string>>();
+  private readonly pendingByClient = new Map<AgentClient, Map<string, string>>();
 
   handleResponse(requestId: string, canceled: boolean, text?: string): void {
     const entry = this.pending.get(requestId);
@@ -58,7 +59,7 @@ export class UserContextRequestService {
     entry.resolve({ text: text.trim(), modality: 'text' });
   }
 
-  async capture(client: WebSocket, params: CaptureParams): Promise<UserContextResult> {
+  async capture(client: AgentClient, params: CaptureParams): Promise<UserContextResult> {
     const existingId = this.pendingByClient.get(client)?.get(params.toolId);
     if (existingId) this.cancelById(existingId);
 
@@ -102,7 +103,7 @@ export class UserContextRequestService {
     });
   }
 
-  cancelForClient(client: WebSocket): void {
+  cancelForClient(client: AgentClient): void {
     const requestIds = [...(this.pendingByClient.get(client)?.values() ?? [])];
     for (const requestId of requestIds) {
       this.cancelById(requestId);
@@ -121,14 +122,14 @@ export class UserContextRequestService {
     entry.reject(new UserContextCanceledError());
   }
 
-  private clearClientTool(client: WebSocket, toolId: string): void {
+  private clearClientTool(client: AgentClient, toolId: string): void {
     const map = this.pendingByClient.get(client);
     if (!map) return;
     map.delete(toolId);
     if (map.size === 0) this.pendingByClient.delete(client);
   }
 
-  private sendCancel(client: WebSocket, requestId: string): void {
+  private sendCancel(client: AgentClient, requestId: string): void {
     if (client.readyState !== WebSocket.OPEN) return;
     const cancelMsg: UserContextCancelMessage = { type: 'USER_CONTEXT_CANCEL', requestId };
     client.send(JSON.stringify(cancelMsg));

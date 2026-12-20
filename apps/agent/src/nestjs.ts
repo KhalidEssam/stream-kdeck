@@ -2,8 +2,20 @@ import 'reflect-metadata';
 import dotenv from 'dotenv';
 import path from 'path';
 
-dotenv.config({ path: path.join(__dirname, '../.env') });
-dotenv.config({ path: path.join(__dirname, '../.env.local'), override: true });
+import { app } from 'electron';
+
+if (app.isPackaged) {
+  const result = dotenv.config({ path: path.join(__dirname, 'packaged.env'), override: true });
+  if (result.error || !result.parsed?.KDECK_API_URL) throw new Error('Missing packaged KDeck API configuration');
+} else {
+  dotenv.config({ path: path.join(__dirname, '../.env') });
+  dotenv.config({ path: path.join(__dirname, '../.env.local'), override: true });
+}
+
+// Development can use the local API without bundling a loopback URL in releases.
+if (process.env.KDECK_DEV_API_URL && !process.env.KDECK_API_URL) {
+  process.env.KDECK_API_URL = process.env.KDECK_DEV_API_URL;
+}
 
 import { NestFactory } from '@nestjs/core';
 import { WsAdapter } from '@nestjs/platform-ws';

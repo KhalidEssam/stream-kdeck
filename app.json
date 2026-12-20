@@ -7,6 +7,9 @@
     },
     "android": {
       "package": "com.khalid.dev.controlsurfaceplatform"
-    }
+    },
+    "plugins": [
+      "expo-asset"
+    ]
   }
 }

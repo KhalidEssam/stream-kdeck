@@ -1,3 +1,4 @@
+import { ink } from '../theme';
 import React, { useState, useMemo } from 'react';
 import {
   View,
@@ -140,35 +141,35 @@ export function AiToolsTab({ packs, currentTiles, onAdd, onRemove }: Props) {
 const styles = StyleSheet.create({
   container: { flex: 1 },
   empty: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 32 },
-  emptyText: { color: '#FFFFFF', fontSize: 16, marginBottom: 8 },
-  emptySubtext: { color: '#6B6B8A', fontSize: 13, textAlign: 'center' },
+  emptyText: { color: ink.text, fontSize: 16, marginBottom: 8 },
+  emptySubtext: { color: ink.muted, fontSize: 13, textAlign: 'center' },
   packRow: { paddingHorizontal: 16, paddingVertical: 12, gap: 8 },
   packChip: {
     flexDirection: 'row', alignItems: 'center', gap: 6,
     paddingHorizontal: 14, paddingVertical: 8,
-    borderRadius: 20, backgroundColor: '#1A1A2E', borderWidth: 1, borderColor: '#2A2A45',
+    borderRadius: 20, backgroundColor: ink.panel, borderWidth: 1, borderColor: ink.line,
   },
-  packChipActive: { backgroundColor: '#6C63FF', borderColor: '#6C63FF' },
+  packChipActive: { backgroundColor: ink.violet, borderColor: ink.lavender },
   packChipIcon: { fontSize: 16 },
-  packChipLabel: { color: '#9898B0', fontSize: 13, fontWeight: '500' },
-  packChipLabelActive: { color: '#FFFFFF' },
+  packChipLabel: { color: ink.body, fontSize: 13, fontWeight: '500' },
+  packChipLabelActive: { color: ink.text },
   toolList: { paddingHorizontal: 16, paddingBottom: 24 },
   toolRow: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
     paddingVertical: 14, paddingHorizontal: 16,
-    backgroundColor: '#1A1A2E', borderRadius: 10, marginBottom: 8,
-    borderWidth: 1, borderColor: '#2A2A45',
+    backgroundColor: ink.panel, borderRadius: 10, marginBottom: 8,
+    borderWidth: 1, borderColor: ink.line,
   },
-  toolRowSelected: { borderColor: '#6C63FF', backgroundColor: '#1E1A3A' },
+  toolRowSelected: { borderColor: ink.lavender, backgroundColor: ink.selected },
   toolInfo: { flex: 1, gap: 3 },
-  toolLabel: { color: '#FFFFFF', fontSize: 15, fontWeight: '500' },
-  toolMode: { color: '#6B6B8A', fontSize: 12, textTransform: 'uppercase', letterSpacing: 0.5 },
+  toolLabel: { color: ink.text, fontSize: 15, fontWeight: '500' },
+  toolMode: { color: ink.muted, fontSize: 12, textTransform: 'uppercase', letterSpacing: 0.5 },
   checkBox: {
     width: 24, height: 24, borderRadius: 12,
-    borderWidth: 2, borderColor: '#3A3A55', alignItems: 'center', justifyContent: 'center',
+    borderWidth: 2, borderColor: ink.line, alignItems: 'center', justifyContent: 'center',
   },
-  checkBoxSelected: { backgroundColor: '#6C63FF', borderColor: '#6C63FF' },
-  checkMark: { color: '#FFFFFF', fontSize: 13, fontWeight: '700' },
+  checkBoxSelected: { backgroundColor: ink.violet, borderColor: ink.lavender },
+  checkMark: { color: ink.text, fontSize: 13, fontWeight: '700' },
   toolMeta: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 3 },
   kindBadge: {
     fontSize: 10,
@@ -178,6 +179,6 @@ const styles = StyleSheet.create({
     borderRadius: 4,
     overflow: 'hidden',
   },
-  kindBadgeAi: { backgroundColor: '#2A1A4A', color: '#B9B5FF' },
+  kindBadgeAi: { backgroundColor: '#2A1A4A', color: ink.lavender },
   kindBadgeCommand: { backgroundColor: '#1A2A1A', color: '#7BFFA8' },
 });

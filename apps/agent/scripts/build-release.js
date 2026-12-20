@@ -5,7 +5,7 @@ const { spawnSync } = require('child_process');
 const path = require('path');
 
 const DEFAULT_UPDATE_BASE_URL = 'https://updates.kdeck.app/agent';
-const DEFAULT_UPDATE_CHANNEL = 'preview';
+const DEFAULT_UPDATE_CHANNEL = 'latest';
 
 const args = process.argv.slice(2);
 const forwarded = [];

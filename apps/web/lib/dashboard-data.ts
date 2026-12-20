@@ -1,6 +1,6 @@
 import { deriveLicenseKey } from './licenses';
 import { getPlanConfig, isPlanId, PlanId } from './plans';
-import { getSupabaseAdmin } from './supabase-admin';
+import { sql } from './db';
 
 export interface CustomerDashboard {
   email: string | null;
@@ -50,37 +50,14 @@ export interface CustomerUsage {
 }
 
 export async function getCustomerDashboard(userId: string, email: string | null): Promise<CustomerDashboard> {
-  const supabase = getSupabaseAdmin();
 
-  const [licenseResult, subscriptionResult, usageResult] = await Promise.all([
-    supabase
-      .from('licenses')
-      .select('id, status, plan_id, monthly_ai_credits, credits_used, paymob_order_id, device_fingerprint, device_name, activated_at, created_at')
-      .eq('user_id', userId)
-      .order('created_at', { ascending: false })
-      .limit(1)
-      .maybeSingle(),
-    supabase
-      .from('subscriptions')
-      .select('id, status, plan, credits_remaining, paymob_subscription_id, paymob_order_id, current_period_end, credits_reset_at, created_at')
-      .eq('user_id', userId)
-      .order('created_at', { ascending: false })
-      .limit(1)
-      .maybeSingle(),
-    supabase
-      .from('ai_usage_log')
-      .select('id, used_at, provider, tokens_in, tokens_out')
-      .eq('user_id', userId)
-      .order('used_at', { ascending: false })
-      .limit(8),
+  const [[licenseRow], [subscriptionRow], usage] = await Promise.all([
+    sql`SELECT * FROM kdeck.licenses WHERE user_id = ${userId} ORDER BY created_at DESC LIMIT 1`,
+    sql`SELECT * FROM kdeck.subscriptions WHERE user_id = ${userId} ORDER BY created_at DESC LIMIT 1`,
+    sql`SELECT * FROM kdeck.ai_usage_log WHERE user_id = ${userId} ORDER BY used_at DESC LIMIT 8`,
   ]);
-
-  if (licenseResult.error) throw licenseResult.error;
-  if (subscriptionResult.error) throw subscriptionResult.error;
-  if (usageResult.error) throw usageResult.error;
-
-  const license = mapLicense(licenseResult.data);
-  const subscription = mapSubscription(subscriptionResult.data);
+  const license = mapLicense(licenseRow);
+  const subscription = mapSubscription(subscriptionRow);
   const licenseKey =
     email && license?.paymobOrderId
       ? deriveLicenseKey({ email, plan: license.planId, paymobOrderId: license.paymobOrderId })
@@ -90,7 +67,7 @@ export async function getCustomerDashboard(userId: string, email: string | null)
     email,
     license,
     subscription,
-    recentUsage: (usageResult.data ?? []).map((row) => ({
+    recentUsage: usage.map((row) => ({
       id: String(row.id),
       usedAt: String(row.used_at),
       provider: typeof row.provider === 'string' ? row.provider : null,

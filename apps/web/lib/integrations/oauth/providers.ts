@@ -1,5 +1,7 @@
+import { oauthEndpoints } from '../../../../../packages/shared/src/oauth-endpoints';
+
 export interface OAuthProviderConfig {
-  slug: 'twitch' | 'spotify' | 'youtube' | 'tiktok' | 'kick' | 'linear' | 'notion' | 'slack' | 'github';
+  slug: keyof typeof oauthEndpoints;
   authUrl: string;
   tokenUrl: string;
   revokeUrl?: string;
@@ -17,7 +19,7 @@ export interface OAuthProviderConfig {
 export const OAUTH_PROVIDERS: Record<string, OAuthProviderConfig> = {
   twitch: {
     slug: 'twitch',
-    authUrl: 'https://id.twitch.tv/oauth2/authorize',
+    authUrl: oauthEndpoints.twitch,
     tokenUrl: 'https://id.twitch.tv/oauth2/token',
     revokeUrl: 'https://id.twitch.tv/oauth2/revoke',
     usesPkce: false,
@@ -29,7 +31,7 @@ export const OAUTH_PROVIDERS: Record<string, OAuthProviderConfig> = {
   },
   spotify: {
     slug: 'spotify',
-    authUrl: 'https://accounts.spotify.com/authorize',
+    authUrl: oauthEndpoints.spotify,
     tokenUrl: 'https://accounts.spotify.com/api/token',
     usesPkce: true,
     clientIdEnv: 'SPOTIFY_CLIENT_ID',
@@ -45,7 +47,7 @@ export const OAUTH_PROVIDERS: Record<string, OAuthProviderConfig> = {
   },
   youtube: {
     slug: 'youtube',
-    authUrl: 'https://accounts.google.com/o/oauth2/v2/auth',
+    authUrl: oauthEndpoints.youtube,
     tokenUrl: 'https://oauth2.googleapis.com/token',
     revokeUrl: 'https://oauth2.googleapis.com/revoke',
     usesPkce: true,
@@ -60,7 +62,7 @@ export const OAUTH_PROVIDERS: Record<string, OAuthProviderConfig> = {
   },
   tiktok: {
     slug: 'tiktok',
-    authUrl: 'https://www.tiktok.com/v2/auth/authorize/',
+    authUrl: oauthEndpoints.tiktok,
     tokenUrl: 'https://open.tiktokapis.com/v2/oauth/token/',
     revokeUrl: 'https://open.tiktokapis.com/v2/oauth/revoke/',
     usesPkce: true,
@@ -71,7 +73,7 @@ export const OAUTH_PROVIDERS: Record<string, OAuthProviderConfig> = {
   },
   kick: {
     slug: 'kick',
-    authUrl: 'https://id.kick.com/oauth/authorize',
+    authUrl: oauthEndpoints.kick,
     tokenUrl: 'https://id.kick.com/oauth/token',
     usesPkce: true,
     clientIdEnv: 'KICK_CLIENT_ID',
@@ -80,7 +82,7 @@ export const OAUTH_PROVIDERS: Record<string, OAuthProviderConfig> = {
   },
   linear: {
     slug: 'linear',
-    authUrl: 'https://linear.app/oauth/authorize',
+    authUrl: oauthEndpoints.linear,
     tokenUrl: 'https://api.linear.app/oauth/token',
     revokeUrl: 'https://api.linear.app/oauth/revoke',
     usesPkce: false,
@@ -92,7 +94,7 @@ export const OAUTH_PROVIDERS: Record<string, OAuthProviderConfig> = {
   },
   notion: {
     slug: 'notion',
-    authUrl: 'https://api.notion.com/v1/oauth/authorize',
+    authUrl: oauthEndpoints.notion,
     tokenUrl: 'https://api.notion.com/v1/oauth/token',
     usesPkce: false,
     clientIdEnv: 'NOTION_CLIENT_ID',
@@ -102,7 +104,7 @@ export const OAUTH_PROVIDERS: Record<string, OAuthProviderConfig> = {
   },
   slack: {
     slug: 'slack',
-    authUrl: 'https://slack.com/oauth/v2/authorize',
+    authUrl: oauthEndpoints.slack,
     tokenUrl: 'https://slack.com/api/oauth.v2.access',
     revokeUrl: 'https://slack.com/api/auth.revoke',
     usesPkce: false,
@@ -114,7 +116,7 @@ export const OAUTH_PROVIDERS: Record<string, OAuthProviderConfig> = {
   },
   github: {
     slug: 'github',
-    authUrl: 'https://github.com/login/oauth/authorize',
+    authUrl: oauthEndpoints.github,
     tokenUrl: 'https://github.com/login/oauth/access_token',
     usesPkce: false,
     clientIdEnv: 'GITHUB_CLIENT_ID',

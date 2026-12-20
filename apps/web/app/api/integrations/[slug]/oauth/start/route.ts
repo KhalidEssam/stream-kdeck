@@ -42,7 +42,8 @@ export async function POST(request: NextRequest, context: RouteContext) {
     const provider = getProvider(plugin.slug);
     const body = (await request.json().catch(() => ({}))) as StartBody;
     const scopes = parseScopes(body.scopes, provider.defaultScopes);
-    const returnUrl = typeof body.returnUrl === 'string' ? body.returnUrl : undefined;
+    const returnUrl = session.source === 'agent' ? '/integration-result'
+      : typeof body.returnUrl === 'string' ? body.returnUrl : undefined;
     const deviceId = typeof body.deviceId === 'string' ? body.deviceId : undefined;
     const redirectUri = `${getSiteUrl()}/api/integrations/${encodeURIComponent(slug)}/oauth/callback`;
     const pkce = provider.usesPkce ? createPkcePair() : undefined;

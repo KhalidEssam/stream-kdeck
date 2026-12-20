@@ -21,3 +21,7 @@ export function getOptionalEnv(name: string): string | undefined {
 export function getSiteUrl(): string {
   return getEnv('NEXT_PUBLIC_SITE_URL', 'http://localhost:3000').replace(/\/+$/, '');
 }
+
+export function paymentsPaused() {
+  return process.env.KDECK_PAYMENTS_PAUSED === 'true';
+}

@@ -8,6 +8,7 @@ export interface ButtonTapMessage {
 export type ButtonAction =
   | { kind: 'AI_CLIPBOARD'; prompt: string; outputMode: 'clipboard' | 'autopaste' | 'viewer'; toolId?: string }
   | { kind: 'KEYSTROKE'; keys: string[] }
+  | { kind: 'SPAM_KEY'; key: string; intervalMs?: number }
   | { kind: 'APP_LAUNCH'; appId: string }
   | { kind: 'URL_OPEN'; url: string }
   | { kind: 'CLIPBOARD_WRITE'; text: string }
@@ -243,7 +244,7 @@ export interface ConnectedMessage {
 
 export interface TileConfig {
   id: string;
-  kind: 'app' | 'url' | 'ai' | 'shortcut' | 'custom' | 'workflow' | 'integration';
+  kind: 'app' | 'url' | 'ai' | 'shortcut' | 'spam' | 'custom' | 'workflow' | 'integration';
   label: string;
   iconId: string;
   color?: string;

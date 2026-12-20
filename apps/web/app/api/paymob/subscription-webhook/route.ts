@@ -6,7 +6,7 @@ import {
   getPaymobTransaction,
 } from '@/lib/paymob-callback';
 import { verifyPaymobHmac } from '@/lib/paymob-hmac';
-import { getSupabaseAdmin } from '@/lib/supabase-admin';
+import { sql } from '@/lib/db';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -38,36 +38,21 @@ export async function POST(request: NextRequest) {
   }
 
   const status = deriveSubscriptionStatus(payload, transaction);
-  const supabase = getSupabaseAdmin();
-  const update = {
-    status,
-    ...(status === 'active'
-      ? { credits_remaining: 500, credits_reset_at: nextMonthlyReset().toISOString() }
-      : {}),
-  };
-
-  const query = paymobSubscriptionId
-    ? supabase.from('subscriptions').update(update).eq('paymob_subscription_id', paymobSubscriptionId)
-    : supabase.from('subscriptions').update(update).eq('paymob_order_id', paymobOrderId);
-
-  const { error } = await query;
-  if (error) {
-    console.error('[web] Paymob subscription webhook update failed', error);
-    return Response.json({ error: 'SUBSCRIPTION_UPDATE_FAILED' }, { status: 500 });
-  }
-
+  const rows = await sql`UPDATE kdeck.subscriptions SET status=${status},
+    paymob_subscription_id=coalesce(paymob_subscription_id,${paymobSubscriptionId}),
+    credits_remaining=CASE WHEN ${status}::text='active' THEN
+      coalesce((SELECT value::int FROM kdeck.platform_config WHERE key='ai_pro_monthly_credits'),500)
+      ELSE credits_remaining END,
+    credits_reset_at=CASE WHEN ${status}::text='active' THEN date_trunc('month',now())+interval '1 month'
+      ELSE credits_reset_at END
+    WHERE paymob_subscription_id=${paymobSubscriptionId} OR
+      (paymob_order_id=${paymobOrderId} AND (paymob_subscription_id IS NULL OR ${paymobSubscriptionId}::text IS NULL)
+        AND NOT EXISTS (SELECT 1 FROM kdeck.subscriptions WHERE paymob_subscription_id=${paymobSubscriptionId}))
+    RETURNING id`;
+  if (!rows.length) return Response.json({ error: 'UNKNOWN_SUBSCRIPTION' }, { status: 404 });
   return Response.json({ ok: true, status });
 }
 
-function nextMonthlyReset(): Date {
-  const now = new Date();
-  const next = new Date(now);
-  next.setUTCMonth(next.getUTCMonth() + 1);
-  next.setUTCDate(1);
-  next.setUTCHours(0, 0, 0, 0);
-  return next;
-}
-
 function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null;
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }

@@ -15,10 +15,10 @@ export default async function CheckoutSuccessPage({ searchParams }: SuccessPageP
         <p>
           {provisioned
             ? 'Your KDeck license has been provisioned. Check your email for the activation key.'
-            : 'When Paymob sends the confirmed transaction webhook, the server provisions your Supabase account and emails your KDeck license key.'}
+            : 'We’ll email your license key as soon as Paymob confirms your payment.'}
         </p>
-        <a className="nav-link" href="/">
-          Back to checkout
+        <a className="nav-link" href="/setup">
+          Set up KDeck →
         </a>
       </section>
     </main>

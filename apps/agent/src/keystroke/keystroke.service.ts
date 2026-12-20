@@ -1,54 +1,45 @@
 import { Injectable } from '@nestjs/common';
-import { keyboard, Key } from '@nut-tree-fork/nut-js';
+import { keyTap, unicodeTap } from '@jitsi/robotjs';
+import { requireInputAccess } from '../input/accessibility';
 
-const KEY_MAP: Record<string, Key> = {
-  ctrl:      Key.LeftControl,
-  control:   Key.LeftControl,
-  alt:       Key.LeftAlt,
-  shift:     Key.LeftShift,
-  win:       Key.LeftSuper,
-  super:     Key.LeftSuper,
-  cmd:       Key.LeftSuper,
-  tab:       Key.Tab,
-  enter:     Key.Return,
-  return:    Key.Return,
-  esc:       Key.Escape,
-  escape:    Key.Escape,
-  space:     Key.Space,
-  backspace: Key.Backspace,
-  delete:    Key.Delete,
-  home:      Key.Home,
-  end:       Key.End,
-  pageup:    Key.PageUp,
-  pagedown:  Key.PageDown,
-  up:        Key.Up,
-  down:      Key.Down,
-  left:      Key.Left,
-  right:     Key.Right,
-  f1:  Key.F1,  f2:  Key.F2,  f3:  Key.F3,  f4:  Key.F4,
-  f5:  Key.F5,  f6:  Key.F6,  f7:  Key.F7,  f8:  Key.F8,
-  f9:  Key.F9,  f10: Key.F10, f11: Key.F11, f12: Key.F12,
-};
+const ALIASES = new Map([
+  ['ctrl', 'control'], ['win', 'command'], ['super', 'command'],
+  ['cmd', 'command'], ['return', 'enter'], ['esc', 'escape'],
+]);
+const MODIFIERS = new Set(['control', 'alt', 'shift', 'command']);
+const NAMED_KEYS = new Set([
+  'tab', 'enter', 'escape', 'space', 'backspace', 'delete', 'home', 'end',
+  'pageup', 'pagedown', 'up', 'down', 'left', 'right',
+]);
 
-// Register letter keys: 'a' → Key.A, 'b' → Key.B, …
-for (const char of 'abcdefghijklmnopqrstuvwxyz') {
-  KEY_MAP[char] = Key[char.toUpperCase() as keyof typeof Key] as Key;
-}
-
-// Register digit keys: '0' → Key.Num0, …
-for (const digit of '0123456789') {
-  KEY_MAP[digit] = Key[`Num${digit}` as keyof typeof Key] as Key;
+function resolveKey(input: string): string {
+  const name = input.toLowerCase();
+  const key = ALIASES.get(name) ?? name;
+  if (MODIFIERS.has(key) || NAMED_KEYS.has(key) || /^([a-z0-9]|f[1-9]|f1[0-2])$/.test(key)) {
+    return key;
+  }
+  throw new Error(`Unknown key: "${input}"`);
 }
 
 @Injectable()
 export class KeystrokeService {
+  async typeKey(key: string): Promise<void> {
+    if (key === 'Backspace' || key === 'Enter' || /^[a-z0-9]$/.test(key)) return this.execute([key]);
+    if (key === ' ') return this.execute(['Space']);
+    if (typeof key !== 'string' || !/^[^\p{Cc}\p{Cs}]$/u.test(key)) throw new Error('Invalid character');
+    requireInputAccess();
+    // RobotJS accepts one UTF-16 code unit per native call on Windows and macOS.
+    for (let i = 0; i < key.length; i++) unicodeTap(key.charCodeAt(i));
+  }
+
   async execute(keys: string[]): Promise<void> {
-    const mapped = keys.map((k) => {
-      const resolved = KEY_MAP[k.toLowerCase()];
-      if (!resolved) throw new Error(`Unknown key: "${k}"`);
-      return resolved;
-    });
-    await keyboard.pressKey(...mapped);
-    await keyboard.releaseKey(...mapped);
+    const modifiers = keys.map(resolveKey);
+    const key = modifiers.pop();
+    if (!key || modifiers.some((k) => !MODIFIERS.has(k))) {
+      throw new Error('Expected a key preceded by optional modifiers');
+    }
+    // One native tap presses and releases the entire chord, including modifiers.
+    requireInputAccess();
+    keyTap(key, modifiers);
   }
 }

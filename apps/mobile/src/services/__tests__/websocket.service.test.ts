@@ -2,13 +2,23 @@ import WS from 'jest-websocket-mock';
 import { WebSocketService } from '../websocket.service';
 import { ConnectedMessage, ActionResultMessage, LicenseStatusMessage } from '../../types/schema';
 
+// These exercise the deck message dispatcher. The encrypted handshake is covered separately.
+jest.mock('../native-features', () => ({ MissingNativeFeature: class extends Error {} }));
+jest.mock('../phone-pairing', () => ({
+  PhonePairing: class {
+    verified = true;
+    receive(text: string) { return text; }
+    seal(text: string) { return text; }
+  },
+}));
+
 describe('WebSocketService', () => {
   let server: WS;
   let service: WebSocketService;
 
   beforeEach(async () => {
     server = new WS('ws://localhost:3001');
-    service = new WebSocketService('ws://localhost:3001');
+    service = new WebSocketService('ws://localhost:3001', jest.fn());
     await server.connected;
   });
 
@@ -52,13 +62,42 @@ describe('WebSocketService', () => {
   });
 
   it('sends a valid BUTTON_TAP message when tap() is called', async () => {
-    service.tap('btn-1', { kind: 'AI_CLIPBOARD', prompt: 'test', outputMode: 'clipboard' });
+    service.tap('btn-1', { kind: 'APP_LAUNCH', appId: 'test' });
     const received = await server.nextMessage;
     const parsed = JSON.parse(received as string);
     expect(parsed.type).toBe('BUTTON_TAP');
     expect(parsed.buttonId).toBe('btn-1');
-    expect(parsed.action.kind).toBe('AI_CLIPBOARD');
-    expect(parsed.action.prompt).toBe('test');
+    expect(parsed.action).toEqual({ kind: 'APP_LAUNCH', appId: 'test' });
+  });
+
+  it('does not send disabled tools or local credentials to older desktops', async () => {
+    service.tap('ai', { kind: 'AI_CLIPBOARD', prompt: 'test', outputMode: 'clipboard' });
+    service.sendSetPluginConnection('obs', { password: 'synthetic' });
+    service.requestLicenseStatus();
+    await expect(server).toReceiveMessage(JSON.stringify({ type: 'GET_LICENSE_STATUS' }));
+  });
+
+  it('filters older desktop catalogs, saved tiles and disabled workflow steps', async () => {
+    const deck = jest.fn();
+    const catalog = jest.fn();
+    const packs = jest.fn();
+    service.onDeckConfig(deck);
+    service.onPluginCatalog(catalog);
+    service.onPackRegistry(packs);
+    server.send(JSON.stringify({ type: 'PLUGIN_CATALOG', plugins: [{ slug: 'obs' }, { slug: 'spotify' }] }));
+    server.send(JSON.stringify({ type: 'PACK_REGISTRY', packs: [
+      { tools: [{ kind: 'ai' }] }, { tools: [{ kind: 'ai' }, { kind: 'command' }] },
+    ] }));
+    const app = { action: { kind: 'APP_LAUNCH', appId: 'obs' } };
+    const obs = { action: { kind: 'INTEGRATION_ACTION', actionId: 'obs.stream.start' } };
+    const received = new Promise<void>(resolve => service.onDeckConfig(() => resolve()));
+    server.send(JSON.stringify({ type: 'DECK_CONFIG', tiles: [
+      app, obs, { action: { kind: 'AI_CLIPBOARD' } }, { action: { kind: 'WORKFLOW', steps: [app, obs] } },
+    ] }));
+    await received;
+    expect(deck).toHaveBeenCalledWith({ type: 'DECK_CONFIG', tiles: [app] });
+    expect(catalog).toHaveBeenCalledWith([{ slug: 'spotify' }]);
+    expect(packs).toHaveBeenCalledWith({ type: 'PACK_REGISTRY', packs: [{ tools: [{ kind: 'command' }] }] });
   });
 
   it('calls onResult callback when server sends ACTION_RESULT', async () => {

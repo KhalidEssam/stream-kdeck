@@ -1,5 +1,5 @@
 import 'dotenv/config';
-import { createClient } from '@supabase/supabase-js';
+import { agentRequest } from '../src/backend';
 
 const VALID_CATEGORIES = new Set([
   'streamer',
@@ -88,26 +88,7 @@ export function lintPacks(packs: RawPack[]): Issue[] {
 }
 
 async function main(): Promise<void> {
-  const url = process.env.SUPABASE_URL;
-  const key = process.env.SUPABASE_ANON_KEY;
-
-  if (!url || !key) {
-    console.error('Missing SUPABASE_URL or SUPABASE_ANON_KEY');
-    process.exit(1);
-  }
-
-  const supabase = createClient(url, key);
-  const { data, error } = await supabase
-    .from('packs')
-    .select('*, pack_tools(*)')
-    .lte('pack_tools.phase', 1);
-
-  if (error || !data) {
-    console.error('Failed to fetch packs:', error?.message);
-    process.exit(1);
-  }
-
-  const issues = lintPacks(data as RawPack[]);
+  const issues = lintPacks(await agentRequest<RawPack[]>('packs'));
 
   // Group issues by pack
   const byPack = new Map<string, Issue[]>();

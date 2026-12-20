@@ -1,3 +1,4 @@
+import { apiUrl, agentRequest } from '../backend';
 import { Injectable } from '@nestjs/common';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { LicenseService } from '../license/license.service';
@@ -16,11 +17,11 @@ type MaybeAbortableRequest<T> = PromiseLike<T> & {
 
 @Injectable()
 export class PluginInstallService {
-  private readonly supabase: SupabaseClient;
+  private readonly supabase?: SupabaseClient;
   private installedIds = new Set<string>();
 
   constructor(private readonly licenseService: LicenseService) {
-    this.supabase = createClient(
+    if (!apiUrl()) this.supabase = createClient(
       process.env.SUPABASE_URL || 'http://localhost:54321',
       process.env.SUPABASE_SERVICE_KEY || process.env.SUPABASE_ANON_KEY || 'anon-key',
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -29,6 +30,12 @@ export class PluginInstallService {
   }
 
   async fetchInstalled(): Promise<void> {
+    if (apiUrl()) {
+      try {
+        this.installedIds = new Set(await agentRequest<string[]>('installed', await this.licenseService.getAccessToken()));
+      } catch { console.warn('[PluginInstall] Could not refresh installed plugins'); }
+      return;
+    }
     const userId = await this.resolveUserId();
     if (!userId) return;
     const supabase = await this.getAuthorizedClient();
@@ -60,6 +67,7 @@ export class PluginInstallService {
   }
 
   async install(pluginId: string): Promise<PluginInstallResult> {
+    if (apiUrl()) return this.changeInstall('install',pluginId);
     const userId = await this.resolveUserId();
     if (!userId) return { success: false, error: 'No licensed user session found on the desktop agent.' };
     const supabase = await this.getAuthorizedClient();
@@ -93,6 +101,7 @@ export class PluginInstallService {
   }
 
   async uninstall(pluginId: string): Promise<PluginInstallResult> {
+    if (apiUrl()) return this.changeInstall('uninstall',pluginId);
     const userId = await this.resolveUserId();
     if (!userId) return { success: false, error: 'No licensed user session found on the desktop agent.' };
     const supabase = await this.getAuthorizedClient();
@@ -133,12 +142,23 @@ export class PluginInstallService {
     return this.installedIds.has(pluginId);
   }
 
+  private async changeInstall(action: 'install' | 'uninstall', pluginId: string): Promise<PluginInstallResult> {
+    try {
+      await agentRequest(action,await this.licenseService.getAccessToken(),{pluginId});
+      if (action === 'install') this.installedIds.add(pluginId);
+      else this.installedIds.delete(pluginId);
+      return {success:true};
+    } catch (error) {
+      return {success:false,error:this.formatRequestError(error,action)};
+    }
+  }
+
   private async getAuthorizedClient(): Promise<SupabaseClient | null> {
     const supabaseUrl = process.env.SUPABASE_URL;
     const anonKey = process.env.SUPABASE_ANON_KEY;
     const serviceKey = process.env.SUPABASE_SERVICE_KEY;
 
-    if (serviceKey) return this.supabase;
+    if (serviceKey) return this.supabase ?? null;
     if (!supabaseUrl || !anonKey) return null;
 
     const accessToken = await this.licenseService.getAccessToken();

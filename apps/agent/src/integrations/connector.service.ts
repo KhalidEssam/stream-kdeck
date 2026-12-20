@@ -1,3 +1,4 @@
+import { apiUrl, agentRequest } from '../backend';
 import { Injectable } from '@nestjs/common';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import ws from 'ws';
@@ -8,13 +9,13 @@ export type ConnectionMetadata = Record<string, unknown>;
 
 @Injectable()
 export class ConnectorService {
-  private readonly supabase: SupabaseClient;
+  private readonly supabase?: SupabaseClient;
 
   constructor(
     private readonly licenseService: LicenseService,
     private readonly deviceFingerprint: DeviceFingerprintService,
   ) {
-    this.supabase = createClient(
+    if (!apiUrl()) this.supabase = createClient(
       process.env.SUPABASE_URL || 'http://localhost:54321',
       process.env.SUPABASE_SERVICE_KEY || process.env.SUPABASE_ANON_KEY || 'anon-key',
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -23,6 +24,8 @@ export class ConnectorService {
   }
 
   async getDeviceConnection(pluginId: string): Promise<ConnectionMetadata | null> {
+    if (apiUrl()) return agentRequest<ConnectionMetadata | null>('connection',
+      await this.licenseService.getAccessToken(),{pluginId}).catch(() => null);
     const userId = await this.resolveUserId();
     const deviceId = this.deviceFingerprint.getFingerprint();
     if (!userId || !deviceId) return null;
@@ -42,6 +45,7 @@ export class ConnectorService {
   }
 
   async setDeviceConnection(pluginId: string, metadata: ConnectionMetadata): Promise<void> {
+    if (apiUrl()) return agentRequest<void>('connect',await this.licenseService.getAccessToken(),{pluginId,metadata});
     const userId = await this.resolveUserId();
     const deviceId = this.deviceFingerprint.getFingerprint();
     if (!userId || !deviceId) return;
@@ -68,6 +72,7 @@ export class ConnectorService {
   }
 
   async clearDeviceConnection(pluginId: string): Promise<void> {
+    if (apiUrl()) return agentRequest<void>('disconnect',await this.licenseService.getAccessToken(),{pluginId});
     const userId = await this.resolveUserId();
     const deviceId = this.deviceFingerprint.getFingerprint();
     if (!userId || !deviceId) return;
@@ -98,7 +103,7 @@ export class ConnectorService {
     const anonKey = process.env.SUPABASE_ANON_KEY;
     const serviceKey = process.env.SUPABASE_SERVICE_KEY;
 
-    if (serviceKey) return this.supabase;
+    if (serviceKey) return this.supabase ?? null;
     if (!supabaseUrl || !anonKey) return null;
 
     const accessToken = await this.licenseService.getAccessToken();

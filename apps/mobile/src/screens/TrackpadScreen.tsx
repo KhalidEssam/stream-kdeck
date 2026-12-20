@@ -1,16 +1,30 @@
+import { ink } from '../theme';
+import { ControlIcon } from '../components/Brand';
+import { LiveScreenView, type LiveVideo } from '../components/LiveScreenView';
+import { DisplayPicker } from '../components/DisplayPicker';
+import { ImmersiveBars } from '../components/ImmersiveBars';
+import { DirectTouchGesture } from '../lib/directTouch';
+import { classifyPair, liveRotation, orientDelta, samplePair, type FingerPair, type OrientationMode } from '../lib/liveGestures';
+import { useLiveStream } from '../hooks/useLiveStream';
 import React, { useRef, useState, useEffect, useCallback } from 'react';
 import {
+  AccessibilityInfo,
   View,
   Text,
   StyleSheet,
+  Dimensions,
+  Modal,
   PanResponder,
   Animated,
   TouchableOpacity,
   TextInput,
-  StatusBar,
+  KeyboardAvoidingView,
+  Keyboard,
+  AppState,
+  Platform,
   GestureResponderEvent,
-  InteractionManager,
 } from 'react-native';
+import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { WebSocketService } from '../services/websocket.service';
@@ -18,7 +32,6 @@ import { WebSocketService } from '../services/websocket.service';
 const SENSITIVITY_KEY = 'trackpad_sensitivity';
 const ORIENTATION_KEY = 'trackpad_orientation';
 const KEYBOARD_SENTINEL = ' '; // one space kept in input so backspace shrinks it
-type OrientationMode = 'portrait' | 'landscape' | 'landscape-flip';
 const SENSITIVITY_MIN = 0.3;
 const SENSITIVITY_MAX = 10.0;
 const SENSITIVITY_STEP = 0.1;
@@ -31,19 +44,79 @@ const DOUBLE_TAP_WINDOW_MS = 300;
 interface Props {
   ws: WebSocketService;
   onDismiss: () => void;
+  reducedMotion: boolean;
 }
 
-export function TrackpadScreen({ ws, onDismiss }: Props) {
+type PairGesture = {
+  start: FingerPair;
+  last: FingerPair;
+  intent: ReturnType<typeof classifyPair>;
+};
+
+function localPoint(touch: { locationX: number; locationY: number }) {
+  return { x: touch.locationX, y: touch.locationY };
+}
+
+export function TrackpadScreen({ ws, onDismiss, reducedMotion }: Props) {
   const insets = useSafeAreaInsets();
+  const live = useLiveStream(ws);
+  const video = useRef<LiveVideo>(null);
+  const [direct, setDirect] = useState(false);
+  const touchSession = live.url ? live.screens?.touchSession : undefined;
+  const directSession = useRef<string | undefined>(undefined);
+  directSession.current = direct ? touchSession : undefined;
+  const directGesture = useRef<DirectTouchGesture | null>(null);
+  useEffect(() => {
+    if (!live.enabled) setDirect(false);
+  }, [live.enabled]);
+  const [zoomed, setZoomed] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
+  // Screen dimensions stay stable when the Android keyboard resizes the window.
+  const [landscape, setLandscape] = useState(() => {
+    const screen = Dimensions.get('screen');
+    return screen.width > screen.height;
+  });
+  const [expanded, setExpanded] = useState<boolean>();
+  const fullscreen = live.enabled && (expanded ?? landscape);
+  const displays = live.screens?.displays ?? [];
+  const selectedIndex = displays.findIndex(d => d.id === live.screens?.displayId);
+  const selected = displays[selectedIndex];
+
+  useEffect(() => {
+    const subscription = Dimensions.addEventListener('change', ({ screen }: { screen: { width: number; height: number } }) => {
+      setLandscape(screen.width > screen.height);
+    });
+    return () => subscription.remove();
+  }, []);
+  useEffect(() => { setExpanded(undefined); }, [landscape, live.enabled]);
+  useEffect(() => { if (!fullscreen) setCollapsed(false); }, [fullscreen]);
+  useEffect(() => {
+    if (!live.url) {
+      setPickerOpen(false);
+      setZoomed(false);
+    }
+  }, [live.url]);
+
   // Fix 1: wsRef keeps PanResponder closures from going stale when ws prop changes
   const wsRef = useRef(ws);
   wsRef.current = ws;
 
   const [sensitivity, setSensitivity] = useState(SENSITIVITY_DEFAULT);
   const [showKeyboard, setShowKeyboard] = useState(false);
+  useEffect(() => {
+    if (!fullscreen || !live.url || collapsed || showKeyboard || pickerOpen) return;
+    // Don't move controls out from under a screen reader or while choosing a display.
+    let disposed = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    void AccessibilityInfo.isScreenReaderEnabled().then(enabled => {
+      if (!disposed && !enabled) timer = setTimeout(() => setCollapsed(true), 5000);
+    }).catch(() => {});
+    return () => { disposed = true; clearTimeout(timer); };
+  }, [fullscreen, live.url, collapsed, showKeyboard, pickerOpen, direct, zoomed]);
   // Fix 3: controlled input value
   const [keyboardText, setKeyboardText] = useState(KEYBOARD_SENTINEL);
-  const keyboardInputRef = useRef<TextInput>(null);
+  const keyboardInputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
 
   // Gesture state refs (not state — no re-render on each frame)
   const lastPosRef = useRef<{ x: number; y: number } | null>(null);
@@ -53,19 +126,25 @@ export function TrackpadScreen({ ws, onDismiss }: Props) {
   const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Fix 2: ref so PanResponder always calls the current cancelLongPress
   const cancelLongPressRef = useRef<() => void>(() => {});
-  const twoFingerStartRef = useRef<{ x: number; y: number } | null>(null);
+  const pairRef = useRef<PairGesture | null>(null);
   const sensitivityRef = useRef(SENSITIVITY_DEFAULT);
   const [orientation, setOrientation] = useState<OrientationMode>('portrait');
-  const orientationRef = useRef<OrientationMode>('portrait');
-  // Fix 4: track finger count at gesture start for reliable Android two-finger detection
+  // Fullscreen follows the OS, with a sideways preview on rotation-locked phones.
+  const mode: OrientationMode = !fullscreen ? orientation : landscape ? 'portrait' :
+    orientation === 'landscape-flip' ? 'landscape-flip' : 'landscape';
+  const orientationRef = useRef<OrientationMode>(mode);
+  orientationRef.current = mode;
   const fingerCountRef = useRef(0);
-  // tracks whether a two-finger scroll actually fired, to suppress right-click on lift
-  const twoFingerScrolledRef = useRef(false);
   // double-tap-drag refs
   const lastTapTimeRef = useRef<number | null>(null);
   const isDoubleTapHeldRef = useRef(false);
   const isDoubleClickDraggingRef = useRef(false);
   const selectionOverlayAnim = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    lastTapTimeRef.current = null;
+    return () => directGesture.current?.cancel();
+  }, [direct, touchSession, mode, fullscreen]);
 
   useEffect(() => {
     AsyncStorage.getItem(SENSITIVITY_KEY)
@@ -83,13 +162,25 @@ export function TrackpadScreen({ ws, onDismiss }: Props) {
       .then((val) => {
         if (val === 'landscape' || val === 'landscape-flip') {
           setOrientation(val);
-          orientationRef.current = val;
         }
       })
       .catch(console.warn);
-    // Fix 5: unmount cleanup for longPress timer
-    return () => {
+    const hidden = Keyboard.addListener('keyboardDidHide', () => keyboardInputRef.current?.blur());
+    const cancelGesture = () => {
+      directGesture.current?.cancel();
       if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current);
+      if (isDraggingRef.current || isDoubleClickDraggingRef.current) wsRef.current.clickMouse('left', 'up');
+      isDraggingRef.current = isDoubleClickDraggingRef.current = isDoubleTapHeldRef.current = false;
+      lastPosRef.current = pairRef.current = null;
+      selectionOverlayAnim.setValue(0);
+    };
+    const activity = AppState.addEventListener('change', state => {
+      if (state !== 'active') cancelGesture();
+    });
+    return () => {
+      activity.remove();
+      hidden.remove();
+      cancelGesture();
     };
   }, []);
 
@@ -120,6 +211,25 @@ export function TrackpadScreen({ ws, onDismiss }: Props) {
   }, []);
   cancelLongPressRef.current = cancelLongPress;
 
+  function beginPair({ nativeEvent: { touches } }: GestureResponderEvent) {
+    if (touches.length < 2) return;
+    directGesture.current?.addFinger();
+    cancelLongPressRef.current();
+    fingerCountRef.current = Math.max(fingerCountRef.current, touches.length);
+    lastPosRef.current = null;
+    lastTapTimeRef.current = null;
+    if (isDraggingRef.current || isDoubleClickDraggingRef.current) {
+      wsRef.current.clickMouse('left', 'up');
+      totalMovementRef.current = TAP_MOVEMENT_THRESHOLD;
+      selectionOverlayAnim.setValue(0);
+    }
+    isDraggingRef.current = isDoubleClickDraggingRef.current = isDoubleTapHeldRef.current = false;
+    if (touches.length === 2 && !pairRef.current) {
+      const start = samplePair(touches[0], touches[1]);
+      pairRef.current = { start, last: start, intent: 'pending' };
+    }
+  }
+
   const panResponder = useRef(
     PanResponder.create({
       onStartShouldSetPanResponder: () => true,
@@ -128,12 +238,19 @@ export function TrackpadScreen({ ws, onDismiss }: Props) {
       onPanResponderGrant: (evt: GestureResponderEvent) => {
         const touches = evt.nativeEvent.touches;
         totalMovementRef.current = 0;
-        twoFingerStartRef.current = null;
-        twoFingerScrolledRef.current = false;
-        // Fix 4: capture finger count at grant time
+        pairRef.current = null;
         fingerCountRef.current = touches.length;
+        const session = directSession.current;
+        directGesture.current = session ? new DirectTouchGesture(
+          session, point => video.current?.point(point) ?? null, msg => wsRef.current.sendLive(msg),
+        ) : null;
+        beginPair(evt);
 
         if (touches.length === 1) {
+          if (directGesture.current) {
+            directGesture.current.start(localPoint(touches[0]));
+            return;
+          }
           lastPosRef.current = { x: touches[0].pageX, y: touches[0].pageY };
 
           const now = Date.now();
@@ -152,35 +269,43 @@ export function TrackpadScreen({ ws, onDismiss }: Props) {
         }
       },
 
+      onPanResponderStart: beginPair,
+
       onPanResponderMove: (evt: GestureResponderEvent) => {
         const touches = evt.nativeEvent.touches;
         const now = Date.now();
 
-        if (touches.length === 2) {
-          cancelLongPressRef.current();
-          const centerX = (touches[0].pageX + touches[1].pageX) / 2;
-          const centerY = (touches[0].pageY + touches[1].pageY) / 2;
-
-          if (!twoFingerStartRef.current) {
-            twoFingerStartRef.current = { x: centerX, y: centerY };
-            return;
+        if (touches.length > fingerCountRef.current) beginPair(evt);
+        if (fingerCountRef.current >= 2) {
+          // Ignore the remaining finger on staggered lifts, including after a pinch.
+          const pair = pairRef.current;
+          if (fingerCountRef.current !== 2 || touches.length !== 2 || !pair) return;
+          const next = samplePair(touches[0], touches[1]);
+          if (pair.intent === 'pending') {
+            pair.intent = classifyPair(pair.start, next, !!video.current);
           }
-
-          if (now - lastSentRef.current >= THROTTLE_MS) {
-            const rawDx = centerX - twoFingerStartRef.current.x;
-            const rawDy = centerY - twoFingerStartRef.current.y;
-            const dx = Math.round(rawDx * sensitivityRef.current * 2);
-            const dy = Math.round(rawDy * sensitivityRef.current * 2);
-            if (dx !== 0 || dy !== 0) {
+          if (pair.intent === 'pinch') {
+            video.current?.pinch(pair.last, next);
+            pair.last = next;
+          } else if (pair.intent === 'scroll' && now - lastSentRef.current >= THROTTLE_MS) {
+            if (directGesture.current && !directGesture.current.focusScroll(pair.start)) return;
+            const scale = sensitivityRef.current * 2;
+            const delta = orientDelta(orientationRef.current, next.x - pair.last.x, next.y - pair.last.y);
+            const dx = Math.round(delta.x * scale);
+            const dy = Math.round(delta.y * scale);
+            if (dx || dy) {
               wsRef.current.scrollMouse(-dx, -dy);
-              twoFingerScrolledRef.current = true;
               lastSentRef.current = now;
-              twoFingerStartRef.current = { x: centerX, y: centerY };
+              pair.last = next;
             }
           }
           return;
         }
 
+        if (touches.length === 1 && directGesture.current) {
+          directGesture.current.move(localPoint(touches[0]));
+          return;
+        }
         if (touches.length === 1 && lastPosRef.current) {
           const rawDx = touches[0].pageX - lastPosRef.current.x;
           const rawDy = touches[0].pageY - lastPosRef.current.y;
@@ -203,15 +328,9 @@ export function TrackpadScreen({ ws, onDismiss }: Props) {
 
           if (now - lastSentRef.current >= THROTTLE_MS) {
             const scale = sensitivityRef.current * 2;
-            const mode = orientationRef.current;
-            const dx =
-              mode === 'landscape'      ? Math.round( rawDy * scale) :
-              mode === 'landscape-flip' ? Math.round(-rawDy * scale) :
-                                          Math.round( rawDx * scale);
-            const dy =
-              mode === 'landscape'      ? Math.round(-rawDx * scale) :
-              mode === 'landscape-flip' ? Math.round( rawDx * scale) :
-                                          Math.round( rawDy * scale);
+            const delta = orientDelta(orientationRef.current, rawDx, rawDy);
+            const dx = Math.round(delta.x * scale);
+            const dy = Math.round(delta.y * scale);
             if (dx !== 0 || dy !== 0) {
               wsRef.current.moveMouse(dx, dy);
               lastSentRef.current = now;
@@ -225,11 +344,22 @@ export function TrackpadScreen({ ws, onDismiss }: Props) {
       onPanResponderRelease: (evt: GestureResponderEvent) => {
         cancelLongPressRef.current();
         const changed = evt.nativeEvent.changedTouches;
-        twoFingerStartRef.current = null;
-
-        // Two-finger tap → right click (only if no scroll fired during this gesture)
-        if (fingerCountRef.current === 2 && totalMovementRef.current < TAP_MOVEMENT_THRESHOLD && !twoFingerScrolledRef.current) {
-          wsRef.current.clickMouse('right', 'click');
+        const gesture = directGesture.current;
+        directGesture.current = null;
+        if (gesture) {
+          if (fingerCountRef.current === 2 && pairRef.current?.intent === 'pending') {
+            gesture.rightClick(pairRef.current.start);
+          }
+          gesture.finish(fingerCountRef.current === 1 && changed[0] ? localPoint(changed[0]) : undefined);
+          pairRef.current = null;
+          return;
+        }
+        if (fingerCountRef.current >= 2) {
+          if (fingerCountRef.current === 2 && pairRef.current?.intent === 'pending' &&
+              totalMovementRef.current < TAP_MOVEMENT_THRESHOLD) {
+            wsRef.current.clickMouse('right', 'click');
+          }
+          pairRef.current = null;
           lastPosRef.current = null;
           totalMovementRef.current = 0;
           return;
@@ -274,6 +404,8 @@ export function TrackpadScreen({ ws, onDismiss }: Props) {
       },
 
       onPanResponderTerminate: () => {
+        directGesture.current?.cancel();
+        directGesture.current = null;
         cancelLongPressRef.current();
         if (isDraggingRef.current) {
           wsRef.current.clickMouse('left', 'up');
@@ -291,21 +423,14 @@ export function TrackpadScreen({ ws, onDismiss }: Props) {
         isDoubleTapHeldRef.current = false;
         lastPosRef.current = null;
         totalMovementRef.current = 0;
-        twoFingerStartRef.current = null;
+        pairRef.current = null;
       },
     }),
   ).current;
 
   const toggleKeyboard = () => {
-    setShowKeyboard((prev) => {
-      if (!prev) {
-        // Fix 6: use InteractionManager instead of setTimeout for reliable focus
-        InteractionManager.runAfterInteractions(() => {
-          keyboardInputRef.current?.focus();
-        });
-      }
-      return !prev;
-    });
+    if (showKeyboard) keyboardInputRef.current?.blur();
+    else keyboardInputRef.current?.focus();
   };
 
   // Fix 3: controlled input — clear by resetting state; no setNativeProps needed
@@ -321,92 +446,166 @@ export function TrackpadScreen({ ws, onDismiss }: Props) {
     setKeyboardText(KEYBOARD_SENTINEL);
   }, []);
 
+  const close = () => {
+    if (fullscreen) setExpanded(false);
+    else onDismiss();
+  };
+  const sideways = fullscreen && !landscape;
+  const controlsVisible = !fullscreen || !collapsed;
+  const toggleDirect = () => setDirect(value => !value);
+  const buttonRotation = { transform: liveRotation(sideways ? mode : 'portrait') };
+  const control = (
+    name: React.ComponentProps<typeof ControlIcon>['name'], label: string, action: () => void,
+    active?: boolean, badge?: number,
+  ) => (
+    <TouchableOpacity accessibilityRole="button" accessibilityLabel={label}
+      accessibilityState={{ selected: active }} onPress={action} activeOpacity={0.7}
+      style={[styles.keyboardButton, active && styles.keyboardButtonActive, buttonRotation]}>
+      <ControlIcon name={name} />
+      {badge !== undefined && <Text style={styles.badge}>{badge}</Text>}
+    </TouchableOpacity>
+  );
+
   return (
-    <View style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor="#0A0A0F" />
+    <Modal animationType={reducedMotion ? 'none' : 'slide'} presentationStyle="fullScreen"
+      supportedOrientations={['portrait', 'landscape-left', 'landscape-right']}
+      statusBarTranslucent navigationBarTranslucent onRequestClose={close}>
+      <KeyboardAvoidingView style={styles.container} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <StatusBar style="light" hidden={fullscreen} />
+        {fullscreen && !showKeyboard && <ImmersiveBars />}
 
-      {/* Header */}
-      <View style={[styles.header, { paddingTop: 12 + insets.top }]}>
-        <TouchableOpacity onPress={onDismiss} style={styles.backButton} activeOpacity={0.7}>
-          <Text style={styles.backText}>←  Deck</Text>
-        </TouchableOpacity>
-        <Text style={styles.title}>Trackpad</Text>
-        <TouchableOpacity
-          onPress={cycleOrientation}
-          style={[styles.keyboardButton, orientation !== 'portrait' && styles.keyboardButtonActive]}
-          activeOpacity={0.7}
-        >
-          <Text style={styles.keyboardIcon}>
-            {orientation === 'portrait' ? '📱' : orientation === 'landscape' ? '⬛' : '⬛↩'}
-          </Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          onPress={toggleKeyboard}
-          style={[styles.keyboardButton, showKeyboard && styles.keyboardButtonActive]}
-          activeOpacity={0.7}
-        >
-          <Text style={styles.keyboardIcon}>⌨</Text>
-        </TouchableOpacity>
-      </View>
+        <View style={fullscreen ? [
+          styles.floating, { top: insets.top + 8, right: insets.right + 8 },
+          sideways && styles.vertical,
+        ] : [styles.header, {
+          paddingTop: 8 + insets.top, paddingLeft: 12 + insets.left, paddingRight: 8 + insets.right,
+        }]}>
+          {!fullscreen && (
+            <>
+              <TouchableOpacity onPress={onDismiss} style={styles.backButton} activeOpacity={0.7}
+                accessibilityRole="button" accessibilityLabel="Back to deck">
+                <Text style={styles.backText} numberOfLines={1} adjustsFontSizeToFit>←  Deck</Text>
+              </TouchableOpacity>
+              <Text style={styles.title} numberOfLines={1} adjustsFontSizeToFit>{!live.enabled && 'Trackpad'}</Text>
+              <TouchableOpacity accessibilityRole="button" accessibilityLabel="Live screen"
+                accessibilityState={{ selected: live.enabled, busy: live.enabled && !live.url }}
+                onPress={live.toggle} style={[styles.liveButton, live.enabled && styles.keyboardButtonActive]}>
+                <Text style={styles.liveText}>{live.url ? '● Live' : 'Live'}</Text>
+              </TouchableOpacity>
+              {!(showKeyboard && touchSession) &&
+                control('rotate', 'Rotate trackpad, currently ' + orientation, cycleOrientation, orientation !== 'portrait')}
+            </>
+          )}
+          {controlsVisible && (
+            <>
+              {touchSession && (fullscreen || showKeyboard) && control('touch', 'Direct touch', toggleDirect, direct)}
+              {live.url && displays.length > 1 && control('monitor',
+                'Choose display, viewing ' + (selectedIndex + 1) + ' of ' + displays.length,
+                () => setPickerOpen(true), undefined, selectedIndex + 1)}
+              {live.enabled && control(fullscreen ? 'shrink' : 'expand',
+                fullscreen ? 'Exit fullscreen' : 'Landscape fullscreen', () => setExpanded(!fullscreen))}
+              {control('keyboard', 'Keyboard', toggleKeyboard, showKeyboard)}
+            </>
+          )}
+          {fullscreen && control(collapsed ? 'more' : 'right', collapsed ? 'Show controls' : 'Hide controls',
+            () => setCollapsed(!collapsed))}
+        </View>
 
-      {/* Gesture surface */}
-      <View style={styles.surface} {...panResponder.panHandlers}>
-        <Text style={styles.hint}>
-          {orientation === 'portrait' ? 'Portrait' : orientation === 'landscape' ? 'Landscape ↺' : 'Landscape ↻'}{'  ·  '}Drag to move  ·  Tap to click
-        </Text>
-        <Animated.View
-          style={[styles.selectionOverlay, { opacity: selectionOverlayAnim }]}
-          pointerEvents="none"
-        >
-          <Text style={styles.selectionLabel}>Selecting...</Text>
-        </Animated.View>
-      </View>
+        {/* Gesture surface */}
+        <View style={[styles.surface, fullscreen && styles.edgeToEdge]}
+          pointerEvents={live.switching ? 'none' : 'auto'} {...panResponder.panHandlers}>
+          {live.url ? <LiveScreenView ref={video} url={live.url} orientation={mode}
+            aspect={selected ? selected.width / selected.height : undefined} onZoom={setZoomed} /> :
+            live.enabled ? <Text accessibilityLiveRegion="polite" style={styles.hint}>
+              {live.switching ? 'Switching display…' : 'Connecting to screen…'}
+            </Text> :
+            <Text accessibilityLiveRegion="polite" style={styles.hint}>
+            {live.error ? live.error + '\n' : ''}
+            {orientation === 'portrait' ? 'Portrait' : orientation === 'landscape' ? 'Landscape ↺' : 'Landscape ↻'}{'  ·  '}Drag to move  ·  Tap to click
+          </Text>}
+          <Animated.View
+            style={[styles.selectionOverlay, { opacity: selectionOverlayAnim }]}
+            pointerEvents="none"
+          >
+            <Text style={styles.selectionLabel}>Selecting...</Text>
+          </Animated.View>
+        </View>
 
-      {/* Sensitivity control */}
-      <View style={styles.sensitivityRow}>
-        <Text style={styles.sensitivityLabel}>Sensitivity</Text>
-        <TouchableOpacity
-          onPress={() => updateSensitivity(-SENSITIVITY_STEP)}
-          style={styles.stepButton}
-          activeOpacity={0.7}
-        >
-          <Text style={styles.stepButtonText}>−</Text>
-        </TouchableOpacity>
-        <Text style={styles.sensitivityValue}>{sensitivity.toFixed(1)}×</Text>
-        <TouchableOpacity
-          onPress={() => updateSensitivity(SENSITIVITY_STEP)}
-          style={styles.stepButton}
-          activeOpacity={0.7}
-        >
-          <Text style={styles.stepButtonText}>+</Text>
-        </TouchableOpacity>
-      </View>
+        {live.url && zoomed && controlsVisible && (
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Reset zoom"
+            onPress={() => video.current?.reset()}
+            style={[styles.fit, { left: insets.left + 16, bottom: insets.bottom + (fullscreen ? 12 : 90) }, buttonRotation]}>
+            <Text style={styles.liveText}>Fit</Text>
+          </TouchableOpacity>
+        )}
+        {pickerOpen && live.url && live.screens && (
+          <DisplayPicker {...live.screens} onSelect={live.selectDisplay} onClose={() => setPickerOpen(false)} />
+        )}
 
-      {/* Hidden keyboard capture input */}
-      {/* Fix 3: controlled input — value driven by state so no setNativeProps needed */}
-      <TextInput
-        ref={keyboardInputRef}
-        style={styles.hiddenInput}
-        value={keyboardText}
-        onChangeText={handleKeyboardChange}
-        autoCorrect={false}
-        autoCapitalize="none"
-        spellCheck={false}
-        submitBehavior="submit"
-        onSubmitEditing={() => {
-          wsRef.current.tap('keyboard-key', { kind: 'KEYSTROKE', keys: ['Enter'] });
-          keyboardInputRef.current?.blur();
-        }}
-        onBlur={() => setShowKeyboard(false)}
-      />
-    </View>
+        {/* Sensitivity control */}
+        {!fullscreen && !showKeyboard && <View style={[styles.sensitivityRow, { paddingBottom: 12 + insets.bottom }]}>
+          {touchSession ? (
+            <TouchableOpacity accessibilityRole="switch" accessibilityLabel="Direct touch"
+              accessibilityState={{ checked: direct }} onPress={toggleDirect}
+              style={[styles.touchButton, direct && styles.keyboardButtonActive]}>
+              <ControlIcon name="touch" size={19} />
+              <Text style={[styles.liveText, { flexShrink: 1 }]} numberOfLines={1} adjustsFontSizeToFit>Direct touch</Text>
+            </TouchableOpacity>
+          ) : <Text style={styles.sensitivityLabel}>Sensitivity</Text>}
+          {touchSession && direct ? (
+            <Text style={styles.touchHint}>Tap to click · Hold to drag</Text>
+          ) : <>
+            <TouchableOpacity
+              accessibilityRole="button" accessibilityLabel="Decrease sensitivity"
+              onPress={() => updateSensitivity(-SENSITIVITY_STEP)}
+              style={styles.stepButton}
+              activeOpacity={0.7}
+            >
+              <Text style={styles.stepButtonText}>−</Text>
+            </TouchableOpacity>
+            <View>
+              {touchSession && <Text style={styles.speed}>Speed</Text>}
+              <Text style={styles.sensitivityValue}>{sensitivity.toFixed(1)}×</Text>
+            </View>
+            <TouchableOpacity
+              accessibilityRole="button" accessibilityLabel="Increase sensitivity"
+              onPress={() => updateSensitivity(SENSITIVITY_STEP)}
+              style={styles.stepButton}
+              activeOpacity={0.7}
+            >
+              <Text style={styles.stepButtonText}>+</Text>
+            </TouchableOpacity>
+          </>}
+        </View>}
+
+        {/* Hidden keyboard capture input */}
+        {/* Fix 3: controlled input — value driven by state so no setNativeProps needed */}
+        <TextInput
+          ref={keyboardInputRef}
+          onFocus={() => setShowKeyboard(true)}
+          style={styles.hiddenInput}
+          value={keyboardText}
+          onChangeText={handleKeyboardChange}
+          disableFullscreenUI
+          autoCorrect={false}
+          autoCapitalize="none"
+          spellCheck={false}
+          submitBehavior="submit"
+          onSubmitEditing={() => {
+            wsRef.current.tap('keyboard-key', { kind: 'KEYSTROKE', keys: ['Enter'] });
+            keyboardInputRef.current?.blur();
+          }}
+          onBlur={() => setShowKeyboard(false)}
+        />
+      </KeyboardAvoidingView>
+    </Modal>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#0A0A0F',
+    backgroundColor: ink.canvas,
   },
   header: {
     flexDirection: 'row',
@@ -414,53 +613,71 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 12,
     borderBottomWidth: 1,
-    borderBottomColor: '#1E1E2E',
+    borderBottomColor: ink.line,
   },
   backButton: {
-    paddingRight: 12,
+    flexShrink: 1, minHeight: 44, justifyContent: 'center', paddingRight: 12,
   },
   backText: {
-    color: '#5B4FE8',
+    color: ink.lavender,
     fontSize: 16,
   },
   title: {
     flex: 1,
-    color: '#FFFFFF',
+    color: ink.text,
     fontSize: 18,
     fontWeight: '600',
     textAlign: 'center',
   },
   keyboardButton: {
-    paddingLeft: 12,
-    paddingVertical: 4,
-    paddingHorizontal: 8,
+    width: 44, height: 44, justifyContent: 'center', alignItems: 'center',
     borderRadius: 6,
   },
   keyboardButtonActive: {
-    backgroundColor: '#5B4FE8',
+    backgroundColor: ink.violet,
   },
-  keyboardIcon: {
-    fontSize: 20,
-    color: '#AAAACC',
+  touchButton: {
+    minHeight: 44, flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
+    borderRadius: 8, backgroundColor: ink.key, gap: 6, paddingHorizontal: 6,
   },
+  touchHint: { flex: 1, fontSize: 13, color: ink.body, textAlign: 'center' },
+  speed: { color: ink.muted, textAlign: 'center', fontSize: 11 },
+  liveButton: { minWidth: 60, minHeight: 44, borderRadius: 8, justifyContent: 'center', alignItems: 'center' },
+  liveText: { color: ink.text, fontWeight: '700', fontSize: 14 },
+
+  floating: {
+    position: 'absolute', zIndex: 2, flexDirection: 'row', alignItems: 'center',
+    backgroundColor: 'rgba(22,22,31,0.91)', borderRadius: 12, padding: 2,
+  },
+  vertical: { flexDirection: 'column' },
+  badge: {
+    position: 'absolute', right: 3, bottom: 3, minWidth: 16, paddingHorizontal: 3,
+    textAlign: 'center', borderRadius: 5, color: ink.text, backgroundColor: ink.violet,
+    fontSize: 11, fontWeight: '700',
+  },
+  fit: {
+    position: 'absolute', zIndex: 1, height: 44, minWidth: 48,
+    backgroundColor: ink.key, alignItems: 'center', justifyContent: 'center', borderRadius: 10,
+  },
+  edgeToEdge: { margin: 0, borderRadius: 0, borderWidth: 0 },
   surface: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#0F0F18',
+    backgroundColor: ink.canvas,
     margin: 12,
     borderRadius: 16,
     overflow: 'hidden',
     borderWidth: 1,
-    borderColor: '#1E1E2E',
+    borderColor: ink.line,
   },
   hint: {
-    color: '#3A3A5C',
+    color: ink.body,
     fontSize: 13,
     textAlign: 'center',
   },
   selectionOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(59, 130, 246, 0.12)',
     borderRadius: 16,
     borderWidth: 1.5,
@@ -481,29 +698,29 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingVertical: 14,
     borderTopWidth: 1,
-    borderTopColor: '#1E1E2E',
+    borderTopColor: ink.line,
     gap: 12,
   },
   sensitivityLabel: {
     flex: 1,
-    color: '#6B6B8A',
+    color: ink.muted,
     fontSize: 14,
   },
   stepButton: {
-    width: 36,
-    height: 36,
+    width: 44,
+    height: 44,
     borderRadius: 8,
-    backgroundColor: '#1E1E2E',
+    backgroundColor: ink.key,
     justifyContent: 'center',
     alignItems: 'center',
   },
   stepButtonText: {
-    color: '#FFFFFF',
+    color: ink.text,
     fontSize: 20,
     lineHeight: 24,
   },
   sensitivityValue: {
-    color: '#FFFFFF',
+    color: ink.text,
     fontSize: 15,
     minWidth: 40,
     textAlign: 'center',

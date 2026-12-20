@@ -1,5 +1,6 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import { Barlow_Condensed, Figtree } from 'next/font/google';
+import { site } from '@/lib/seo';
 import './globals.css';
 
 const barlowCondensed = Barlow_Condensed({
@@ -17,10 +18,14 @@ const figtree = Figtree({
 });
 
 export const metadata: Metadata = {
+  metadataBase: site,
+  applicationName: 'KDeck',
   title: { default: 'KDeck', template: '%s · KDeck' },
-  description: 'KDeck — a programmable tile deck for your desktop. Custom tiles, AI assistant, and shortcuts for every workflow.',
-  keywords: ['stream deck alternative', 'macro keyboard', 'custom shortcuts', 'productivity tool', 'KDeck'],
+  // Only public pages opt into indexing and supply canonical and sharing URLs.
+  robots: { index: false, follow: false },
 };
+
+export const viewport: Viewport = { themeColor: '#0d0d13', colorScheme: 'dark' };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (

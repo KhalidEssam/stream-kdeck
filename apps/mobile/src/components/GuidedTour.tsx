@@ -1,3 +1,4 @@
+import { ink } from '../theme';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Animated,
@@ -17,13 +18,14 @@ import {
   resolveTooltipStyle,
 } from './GuidedTour.helpers';
 
+type TourTargetRef = React.RefObject<React.ComponentRef<typeof View> | null>;
+
 export interface GuidedTourRefs {
-  tileGrid: React.RefObject<View | null>;
-  tabBar: React.RefObject<View | null>;
-  fab: React.RefObject<View | null>;
-  settings: React.RefObject<View | null>;
-  plugins: React.RefObject<View | null>;
-  contextStrip: React.RefObject<View | null>;
+  tileGrid: TourTargetRef;
+  tabBar: TourTargetRef;
+  add: TourTargetRef;
+  menu: TourTargetRef;
+  contextStrip: TourTargetRef;
 }
 
 interface GuidedTourProps {
@@ -42,38 +44,32 @@ interface TourStep {
 const TOUR_STEPS: TourStep[] = [
   {
     targetKey: 'tileGrid',
-    title: 'Tap a tile to run it',
-    body: "AI tools act on whatever's in your clipboard. Hold a tile to pin, remove, or customize its icon.",
+    title: 'Control your desktop',
+    body: 'Tap a key to run it. Hold it for options. In Media, drag a slider to change the volume.',
     preferredTooltipPosition: 'above',
   },
   {
     targetKey: 'tabBar',
-    title: 'Switch tabs to change context',
-    body: 'AI Tools, Apps, and Media each show a different set of controls for your workflow.',
-    preferredTooltipPosition: 'below',
-  },
-  {
-    targetKey: 'fab',
-    title: 'Add tiles from the + button',
-    body: 'Swipe it in from the right edge, or tap it when expanded to open the tile picker.',
+    title: 'Switch decks here',
+    body: 'Open apps or mix audio. KDeck remembers your last tab.',
     preferredTooltipPosition: 'above',
   },
   {
-    targetKey: 'settings',
-    title: 'Customize your layout',
-    body: 'Change tile grid size, rearrange your tiles, and manage keyboard shortcuts.',
+    targetKey: 'add',
+    title: 'Choose what appears',
+    body: 'Use this button to add a key or pin an audio source on the current tab.',
     preferredTooltipPosition: 'below',
   },
   {
-    targetKey: 'plugins',
-    title: 'Extend with Plugins',
-    body: 'Connect OBS, Spotify, and other apps to control them directly from your deck.',
+    targetKey: 'menu',
+    title: 'Make the deck yours',
+    body: 'Open Settings to change the Apps layout or rearrange keys. Plugins and Trackpad live here too.',
     preferredTooltipPosition: 'below',
   },
   {
     targetKey: 'contextStrip',
-    title: 'Context-aware shortcuts',
-    body: 'This bar adapts to your active app. Add your own per-app keyboard shortcuts here.',
+    title: 'Shortcuts when you need them',
+    body: 'Expand Shortcuts for global and app-specific keys. Pin the drawer to keep it open across tabs.',
     preferredTooltipPosition: 'above',
   },
 ];
@@ -124,7 +120,7 @@ export function GuidedTour({ visible, onDismiss, refs }: GuidedTourProps) {
     };
     timer = setTimeout(tryMeasure, 50);
     return () => { isCancelled = true; clearTimeout(timer); };
-  }, [visible, currentStep, refs]);
+  }, [visible, currentStep, refs, screenWidth, screenHeight]);
 
   // Fade in when spotlight rect is ready or measurement failed (fallback tooltip)
   useEffect(() => {
@@ -173,8 +169,11 @@ export function GuidedTour({ visible, onDismiss, refs }: GuidedTourProps) {
 
   // When measurement fails fall back to a fixed centered position so the user
   // can still read the step and navigate with Back / Next.
-  const effectiveTooltipStyle: TooltipStyle | null =
-    tooltipStyle ?? (measureFailed ? { top: 300, left: 16, right: 16 } : null);
+  const centered = { top: Math.max(insets.top + 48, (screenHeight - 200) / 2), left: 16, right: 16 };
+  const space = (tooltipStyle?.top ?? tooltipStyle?.bottom ?? 0);
+  const effectiveTooltipStyle = tooltipStyle
+    ? (space + 220 > screenHeight ? centered : tooltipStyle)
+    : measureFailed ? centered : null;
 
   const isLastStep = currentStep === TOUR_STEPS.length - 1;
 
@@ -194,8 +193,8 @@ export function GuidedTour({ visible, onDismiss, refs }: GuidedTourProps) {
           />
         </Svg>
 
-        {/* Skip button — top-right corner, always accessible */}
-        <TouchableOpacity style={[styles.skipBtn, { top: insets.top + 8 }]} onPress={onDismiss} activeOpacity={0.75}>
+        {/* Keep Skip clear of the menu and add button. */}
+        <TouchableOpacity style={[styles.skipBtn, { top: insets.top + 8 }, step.targetKey === 'menu' && { right: undefined, left: 16 }]} onPress={onDismiss} activeOpacity={0.75}>
           <Text style={styles.skipBtnText}>Skip tour</Text>
         </TouchableOpacity>
 
@@ -227,7 +226,7 @@ export function GuidedTour({ visible, onDismiss, refs }: GuidedTourProps) {
                   activeOpacity={0.8}
                 >
                   <Text style={styles.nextBtnText}>
-                    {isLastStep ? 'Start using KDeck' : 'Next →'}
+                    {isLastStep ? 'Done' : 'Next →'}
                   </Text>
                 </TouchableOpacity>
               </View>
@@ -249,7 +248,7 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
   },
   skipBtnText: {
-    color: '#9898B0',
+    color: ink.body,
     fontSize: 13,
     fontWeight: '600',
   },
@@ -258,17 +257,17 @@ const styles = StyleSheet.create({
     backgroundColor: '#1E1E30',
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: '#5B4FE8',
+    borderColor: ink.lavender,
     padding: 16,
   },
   tooltipTitle: {
-    color: '#FFFFFF',
+    color: ink.text,
     fontSize: 15,
     fontWeight: '700',
     marginBottom: 6,
   },
   tooltipBody: {
-    color: '#9898B0',
+    color: ink.body,
     fontSize: 13,
     lineHeight: 19,
     marginBottom: 16,
@@ -279,7 +278,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   stepLabel: {
-    color: '#4A4A6A',
+    color: ink.muted,
     fontSize: 12,
     fontWeight: '600',
   },
@@ -288,7 +287,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   backBtn: {
-    backgroundColor: '#2A2A45',
+    backgroundColor: ink.line,
     borderRadius: 8,
     paddingHorizontal: 12,
     paddingVertical: 8,
@@ -297,18 +296,18 @@ const styles = StyleSheet.create({
     opacity: 0.3,
   },
   backBtnText: {
-    color: '#9898B0',
+    color: ink.body,
     fontSize: 13,
     fontWeight: '600',
   },
   nextBtn: {
-    backgroundColor: '#5B4FE8',
+    backgroundColor: ink.violet,
     borderRadius: 8,
     paddingHorizontal: 14,
     paddingVertical: 8,
   },
   nextBtnText: {
-    color: '#FFFFFF',
+    color: ink.text,
     fontSize: 13,
     fontWeight: '700',
   },

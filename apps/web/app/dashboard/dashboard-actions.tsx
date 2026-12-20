@@ -11,9 +11,12 @@ export function RevealLicenseKey({ licenseKey }: { licenseKey: string | null }) 
   }
 
   async function copy() {
-    setRevealed(true);
-    await navigator.clipboard?.writeText(licenseKey ?? '');
-    setMessage('Copied to clipboard.');
+    try {
+      await navigator.clipboard.writeText(licenseKey ?? '');
+      setMessage('Copied to clipboard.');
+    } catch {
+      setMessage('Could not copy. Reveal the key and copy it manually.');
+    }
   }
 
   return (
@@ -27,7 +30,7 @@ export function RevealLicenseKey({ licenseKey }: { licenseKey: string | null }) 
           Copy key
         </button>
       </div>
-      {message && <p className="fine-print">{message}</p>}
+      {message && <p className="fine-print" role="status">{message}</p>}
     </div>
   );
 }
@@ -196,7 +199,7 @@ export function PasswordSetupForm({ required }: { required?: boolean }) {
     <form className="dashboard-action-stack" onSubmit={save}>
       {required && (
         <p className="notice-banner">
-          Create a password to finish moving this account from magic-link sign-in to password sign-in.
+          Choose a new password for your existing KDeck account.
         </p>
       )}
       <label className="field">
@@ -224,7 +227,7 @@ export function PasswordSetupForm({ required }: { required?: boolean }) {
       <button className="primary compact" type="submit" disabled={status === 'saving'}>
         {status === 'saving' ? 'Saving...' : 'Save password'}
       </button>
-      {status === 'saved' && <p className="fine-print">Password saved. Use it the next time you sign in.</p>}
+      {status === 'saved' && <p className="fine-print">Password saved. <a href="/dashboard">Open dashboard</a> or <a href="/admin/login">sign in as staff</a>.</p>}
       {error && <p className="error">{error}</p>}
     </form>
   );

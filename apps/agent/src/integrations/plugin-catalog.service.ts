@@ -1,3 +1,4 @@
+import { apiUrl, agentRequest } from '../backend';
 import { Injectable } from '@nestjs/common';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { IntegrationPlugin, IntegrationTool, PluginStatus } from '@control-surface/shared';
@@ -26,11 +27,11 @@ interface RawPlugin {
 
 @Injectable()
 export class PluginCatalogService {
-  private readonly supabase: SupabaseClient;
+  private readonly supabase?: SupabaseClient;
   private plugins: IntegrationPlugin[] = [];
 
   constructor() {
-    this.supabase = createClient(
+    if (!apiUrl()) this.supabase = createClient(
       process.env.SUPABASE_URL || 'http://localhost:54321',
       process.env.SUPABASE_ANON_KEY || 'anon-key',
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -41,7 +42,9 @@ export class PluginCatalogService {
   async load(): Promise<void> {
     try {
       const os = platform();
-      const { data, error } = await this.supabase
+      const { data, error } = !this.supabase
+        ? { data: await agentRequest<RawPlugin[]>('plugins'), error: null }
+        : await this.supabase
         .from('integration_plugins')
         .select('*, integration_tools(*)')
         .lte('min_agent_capability', AGENT_CAPABILITY);

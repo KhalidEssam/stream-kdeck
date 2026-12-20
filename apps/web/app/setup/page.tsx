@@ -1,12 +1,11 @@
-import type { Metadata } from 'next';
+import { publicMetadata } from '@/lib/seo';
 import { NavbarWrapper } from '../components/navbar-wrapper';
 import { Footer } from '../components/footer';
 import { SetupClient } from './setup-client';
 
-export const metadata: Metadata = {
-  title: 'Download & Setup',
-  description: 'Download KDeck for Windows or macOS and get set up in minutes.',
-};
+export const dynamic = 'force-dynamic';
+
+export const metadata = publicMetadata('/setup');
 
 export default function SetupPage() {
   return (

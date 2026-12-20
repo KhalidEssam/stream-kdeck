@@ -6,7 +6,7 @@ import {
   parseConfigInt,
   PlatformConfigKey,
 } from '@/lib/platform-config';
-import { getSupabaseAdmin } from '@/lib/supabase-admin';
+import { sql } from '@/lib/db';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -39,10 +39,9 @@ export async function PATCH(request: NextRequest) {
     }
 
     if (rows.length) {
-      const { error } = await getSupabaseAdmin()
-        .from('platform_config')
-        .upsert(rows, { onConflict: 'key' });
-      if (error) throw error;
+      await sql`INSERT INTO kdeck.platform_config(key,value)
+        SELECT key,value FROM jsonb_to_recordset(${JSON.stringify(rows)}::jsonb) AS x(key text,value text)
+        ON CONFLICT (key) DO UPDATE SET value=excluded.value`;
     }
 
     return Response.json({ rows: await getPlatformConfigRows() });

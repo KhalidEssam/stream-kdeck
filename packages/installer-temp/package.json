@@ -1,0 +1,9 @@
+{
+  "name": "temp",
+  "version": "1.0.0-kdeck.1",
+  "private": true,
+  "dependencies": {
+    "tmp": "^0.2.7"
+  },
+  "description": "Private adapter for the temp API used by electron-winstaller 5.4.0"
+}

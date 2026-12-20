@@ -1,4 +1,7 @@
-import { app, Tray, Menu, dialog } from 'electron';
+import { app, Tray, Menu, dialog, nativeImage, powerMonitor, screen } from 'electron';
+import { PairingService } from './websocket/pairing.service';
+import { WsGateway } from './websocket/ws.gateway';
+import { ScreenStreamService } from './streaming/screen-stream.service';
 import fs from 'fs';
 import path from 'path';
 import { bootstrapNestJS } from './nestjs';
@@ -18,6 +21,26 @@ async function startAgent(): Promise<void> {
   process.env.USER_DATA_PATH = app.getPath('userData');
 
   const { nestApp, port } = await bootstrapNestJS();
+  const live = nestApp.get(ScreenStreamService);
+  const pairing = nestApp.get(PairingService);
+  const gateway = nestApp.get(WsGateway);
+  const lock = () => {
+    pairing.cancelInvite();
+    live.setLocked(true);
+  };
+  const unlock = () => live.setLocked(powerMonitor.getSystemIdleState(1) === 'locked');
+  unlock();
+  powerMonitor.on('lock-screen', lock);
+  powerMonitor.on('suspend', lock);
+  powerMonitor.on('unlock-screen', () => live.setLocked(false));
+  powerMonitor.on('resume', unlock);
+  screen.on('display-added', () => live.stop('Display added. Restart Live to choose a screen.'));
+  screen.on('display-removed', () => live.stop('Display disconnected'));
+  screen.on('display-metrics-changed', () => live.stop('Display changed'));
+  app.on('before-quit', () => live.stop());
+  const showConnection = (showCode: boolean) =>
+    openConnectionInfoDialog(port, { pairing, showCode, stopLive: () => live.stop() })
+      .catch(() => dialog.showErrorBox('KDeck', 'Could not open the pairing window. Restart KDeck Agent.'));
 
   const licenseService   = nestApp.get(LicenseService);
   const activationDialog = nestApp.get(ActivationDialogService);
@@ -27,6 +50,19 @@ async function startAgent(): Promise<void> {
   const buildTrayMenu = () =>
     Menu.buildFromTemplate([
       { label: `KDeck Agent v${app.getVersion()}`, enabled: false },
+      { label: 'Pair a phone…', enabled: pairing.available, click: () => void showConnection(true) },
+      { label: 'Show address…', click: () => void showConnection(false) },
+      { label: 'Forget all phones…', click: async () => {
+        const result = await dialog.showMessageBox({
+          message: 'Disconnect all phones and require a new pairing code?',
+          buttons: ['Cancel', 'Forget all phones'], cancelId: 0, defaultId: 0,
+        });
+        if (result.response === 1) {
+          try { gateway.forgetPhones(); }
+          catch { dialog.showErrorBox('KDeck', 'Could not update paired phones.'); }
+        }
+      } },
+      { label: 'Stop sharing screen', visible: live.active, click: () => live.stop() },
       { type: 'separator' },
       {
         label:   licenseService.isLicensed() ? 'Licensed ✓' : 'Activate License…',
@@ -47,9 +83,22 @@ async function startAgent(): Promise<void> {
   const iconPath = path.join(__dirname, '../assets/icon.png');
   try {
     tray = new Tray(iconPath);
-    tray.setToolTip('KDeck Agent');
-    tray.setContextMenu(buildTrayMenu());
+    const normalIcon = nativeImage.createFromPath(iconPath).resize({ width: 32, height: 32 });
+    const pixels = normalIcon.toBitmap();
+    for (let y = 0; y < 32; y++) {
+      for (let x = 0; x < 32; x++) {
+        if ((x - 23) ** 2 + (y - 9) ** 2 <= 81) pixels.set([70, 65, 255, 255], (y * 32 + x) * 4);
+      }
+    }
+    const sharingIcon = nativeImage.createFromBitmap(pixels, { width: 32, height: 32 });
+    live.onChange = () => {
+      tray?.setImage(live.active ? sharingIcon : normalIcon);
+      tray?.setToolTip(live.active ? 'KDeck • Sharing screen' : 'KDeck Agent');
+      tray?.setContextMenu(buildTrayMenu());
+    };
+    live.onChange();
   } catch {
+    live.disabled = true;
     console.warn('[Agent] Could not load tray icon — continuing without tray');
   }
 
@@ -57,7 +106,8 @@ async function startAgent(): Promise<void> {
     tray?.setContextMenu(buildTrayMenu());
   });
 
-  await openConnectionInfoDialog(port);
+  const requestedPairing = !app.isPackaged && process.argv.includes(`--pair-phone=${port}`);
+  await showConnection((requestedPairing || !pairing.hasPhones) && powerMonitor.getSystemIdleState(1) !== 'locked');
 
   if (!licenseService.hasRefreshToken()) {
     activationDialog.open();

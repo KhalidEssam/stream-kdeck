@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { randomUUID } from 'crypto';
-import { WebSocket } from 'ws';
+import type { AgentClient } from '../websocket/paired-client';
 import { ConsentScope, ContextPermissionRequestMessage } from '@control-surface/shared';
 
 @Injectable()
@@ -16,7 +16,7 @@ export class ConsentRequestService {
   }
 
   async request(
-    client: WebSocket,
+    client: AgentClient,
     params: {
       packId: string;
       providerId: string;

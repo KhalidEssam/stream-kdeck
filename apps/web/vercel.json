@@ -1,5 +1,7 @@
 {
+  "crons": [{ "path": "/api/cron/maintenance", "schedule": "0 0 * * *" }],
   "functions": {
+    "app/api/agent/[action]/route.ts": { "maxDuration": 60 },
     "app/api/paymob/webhook/route.ts": {
       "maxDuration": 30
     },

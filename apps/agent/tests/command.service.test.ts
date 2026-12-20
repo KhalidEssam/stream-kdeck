@@ -19,10 +19,11 @@ const client = {} as any;
 
 describe('CommandService', () => {
   let commandService: CommandService;
+  let history: RunHistoryService;
   let clipboardService: ClipboardService;
   let mockAiRouter: { call: jest.Mock };
   let mockAppLaunch: { launch: jest.Mock; openUrl: jest.Mock };
-  let mockKeystroke: { execute: jest.Mock };
+  let mockKeystroke: { execute: jest.Mock; typeKey: jest.Mock };
   let mockLicenseService: { creditsRemaining: jest.Mock; decrementCredit: jest.Mock };
   let mockPackRegistry: { getById: jest.Mock; getPacks: jest.Mock };
   let mockIntegrationRouter: { dispatch: jest.Mock };
@@ -37,7 +38,7 @@ describe('CommandService', () => {
       launch: jest.fn().mockResolvedValue(undefined),
       openUrl: jest.fn().mockResolvedValue(undefined),
     };
-    mockKeystroke = { execute: jest.fn().mockResolvedValue(undefined) };
+    mockKeystroke = { execute: jest.fn().mockResolvedValue(undefined), typeKey: jest.fn() };
     mockLicenseService = {
       creditsRemaining: jest.fn().mockReturnValue(10),
       decrementCredit: jest.fn(),
@@ -72,7 +73,15 @@ describe('CommandService', () => {
     }).compile();
 
     commandService   = moduleRef.get(CommandService);
+    history = moduleRef.get(RunHistoryService);
     clipboardService = moduleRef.get(ClipboardService);
+  });
+
+  it('sends remote typing without recording keys in shared history', async () => {
+    const result = await commandService.execute({ kind: 'KEYSTROKE', keys: ['A'] }, client, 'keyboard-key');
+    expect(result.success).toBe(true);
+    expect(mockKeystroke.typeKey).toHaveBeenCalledWith('A');
+    expect(history.getAll()).toEqual([]);
   });
 
   it('executes CLIPBOARD_WRITE and updates the clipboard', async () => {
@@ -130,6 +139,35 @@ describe('CommandService', () => {
     const result = await commandService.execute({ kind: 'KEYSTROKE', keys: ['ctrl', 'xyz'] }, client);
     expect(result.success).toBe(false);
     expect(result.error).toMatch(/Unknown key/);
+  });
+
+  it('toggles SPAM_KEY by button id and stops the repeat timer', async () => {
+    jest.useFakeTimers();
+    try {
+      const start = await commandService.execute(
+        { kind: 'SPAM_KEY', key: 'space', intervalMs: 50 },
+        client,
+        'tile-spam',
+      );
+      expect(start.success).toBe(true);
+      expect(mockKeystroke.execute).toHaveBeenCalledWith(['space']);
+
+      await jest.advanceTimersByTimeAsync(50);
+      expect(mockKeystroke.execute).toHaveBeenCalledTimes(2);
+
+      const stop = await commandService.execute(
+        { kind: 'SPAM_KEY', key: 'space', intervalMs: 50 },
+        client,
+        'tile-spam',
+      );
+      expect(stop.success).toBe(true);
+
+      await jest.advanceTimersByTimeAsync(150);
+      expect(mockKeystroke.execute).toHaveBeenCalledTimes(2);
+    } finally {
+      commandService.stopAllSpam();
+      jest.useRealTimers();
+    }
   });
 
   it('executes APP_LAUNCH — calls appLaunch.launch with appId', async () => {

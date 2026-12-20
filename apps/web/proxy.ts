@@ -1,9 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
-import { ACCESS_TOKEN_COOKIE, REFRESH_TOKEN_COOKIE } from "./lib/auth/cookies";
-import { verifyAccessToken } from "./lib/auth/jwt";
+import { ACCESS_TOKEN_COOKIE } from "./lib/auth/cookies";
+import { paymentsPaused } from "./lib/env";
 
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
+
+  // Only payment endpoints are included in the API matchers below.
+  if (pathname.startsWith("/api/")) {
+    return paymentsPaused()
+      ? NextResponse.json({ error: "PAYMENTS_PAUSED", message: "Payments are temporarily paused." },
+          { status: 503, headers: { "Cache-Control": "no-store" } })
+      : NextResponse.next();
+  }
 
   if (pathname === "/admin/login") {
     return NextResponse.next();
@@ -14,32 +22,31 @@ export async function proxy(request: NextRequest) {
     return redirectToLogin(request);
   }
 
-  try {
-    const session = await verifyAccessToken(token);
+  // Keep async database dependencies out of the proxy's module initialization.
+  const { readSession } = await import("./lib/auth/store");
+  const session = await readSession(token);
+  if (!session || session.scope === "device") return redirectToLogin(request);
 
-    if (pathname.startsWith("/admin/platform") && session.role !== "owner") {
-      return NextResponse.redirect(new URL("/forbidden", request.url));
-    }
-
-    if (
-      pathname.startsWith("/admin") &&
-      session.role !== "admin" &&
-      session.role !== "owner"
-    ) {
-      return NextResponse.redirect(new URL("/forbidden", request.url));
-    }
-
-    return NextResponse.next();
-  } catch {
-    const response = redirectToLogin(request);
-    response.cookies.set(ACCESS_TOKEN_COOKIE, "", { path: "/", maxAge: 0 });
-    response.cookies.set(REFRESH_TOKEN_COOKIE, "", { path: "/", maxAge: 0 });
-    return response;
+  if (pathname.startsWith("/admin/platform") && session.role !== "owner") {
+    return NextResponse.redirect(new URL("/forbidden", request.url));
   }
+
+  if (
+    pathname.startsWith("/admin") &&
+    session.role !== "admin" &&
+    session.role !== "owner"
+  ) {
+    return NextResponse.redirect(new URL("/forbidden", request.url));
+  }
+
+  return NextResponse.next();
 }
 
 export const config = {
-  matcher: ["/dashboard/:path*", "/admin/:path*"],
+  matcher: [
+    "/dashboard/:path*", "/admin/:path*", "/api/paymob/:path*",
+    "/api/auth/purchase-session", "/api/dashboard/cancel-subscription",
+  ],
 };
 
 function redirectToLogin(request: NextRequest): NextResponse {

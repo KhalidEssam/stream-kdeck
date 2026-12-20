@@ -1,6 +1,9 @@
+import { SignalArt } from '../components/Brand';
+import { ink } from '../theme';
 import React, { useCallback, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  ScrollView,
   View,
   FlatList,
   Image,
@@ -13,18 +16,16 @@ import {
 import { AppSearchResult, MediaSession } from '../types/schema';
 import { WebSocketService } from '../services/websocket.service';
 import { MediaHeroCard } from '../components/MediaHeroCard';
-import { MediaAppCard } from '../components/MediaAppCard';
+import { isVisibleMediaSession } from '../lib/deckSearch';
+import { DeckHeading } from '../components/DeckNavigation';
 import { useVolumeButtons } from '../hooks/useVolumeButtons';
 
 interface Props {
+  focus: { processName: string } | null;
+  addRef: React.RefObject<React.ComponentRef<typeof View> | null>;
   sessions: MediaSession[];
   platform: 'win32' | 'darwin' | null;
   ws: WebSocketService | null;
-}
-
-function isVisible(s: MediaSession): boolean {
-  if (s.pinned) return true;
-  return s.volume > 0;
 }
 
 const SOURCE_LABEL: Record<AppSearchResult['source'], string> = {
@@ -50,7 +51,8 @@ function mediaProcessNameForResult(item: AppSearchResult): string | null {
   return fileName.toLowerCase().endsWith('.exe') ? fileName : null;
 }
 
-export function MediaTab({ sessions, platform, ws }: Props) {
+export function MediaTab({ sessions, platform, ws, addRef, focus }: Props) {
+  const mixer = useRef<FlatList<MediaSession>>(null);
   const [activeProcessName, setActiveProcessName] = useState<string | null>(null);
   const [localSessions, setLocalSessions] = useState<MediaSession[]>(sessions);
   const [actionSession, setActionSession] = useState<MediaSession | null>(null);
@@ -59,14 +61,29 @@ export function MediaTab({ sessions, platform, ws }: Props) {
   const [pinResults, setPinResults] = useState<AppSearchResult[]>([]);
   const [searchingPins, setSearchingPins] = useState(false);
   const [searchedPins, setSearchedPins] = useState(false);
-  const volumeDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingVolumes = useRef(new Map<string, { timer: ReturnType<typeof setTimeout>; volume: number }>());
 
   React.useEffect(() => {
-    setLocalSessions(sessions);
+    const pending = pendingVolumes.current;
+    return () => {
+      // Flush the last change even if the user switches tabs during a drag.
+      pending.forEach(({ timer, volume }, processName) => {
+        clearTimeout(timer);
+        ws?.sendSetVolume(processName, volume);
+      });
+      pending.clear();
+    };
+  }, [ws]);
+
+  React.useEffect(() => {
+    setLocalSessions(sessions.map(session => {
+      const pending = pendingVolumes.current.get(session.processName);
+      return pending && session.active ? { ...session, volume: pending.volume } : session;
+    }));
     setActiveProcessName(prev => {
       const previous = prev ? sessions.find(s => s.processName === prev) : undefined;
-      const active = sessions.find(s => s.active !== false && s.volume > 0)?.processName;
-      if (previous && previous.active !== false && previous.volume > 0) return previous.processName;
+      const active = sessions.find(s => s.active !== false)?.processName;
+      if (previous && previous.active !== false) return previous.processName;
       return active
         ?? previous?.processName
         ?? sessions.find(s => s.pinned)?.processName
@@ -74,9 +91,18 @@ export function MediaTab({ sessions, platform, ws }: Props) {
     });
   }, [sessions]);
 
-  const visibleSessions = localSessions.filter(isVisible);
+  // Keep the requested source in view while this mixer is open. The agent's
+  // order stays intact and is restored when leaving the tab.
+  const visibleSessions = localSessions.filter(isVisibleMediaSession);
+  const focusedIndex = visibleSessions.findIndex(s => s.processName === focus?.processName);
+  if (focusedIndex > 0) visibleSessions.unshift(...visibleSessions.splice(focusedIndex, 1));
+
+  React.useEffect(() => {
+    if (!focus) return;
+    setActiveProcessName(focus.processName);
+    mixer.current?.scrollToOffset({ offset: 0, animated: false });
+  }, [focus]);
   const activeSession = localSessions.find(s => s.processName === activeProcessName) ?? null;
-  const activeCount = visibleSessions.filter(s => s.active !== false && s.volume > 0).length;
   const pinnedProcessNames = new Set(
     localSessions.filter(s => s.pinned).map(s => s.processName.toLowerCase()),
   );
@@ -84,10 +110,6 @@ export function MediaTab({ sessions, platform, ws }: Props) {
   const setOptimisticSessions = useCallback((updater: (sessions: MediaSession[]) => MediaSession[]) => {
     setLocalSessions(prev => updater(prev));
   }, []);
-
-  React.useEffect(() => {
-    ws?.requestMediaState();
-  }, [ws]);
 
   React.useEffect(() => {
     if (!ws || !showPinSearch) return undefined;
@@ -108,7 +130,14 @@ export function MediaTab({ sessions, platform, ws }: Props) {
 
   const handleDelta = useCallback((delta: number) => {
     if (!activeProcessName || activeSession?.active === false || !ws) return;
-    ws.sendMediaVolumeDelta(activeProcessName, delta);
+    const pending = pendingVolumes.current.get(activeProcessName);
+    if (pending) {
+      clearTimeout(pending.timer);
+      pendingVolumes.current.delete(activeProcessName);
+      ws.sendSetVolume(activeProcessName, Math.max(0, Math.min(1, pending.volume + delta)));
+    } else {
+      ws.sendMediaVolumeDelta(activeProcessName, delta);
+    }
     setOptimisticSessions(prev =>
       prev.map(s =>
         s.processName === activeProcessName
@@ -120,29 +149,28 @@ export function MediaTab({ sessions, platform, ws }: Props) {
 
   useVolumeButtons({ enabled: !!activeProcessName && !!activeSession && activeSession.active !== false, onDelta: handleDelta });
 
-  const handleVolumeChange = useCallback((volume: number) => {
-    if (!activeProcessName || !ws) return;
-    const session = localSessions.find(s => s.processName === activeProcessName);
-    if (!session || session.active === false) return;
-    setOptimisticSessions(prev =>
-      prev.map(s => s.processName === activeProcessName ? { ...s, volume } : s),
-    );
-    if (volumeDebounceRef.current) clearTimeout(volumeDebounceRef.current);
-    volumeDebounceRef.current = setTimeout(() => {
-      ws.sendSetVolume(activeProcessName, volume);
+  const handleVolumeChange = useCallback((session: MediaSession, volume: number) => {
+    if (!ws || session.active === false) return;
+    const { processName } = session;
+    setActiveProcessName(processName);
+    setOptimisticSessions(prev => prev.map(s => s.processName === processName ? { ...s, volume } : s));
+    const pending = pendingVolumes.current;
+    clearTimeout(pending.get(processName)?.timer);
+    const timer = setTimeout(() => {
+      pending.delete(processName);
+      ws.sendSetVolume(processName, volume);
     }, 50);
-  }, [activeProcessName, localSessions, setOptimisticSessions, ws]);
+    pending.set(processName, { timer, volume });
+  }, [setOptimisticSessions, ws]);
 
-  const handleMuteToggle = useCallback(() => {
-    if (!activeProcessName || !ws) return;
-    const session = localSessions.find(s => s.processName === activeProcessName);
-    if (!session || session.active === false) return;
-    const newMuted = !session.muted;
-    ws.sendMediaSetMute(activeProcessName, newMuted);
-    setOptimisticSessions(prev =>
-      prev.map(s => s.processName === activeProcessName ? { ...s, muted: newMuted } : s),
-    );
-  }, [activeProcessName, ws, localSessions, setOptimisticSessions]);
+  const handleMuteToggle = useCallback((session: MediaSession) => {
+    if (!ws || session.active === false) return;
+    const { processName } = session;
+    const muted = !session.muted;
+    setActiveProcessName(processName);
+    ws.sendMediaSetMute(processName, muted);
+    setOptimisticSessions(prev => prev.map(s => s.processName === processName ? { ...s, muted } : s));
+  }, [ws, setOptimisticSessions]);
 
   const handleTap = useCallback((session: MediaSession) => {
     if (session.processName !== activeProcessName) {
@@ -241,65 +269,38 @@ export function MediaTab({ sessions, platform, ws }: Props) {
 
   return (
     <View style={styles.container}>
-      <MediaHeroCard
-        session={activeSession}
-        platform={platform}
-        onVolumeChange={handleVolumeChange}
-        onMuteToggle={handleMuteToggle}
-      />
-
+      <DeckHeading tab="media" hint={activeSession?.active
+        ? `Volume buttons control ${activeSession.label}`
+        : 'Control desktop audio by app.'}
+        target={addRef} onAdd={openPinSearch} disabled={!ws} />
       {!hasAnySessions ? (
-        <View style={styles.emptyState}>
-          <Text style={styles.emptyIcon}>🎵</Text>
+        <ScrollView contentContainerStyle={styles.emptyState}>
+          <SignalArt />
           <Text style={styles.emptyText}>Nothing playing right now</Text>
           <Text style={styles.emptyHint}>
             {platform === 'win32'
               ? 'If audio is playing, check that the app appears in Windows Volume Mixer.'
               : 'Start playing audio or pin an app to keep it here'}
           </Text>
-          <TouchableOpacity
-            style={[styles.pinAppButton, !ws && styles.pinAppButtonDisabled]}
-            onPress={openPinSearch}
-            disabled={!ws}
-            activeOpacity={0.78}
-          >
-            <Text style={styles.pinAppButtonText}>+ Pin App</Text>
-          </TouchableOpacity>
-        </View>
+        </ScrollView>
       ) : (
-        <>
-          <View style={styles.sectionHeader}>
-            <Text style={styles.sectionLabel}>
-              ALL SOURCES · {activeCount} ACTIVE
-            </Text>
-            <TouchableOpacity
-              style={[styles.pinAppButtonSmall, !ws && styles.pinAppButtonDisabled]}
-              onPress={openPinSearch}
-              disabled={!ws}
-              activeOpacity={0.78}
-            >
-              <Text style={styles.pinAppButtonSmallText}>+ Pin App</Text>
-            </TouchableOpacity>
-          </View>
-          <FlatList
-            data={visibleSessions}
-            numColumns={3}
-            keyExtractor={(item) => item.processName}
-            renderItem={({ item }) => (
-              <View style={styles.gridCell}>
-                <MediaAppCard
-                  session={item}
-                  isActive={item.processName === activeProcessName}
-                  onTap={handleTap}
-                  onLongPress={handleLongPress}
-                />
-              </View>
-            )}
-            columnWrapperStyle={styles.row}
-            contentContainerStyle={styles.gridContent}
-            showsVerticalScrollIndicator={false}
-          />
-        </>
+        <FlatList
+          ref={mixer}
+          data={visibleSessions}
+          keyExtractor={item => item.processName}
+          renderItem={({ item }) => (
+            <MediaHeroCard
+              session={item}
+              selected={item.processName === activeProcessName}
+              platform={platform}
+              onSelect={handleTap}
+              onOptions={handleLongPress}
+              onVolumeChange={handleVolumeChange}
+              onMuteToggle={handleMuteToggle}
+            />
+          )}
+          showsVerticalScrollIndicator={false}
+        />
       )}
 
       <Modal
@@ -323,7 +324,7 @@ export function MediaTab({ sessions, platform, ws }: Props) {
               <TextInput
                 style={styles.searchInput}
                 placeholder="Search installed apps..."
-                placeholderTextColor="#6B6B8A"
+                placeholderTextColor={ink.muted}
                 value={pinSearch}
                 onChangeText={setPinSearch}
                 autoCapitalize="none"
@@ -337,7 +338,7 @@ export function MediaTab({ sessions, platform, ws }: Props) {
                   ws.searchApps(query);
                 }}
               />
-              {searchingPins ? <ActivityIndicator size="small" color="#B9B5FF" /> : null}
+              {searchingPins ? <ActivityIndicator size="small" color={ink.lavender} /> : null}
             </View>
             <FlatList
               data={pinResults}
@@ -384,7 +385,7 @@ export function MediaTab({ sessions, platform, ws }: Props) {
                   <Text style={styles.noResults}>No media-capable matches found.</Text>
                 ) : pinSearch.trim().length < 2 ? (
                   <Text style={styles.noResults}>Type at least 2 characters.</Text>
-                ) : null
+                ) : undefined
               }
             />
           </View>
@@ -420,63 +421,22 @@ export function MediaTab({ sessions, platform, ws }: Props) {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  sectionHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginHorizontal: 14,
-    marginBottom: 8,
-    gap: 12,
-  },
-  sectionLabel: {
-    color: '#44446a',
-    fontSize: 9,
-    fontWeight: '600',
-    letterSpacing: 1.5,
-    flex: 1,
-  },
-  gridContent: {
-    paddingHorizontal: 12,
-    paddingBottom: 16,
-    gap: 7,
-  },
-  row: { gap: 7 },
-  gridCell: { flex: 1 },
   emptyState: {
-    flex: 1,
+    flexGrow: 1,
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
     padding: 24,
   },
-  emptyIcon: { fontSize: 36 },
-  emptyText: { color: '#ffffff', fontSize: 15, fontWeight: '600' },
-  emptyHint: { color: '#6B6B8A', fontSize: 13, textAlign: 'center' },
-  pinAppButton: {
-    marginTop: 8,
-    backgroundColor: '#5B4FE8',
-    borderRadius: 10,
-    paddingHorizontal: 18,
-    paddingVertical: 11,
-  },
-  pinAppButtonText: { color: '#FFFFFF', fontSize: 13, fontWeight: '800' },
-  pinAppButtonSmall: {
-    backgroundColor: '#1e1e38',
-    borderWidth: 1,
-    borderColor: '#2e2e50',
-    borderRadius: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-  },
-  pinAppButtonSmallText: { color: '#FFFFFF', fontSize: 11, fontWeight: '800' },
-  pinAppButtonDisabled: { opacity: 0.45 },
+  emptyText: { color: ink.text, fontSize: 15, fontWeight: '600' },
+  emptyHint: { color: ink.muted, fontSize: 13, textAlign: 'center' },
   sheetBackdrop: {
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.62)',
     justifyContent: 'flex-end',
   },
   sheet: {
-    backgroundColor: '#1A1A2E',
+    backgroundColor: ink.panel,
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
     padding: 24,
@@ -485,7 +445,7 @@ const styles = StyleSheet.create({
   },
   pinSheet: {
     maxHeight: '78%',
-    backgroundColor: '#1A1A2E',
+    backgroundColor: ink.panel,
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
     padding: 20,
@@ -498,21 +458,21 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 12,
   },
-  pinSheetHint: { color: '#6B6B8A', fontSize: 12, marginTop: -2 },
+  pinSheetHint: { color: ink.muted, fontSize: 12, marginTop: -2 },
   closeBtn: {
     borderWidth: 1,
-    borderColor: '#2e2e50',
+    borderColor: ink.line,
     borderRadius: 8,
     paddingHorizontal: 10,
     paddingVertical: 7,
   },
-  closeBtnText: { color: '#B9B5FF', fontSize: 12, fontWeight: '700' },
+  closeBtnText: { color: ink.lavender, fontSize: 12, fontWeight: '700' },
   searchShell: {
     minHeight: 46,
-    backgroundColor: '#10101F',
+    backgroundColor: ink.canvas,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: '#242442',
+    borderColor: ink.line,
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 12,
@@ -520,7 +480,7 @@ const styles = StyleSheet.create({
   },
   searchInput: {
     flex: 1,
-    color: '#FFFFFF',
+    color: ink.text,
     fontSize: 14,
     paddingVertical: 10,
   },
@@ -532,13 +492,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    backgroundColor: '#111120',
+    backgroundColor: ink.panel,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: '#20203A',
+    borderColor: ink.line,
     padding: 10,
   },
-  resultRowSelected: { borderColor: '#5B4FE8', backgroundColor: '#191936' },
+  resultRowSelected: { borderColor: ink.lavender, backgroundColor: ink.selected },
   resultIcon: {
     width: 38,
     height: 38,
@@ -548,40 +508,41 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   iconImage: { width: '100%', height: '100%' },
-  iconLetter: { color: '#FFFFFF', fontSize: 16, fontWeight: '800' },
+  iconLetter: { color: ink.text, fontSize: 16, fontWeight: '800' },
   resultText: { flex: 1, minWidth: 0, gap: 4 },
-  resultName: { color: '#FFFFFF', fontSize: 14, fontWeight: '700' },
+  resultName: { color: ink.text, fontSize: 14, fontWeight: '700' },
   sourceBadge: {
     alignSelf: 'flex-start',
     borderRadius: 5,
     paddingHorizontal: 6,
     paddingVertical: 2,
   },
-  sourceBadgeText: { color: '#FFFFFF', fontSize: 9, fontWeight: '800' },
+  sourceBadgeText: { color: ink.text, fontSize: 9, fontWeight: '800' },
   resultButton: {
-    backgroundColor: '#5B4FE8',
+    minHeight: 44, justifyContent: 'center',
+    backgroundColor: ink.violet,
     borderRadius: 8,
     paddingHorizontal: 12,
     paddingVertical: 8,
     minWidth: 64,
     alignItems: 'center',
   },
-  resultButtonDisabled: { opacity: 0.45, backgroundColor: '#2A2A3F' },
-  resultButtonText: { color: '#FFFFFF', fontSize: 12, fontWeight: '800' },
-  noResults: { color: '#6B6B8A', fontSize: 13, textAlign: 'center', paddingVertical: 18 },
+  resultButtonDisabled: { opacity: 0.45, backgroundColor: ink.key },
+  resultButtonText: { color: ink.text, fontSize: 12, fontWeight: '800' },
+  noResults: { color: ink.muted, fontSize: 13, textAlign: 'center', paddingVertical: 18 },
   sheetTitle: {
-    color: '#FFFFFF',
+    color: ink.text,
     fontSize: 15,
     fontWeight: '700',
     marginBottom: 6,
   },
   sheetBtn: {
-    backgroundColor: '#5B4FE8',
+    backgroundColor: ink.violet,
     borderRadius: 10,
     paddingVertical: 13,
     alignItems: 'center',
   },
-  sheetBtnText: { color: '#FFFFFF', fontSize: 14, fontWeight: '700' },
+  sheetBtnText: { color: ink.text, fontSize: 14, fontWeight: '700' },
   sheetCancel: { alignItems: 'center', paddingVertical: 8 },
-  sheetCancelText: { color: '#555', fontSize: 14 },
+  sheetCancelText: { color: ink.muted, fontSize: 14 },
 });

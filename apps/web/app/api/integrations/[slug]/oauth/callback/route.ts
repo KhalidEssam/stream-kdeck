@@ -187,17 +187,14 @@ function redirectWithStatus(
 }
 
 function safeReturnUrl(siteUrl: string, returnUrl: string | undefined): URL {
-  if (returnUrl?.startsWith('kdeck://')) return new URL(returnUrl);
-  if (returnUrl?.startsWith('/')) return new URL(returnUrl, siteUrl);
-
   if (returnUrl) {
     try {
-      const candidate = new URL(returnUrl);
-      if (candidate.origin === siteUrl) return candidate;
+      const candidate = new URL(returnUrl, siteUrl);
+      if (candidate.origin === siteUrl && !candidate.username && !candidate.password) return candidate;
     } catch {}
   }
 
-  return new URL('/dashboard', siteUrl);
+  return new URL('/integration-result', siteUrl);
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

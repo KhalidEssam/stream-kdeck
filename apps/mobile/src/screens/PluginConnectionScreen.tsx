@@ -1,3 +1,4 @@
+import { ink } from '../theme';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -14,6 +15,8 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { IntegrationPlugin, PluginConnectionStatusMessage } from '../types/schema';
 import { WebSocketService } from '../services/websocket.service';
+import { isAuthorizationUrl } from '../lib/oauth';
+import { webBase } from '../lib/webBase';
 
 interface Props {
   plugin: IntegrationPlugin | null;
@@ -25,6 +28,7 @@ export function PluginConnectionScreen({ plugin, wsService, onDismiss }: Props) 
   const [host, setHost] = useState('localhost');
   const [port, setPort] = useState('4455');
   const [password, setPassword] = useState('');
+  const pendingOAuth = useRef<string | null>(null);
   const [status, setStatus] = useState<'idle' | 'saving' | 'success' | 'error'>('idle');
   const [errorMsg, setErrorMsg] = useState('');
   const [connectedName, setConnectedName] = useState('');
@@ -41,6 +45,7 @@ export function PluginConnectionScreen({ plugin, wsService, onDismiss }: Props) 
         setConnectedName(msg.providerAccountName ?? msg.displayName ?? '');
         stopStatusPolling();
       } else if (msg.status === 'error' || msg.status === 'expired') {
+        pendingOAuth.current = null;
         setStatus('error');
         setErrorMsg(msg.error ?? (msg.status === 'expired' ? 'Connection expired' : 'Connection failed'));
         stopStatusPolling();
@@ -56,7 +61,13 @@ export function PluginConnectionScreen({ plugin, wsService, onDismiss }: Props) 
   useEffect(() => {
     if (!wsService || !plugin) return;
     const unsub = wsService.onPluginOAuthStart((msg) => {
-      if (msg.pluginId !== plugin.id) return;
+      if (msg.pluginId !== plugin.id || pendingOAuth.current !== plugin.id) return;
+      pendingOAuth.current = null;
+      if (!isAuthorizationUrl(plugin.slug, msg.authorizeUrl, webBase)) {
+        setStatus('error');
+        setErrorMsg('Could not verify the authorization link. Check your desktop configuration.');
+        return;
+      }
       Linking.openURL(msg.authorizeUrl)
         .then(() => startStatusPolling())
         .catch((err) => {
@@ -76,7 +87,10 @@ export function PluginConnectionScreen({ plugin, wsService, onDismiss }: Props) 
         wsService?.sendGetPluginConnectionStatus(plugin.id);
       }
     }
-    return stopStatusPolling;
+    return () => {
+      pendingOAuth.current = null;
+      stopStatusPolling();
+    };
   }, [plugin]);
 
   const handleSave = () => {
@@ -94,6 +108,7 @@ export function PluginConnectionScreen({ plugin, wsService, onDismiss }: Props) 
     if (!wsService || !plugin) return;
     setStatus('saving');
     setErrorMsg('');
+    pendingOAuth.current = plugin.id;
     wsService.sendStartPluginOAuth(plugin.id);
   };
 
@@ -162,7 +177,7 @@ export function PluginConnectionScreen({ plugin, wsService, onDismiss }: Props) 
               activeOpacity={0.8}
             >
               {status === 'saving' ? (
-                <ActivityIndicator color="#FFFFFF" />
+                <ActivityIndicator color={ink.text} />
               ) : (
                 <Text style={styles.saveBtnText}>{status === 'success' ? 'Reconnect' : 'Connect Account'}</Text>
               )}
@@ -182,7 +197,7 @@ export function PluginConnectionScreen({ plugin, wsService, onDismiss }: Props) 
                 value={host}
                 onChangeText={setHost}
                 placeholder="localhost"
-                placeholderTextColor="#6B6B8A"
+                placeholderTextColor={ink.muted}
                 autoCapitalize="none"
                 autoCorrect={false}
               />
@@ -193,7 +208,7 @@ export function PluginConnectionScreen({ plugin, wsService, onDismiss }: Props) 
                 value={port}
                 onChangeText={setPort}
                 placeholder="4455"
-                placeholderTextColor="#6B6B8A"
+                placeholderTextColor={ink.muted}
                 keyboardType="numeric"
               />
 
@@ -203,7 +218,7 @@ export function PluginConnectionScreen({ plugin, wsService, onDismiss }: Props) 
                 value={password}
                 onChangeText={setPassword}
                 placeholder="Optional"
-                placeholderTextColor="#6B6B8A"
+                placeholderTextColor={ink.muted}
                 secureTextEntry
                 autoCapitalize="none"
               />
@@ -218,7 +233,7 @@ export function PluginConnectionScreen({ plugin, wsService, onDismiss }: Props) 
                 activeOpacity={0.8}
               >
                 {status === 'saving' ? (
-                  <ActivityIndicator color="#FFFFFF" />
+                  <ActivityIndicator color={ink.text} />
                 ) : (
                   <Text style={styles.saveBtnText}>Save and Connect</Text>
                 )}
@@ -245,7 +260,7 @@ export function PluginConnectionScreen({ plugin, wsService, onDismiss }: Props) 
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#0F0F14' },
+  container: { flex: 1, backgroundColor: ink.canvas },
   keyboard: { flex: 1 },
   header: {
     flexDirection: 'row',
@@ -254,26 +269,26 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 12,
   },
-  back: { color: '#AAAACC', fontSize: 15, fontWeight: '700', width: 56 },
-  title: { color: '#FFFFFF', fontSize: 17, fontWeight: '800', flex: 1, textAlign: 'center' },
+  back: { color: ink.body, fontSize: 15, fontWeight: '700', width: 56 },
+  title: { color: ink.text, fontSize: 17, fontWeight: '800', flex: 1, textAlign: 'center' },
   headerSpacer: { width: 56 },
   form: { padding: 20 },
-  label: { color: '#AAAACC', fontSize: 13, fontWeight: '700', marginBottom: 6, marginTop: 12 },
+  label: { color: ink.body, fontSize: 13, fontWeight: '700', marginBottom: 6, marginTop: 12 },
   input: {
-    backgroundColor: '#1A1A2E',
+    backgroundColor: ink.panel,
     borderRadius: 10,
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.08)',
     paddingHorizontal: 14,
     paddingVertical: 11,
-    color: '#FFFFFF',
+    color: ink.text,
     fontSize: 15,
   },
-  errorText: { color: '#FF6B6B', fontSize: 13, lineHeight: 18, marginTop: 14 },
+  errorText: { color: ink.danger, fontSize: 13, lineHeight: 18, marginTop: 14 },
   successText: { color: '#7AEB9A', fontSize: 13, fontWeight: '700', marginTop: 14 },
-  saveBtn: { backgroundColor: '#5B4FE8', borderRadius: 10, padding: 14, alignItems: 'center', marginTop: 24 },
+  saveBtn: { backgroundColor: ink.violet, borderRadius: 10, padding: 14, alignItems: 'center', marginTop: 24 },
   saveBtnDisabled: { opacity: 0.65 },
-  saveBtnText: { color: '#FFFFFF', fontWeight: '800', fontSize: 15 },
+  saveBtnText: { color: ink.text, fontWeight: '800', fontSize: 15 },
   secondaryBtn: {
     borderRadius: 10,
     borderWidth: 1,
@@ -282,8 +297,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginTop: 12,
   },
-  secondaryBtnText: { color: '#AAAACC', fontWeight: '800', fontSize: 15 },
-  hint: { color: '#6B6B8A', fontSize: 12, lineHeight: 18, paddingHorizontal: 20 },
+  secondaryBtnText: { color: ink.body, fontWeight: '800', fontSize: 15 },
+  hint: { color: ink.muted, fontSize: 12, lineHeight: 18, paddingHorizontal: 20 },
   noSetup: { flex: 1, padding: 20, justifyContent: 'flex-start' },
-  noSetupText: { color: '#AAAACC', fontSize: 15, lineHeight: 22, marginTop: 8 },
+  noSetupText: { color: ink.body, fontSize: 15, lineHeight: 22, marginTop: 8 },
 });

@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { WebSocket } from 'ws';
+import type { AgentClient } from '../websocket/paired-client';
 import { ToolContextRequirement, ContextProviderId } from '@control-surface/shared';
 import { ContextRegistryService } from './context-registry.service';
 import { ConsentStoreService } from './consent-store.service';
@@ -35,7 +35,7 @@ export class ContextAssemblerService {
 
   async assemble(
     requirements: ToolContextRequirement[],
-    client: WebSocket,
+    client: AgentClient,
     packId: string,
     toolId: string,
     userIntent?: string,

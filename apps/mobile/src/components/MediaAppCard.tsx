@@ -1,3 +1,4 @@
+import { ink } from '../theme';
 import React from 'react';
 import { TouchableOpacity, View, Text, Image, StyleSheet } from 'react-native';
 import { MediaSession } from '../types/schema';
@@ -51,6 +52,8 @@ export function MediaAppCard({ session, isActive, onTap, onLongPress }: Props) {
         session.muted && !isPinnedOffline && styles.cardMuted,
         isPinnedOffline && styles.cardPinned,
       ]}
+      accessibilityRole="button"
+      accessibilityState={{ selected: isActive }}
       onPress={() => onTap(session)}
       onLongPress={() => onLongPress(session)}
       activeOpacity={0.75}
@@ -62,9 +65,9 @@ export function MediaAppCard({ session, isActive, onTap, onLongPress }: Props) {
         {session.label}
       </Text>
       {isPinnedOffline ? (
-        <Text style={styles.pinnedLabel}>📌</Text>
+        <Text style={styles.pinnedLabel}>Pinned</Text>
       ) : session.muted ? (
-        <Text style={styles.mutedLabel}>🔇</Text>
+        <Text style={styles.mutedLabel}>Muted</Text>
       ) : (
         <Text style={[styles.volLabel, isActive && styles.volLabelActive]}>
           {Math.round(session.volume * 100)}%
@@ -90,20 +93,19 @@ export function MediaAppCard({ session, isActive, onTap, onLongPress }: Props) {
 const styles = StyleSheet.create({
   card: {
     flex: 1,
-    backgroundColor: '#111120',
+    backgroundColor: ink.panel,
     borderRadius: 10,
     padding: 8,
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: '#1a1a2e',
+    borderColor: ink.line,
     minWidth: 0,
   },
   cardActive: {
-    backgroundColor: '#13133a',
-    borderColor: '#5B4FE8',
+    backgroundColor: ink.selected,
+    borderColor: ink.lavender,
   },
   cardMuted: {
-    opacity: 0.5,
     backgroundColor: '#130d0d',
     borderColor: '#1a1010',
   },
@@ -120,26 +122,26 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   avatarLetter: {
-    color: '#fff',
+    color: ink.text,
     fontWeight: '700',
   },
   label: {
-    color: '#888',
-    fontSize: 9,
+    color: ink.muted,
+    fontSize: 11,
     fontWeight: '600',
     textAlign: 'center',
     width: '100%',
     marginBottom: 2,
   },
-  labelActive: { color: '#fff' },
-  volLabel: { color: '#555', fontSize: 9, marginBottom: 3 },
-  volLabelActive: { color: '#9b8fff' },
-  mutedLabel: { fontSize: 9, marginBottom: 3 },
-  pinnedLabel: { fontSize: 9, marginBottom: 3, color: '#555' },
+  labelActive: { color: ink.text },
+  volLabel: { color: ink.muted, fontSize: 11, marginBottom: 3 },
+  volLabelActive: { color: ink.lavender },
+  mutedLabel: { color: ink.danger, fontSize: 11, marginBottom: 3 },
+  pinnedLabel: { fontSize: 11, marginBottom: 3, color: ink.muted },
   miniBar: {
     width: '100%',
     height: 2,
-    backgroundColor: '#1e1e38',
+    backgroundColor: ink.key,
     borderRadius: 1,
     overflow: 'hidden',
   },

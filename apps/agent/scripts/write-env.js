@@ -5,22 +5,17 @@ const fs   = require('fs');
 const path = require('path');
 const dotenv = require('dotenv');
 
-dotenv.config({ path: path.join(__dirname, '../.env') });
-dotenv.config({ path: path.join(__dirname, '../.env.local'), override: true });
+const { checkAgent } = require('../../../release/validate.cjs');
+dotenv.config({ path: ['.env.local', '.env'].map(name => path.join(__dirname, '..', name)) });
+checkAgent(process.env);
 
-const REQUIRED = ['SUPABASE_URL', 'SUPABASE_ANON_KEY'];
-const OPTIONAL = ['KDECK_AGENT_UPDATE_BASE_URL', 'KDECK_AGENT_UPDATE_CHANNEL'];
-const missing  = REQUIRED.filter((k) => !process.env[k]);
-
-if (missing.length > 0) {
-  console.error(`[write-env] Missing required env vars: ${missing.join(', ')}`);
-  console.error('[write-env] Set them in your environment or CI secrets before running dist.');
-  process.exit(1);
-}
+const REQUIRED = ['KDECK_API_URL'];
+const OPTIONAL = ['KDECK_WEB_URL', 'KDECK_AGENT_UPDATE_BASE_URL', 'KDECK_AGENT_UPDATE_CHANNEL'];
 
 const keys    = [...REQUIRED, ...OPTIONAL.filter((k) => process.env[k])];
+if (keys.some(key => /[\r\n]/.test(process.env[key]))) throw new Error('Invalid multiline release setting');
 const lines   = keys.map((k) => `${k}=${process.env[k]}`).join('\n') + '\n';
-const outPath = path.join(__dirname, '../.env');
+const outPath = path.join(__dirname, '../dist/packaged.env');
 
 fs.writeFileSync(outPath, lines, 'utf8');
 console.log(`[write-env] Wrote ${outPath}`);

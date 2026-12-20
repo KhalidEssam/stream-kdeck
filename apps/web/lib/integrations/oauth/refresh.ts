@@ -1,4 +1,4 @@
-import { getSupabaseAdmin } from '../../supabase-admin';
+import { sql } from '../../db';
 import { OAuthProviderConfig, getProviderClientId, getProviderClientSecret } from './providers';
 import {
   CloudTokenRow,
@@ -93,13 +93,6 @@ function needsRefresh(token: CloudTokenRow): boolean {
 }
 
 async function claimRefreshLock(userId: string, pluginId: string): Promise<boolean> {
-  const supabase = getSupabaseAdmin();
-  const { data, error } = await supabase.rpc('claim_token_refresh_lock', {
-    p_user_id: userId,
-    p_plugin_id: pluginId,
-    p_lock_seconds: 30,
-  });
-
-  if (error) throw error;
-  return data === true;
+  const [row] = await sql`SELECT kdeck.claim_token_refresh_lock(${userId},${pluginId},30) AS acquired`;
+  return row.acquired === true;
 }

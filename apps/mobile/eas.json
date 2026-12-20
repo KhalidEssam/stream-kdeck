@@ -4,7 +4,12 @@
     "appVersionSource": "local"
   },
   "build": {
+    "development": {
+      "developmentClient": true,
+      "distribution": "internal"
+    },
     "preview": {
+      "environment": "preview",
       "distribution": "internal",
       "channel": "preview",
       "android": {
@@ -12,6 +17,7 @@
       }
     },
     "production": {
+      "environment": "production",
       "channel": "production",
       "android": {
         "buildType": "app-bundle"

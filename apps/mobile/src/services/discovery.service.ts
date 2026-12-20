@@ -11,7 +11,8 @@ const IMPL_TYPE      = 'DNSSD';
 const MAX_ATTEMPTS   = 2;
 const ATTEMPT_MS     = 5_000;
 
-const MANUAL_AGENT_WS_URL = normalizeAgentWsUrl(process.env.EXPO_PUBLIC_AGENT_WS_URL);
+const MANUAL_AGENT_WS_URL = typeof __DEV__ !== 'undefined' && __DEV__
+  ? normalizeAgentWsUrl(process.env.EXPO_PUBLIC_AGENT_WS_URL) : null;
 
 interface ResolvedService {
   host?: string;
@@ -122,7 +123,12 @@ export function discoverAgent(
     });
 
     try {
-      zc.scan(SERVICE_TYPE, SERVICE_PROTO, SERVICE_DOMAIN, IMPL_TYPE);
+      zc.scan({
+        type: SERVICE_TYPE,
+        protocol: SERVICE_PROTO,
+        domain: SERVICE_DOMAIN,
+        implType: IMPL_TYPE,
+      });
     } catch {
       cleanup();
       if (!cancelled) tryNextOrFail();

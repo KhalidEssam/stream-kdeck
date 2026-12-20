@@ -1,6 +1,6 @@
 import { requireSession } from '@/lib/auth/session';
 import { getPlanConfigs } from '@/lib/plans';
-import { getEnv } from '@/lib/env';
+import { getEnv, paymentsPaused } from '@/lib/env';
 import { StartCheckoutButton } from '../dashboard-actions';
 
 export default async function UpgradePage() {
@@ -18,10 +18,10 @@ export default async function UpgradePage() {
             <span>{plan.subscriptionPeriodMonths === 12 ? '/yr' : '/mo'}</span>
           </p>
           <p className="fine-print">{plan.monthlyAiCredits} AI credits every month.</p>
-          <StartCheckoutButton
+          {paymentsPaused() ? <p>Upgrades are temporarily paused.</p> : <StartCheckoutButton
             plan={plan.id as 'ai_pro_monthly' | 'ai_pro_yearly'}
             label="Upgrade with Paymob"
-          />
+          />}
         </article>
       ))}
     </section>

@@ -1,0 +1,11 @@
+{
+  "name": "kdeck-neon-migration",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test migrate.test.mjs"
+  },
+  "dependencies": {
+    "pg": "8.23.1"
+  }
+}

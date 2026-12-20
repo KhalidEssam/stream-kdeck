@@ -1,0 +1,63 @@
+/** @jest-environment node */
+import { randomBytes } from 'node:crypto';
+import { PhonePairing, readInvite } from '../phone-pairing';
+import { PairedChannel, publicKey } from '../../../../../packages/shared/src/paired-channel';
+
+jest.mock('react-native', () => ({ NativeModules: {} }));
+jest.mock('expo', () => ({ requireOptionalNativeModule: () => ({}) }));
+jest.mock('expo-crypto', () => ({ getRandomValues: (data: Uint8Array) => require('node:crypto').randomFillSync(data) }));
+jest.mock('../../lib/auth', () => ({ currentUserId: () => 'user-abc' }));
+jest.mock('expo-secure-store', () => {
+  const store = new Map();
+  return { getItem: (k: string) => store.get(k), setItem: (k: string, v: string) => store.set(k, v) };
+});
+
+const secret = randomBytes(32).toString('hex');
+const desktop = publicKey(secret);
+const token = randomBytes(32).toString('hex');
+const invite = { type: 'KDECK_PAIR_V1' as const, desktop, token };
+const hello = (challenge: string) => JSON.stringify({ type: 'KDECK_HELLO_V1', desktop, challenge });
+
+it('requires a code matching the connected desktop and refuses legacy data', () => {
+  const device = new PhonePairing();
+  const send = jest.fn();
+  expect(() => device.receive('{"type":"CONNECTED"}', send)).toThrow();
+  expect(device.receive(hello('ab'.repeat(16)), send)).toBeNull();
+  expect(device.needsCode).toBe(true);
+  expect(device.seal('test')).toBeUndefined();
+  expect(send).not.toHaveBeenCalled();
+  expect(readInvite('unrelated', desktop)).toBeNull();
+  expect(readInvite(JSON.stringify(invite), 'other')).toBeNull();
+  expect(readInvite(JSON.stringify(invite), desktop)).toEqual(invite);
+});
+
+it('persists the phone after desktop proof, renews nonces and rejects replay and tampering', () => {
+  let previousPhone = '';
+  let previousRecord = '';
+  for (const code of [invite, undefined]) {
+    const device = new PhonePairing();
+    const send = jest.fn();
+    const challenge = randomBytes(16).toString('hex');
+    device.receive(hello(challenge), send, code);
+    const raw = send.mock.calls[0][0];
+    expect(raw).not.toContain(token);
+    const { prefix, phone, proof } = JSON.parse(raw);
+    if (previousPhone) expect(previousPhone).toBe(phone);
+    const channel = new PairedChannel(true, secret, phone, challenge, prefix);
+    const auth = JSON.parse(channel.open(proof));
+    expect(auth.token).toBe(code?.token);
+    expect(device.verified).toBe(false);
+    const connected = channel.seal('{"type":"CONNECTED"}');
+    expect(device.receive(connected, send)).toContain('CONNECTED');
+    expect(device.verified).toBe(true);
+    expect(() => device.receive(connected, send)).toThrow();
+    if (previousRecord) expect(() => channel.open(previousRecord)).toThrow();
+    const record = device.seal('typed text 🔒')!;
+    expect(record).not.toContain('typed text');
+    expect(() => channel.open(record.slice(4))).toThrow();
+    expect(channel.open(record)).toBe('typed text 🔒');
+    expect(() => channel.open(record)).toThrow();
+    previousPhone = phone;
+    previousRecord = record;
+  }
+});

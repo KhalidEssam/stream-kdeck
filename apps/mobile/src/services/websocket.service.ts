@@ -1,3 +1,7 @@
+import type { Invite, LiveCommand, LiveEvent } from '../../../../packages/shared/src/paired-channel';
+import { PhonePairing } from './phone-pairing';
+import { isActionEnabled, isPluginEnabled, releaseFeatures, visiblePacks } from '../../../../packages/shared/src/release-policy';
+import { MissingNativeFeature } from './native-features';
 import {
   AgentMessage,
   MobileMessage,
@@ -118,26 +122,59 @@ export class WebSocketService {
   private userContextRequestCallbacks: UserContextRequestCallback[] = [];
   private userContextCancelCallbacks: UserContextCancelCallback[] = [];
 
-  constructor(private readonly url: string) {
+  private pairing = new PhonePairing();
+  private liveListeners = new Set<(event: LiveEvent) => void>();
+  private handshakeTimeout?: ReturnType<typeof setTimeout>;
+
+  constructor(private readonly url: string, private readonly requestPairing: (desktop: string, error?: string) => void) {
     this.connect();
   }
 
-  private connect(): void {
-    this.ws = new WebSocket(this.url);
+  private connect(invite?: Invite): void {
+    const socket = this.ws = new WebSocket(this.url);
+    const pairing = this.pairing = new PhonePairing();
+    const enrolling = !!invite;
+    const fail = (message: string) => {
+      this.disconnect();
+      this.notifyStatus('disconnected');
+      this.notifyConnectionError({ url: this.url, phase: 'close', message });
+    };
+    this.handshakeTimeout = setTimeout(() => fail('Desktop did not respond.'), 15000);
 
     this.ws.onopen = () => {
       this.notifyStatus('connecting');
     };
 
     this.ws.onmessage = (event: MessageEvent) => {
-      const msg: AgentMessage = JSON.parse(event.data as string);
+      if (socket !== this.ws) return;
+      let msg: AgentMessage | LiveEvent;
+      try {
+        const plain = pairing.receive(event.data as string, proof => socket.send(proof), invite);
+        invite = undefined;
+        if (pairing.needsCode && pairing.desktop) {
+          this.disconnect();
+          this.requestPairing(pairing.desktop);
+          return;
+        }
+        if (!plain) return;
+        msg = JSON.parse(plain);
+      } catch (error) {
+        return fail(error instanceof MissingNativeFeature ? error.message :
+          'Could not verify this desktop. Check storage and update KDeck Agent.');
+      }
+      if (msg.type === 'LIVE_OFFER' || msg.type === 'LIVE_ENDED') {
+        this.liveListeners.forEach(cb => cb(msg));
+        return;
+      }
       if (msg.type === 'CONNECTED') {
+        clearTimeout(this.handshakeTimeout);
         const userId = msg.userId ?? null;
         this.connectedCallbacks.forEach((cb) => cb(userId));
       } else if (msg.type === 'ACTION_RESULT') {
         this.resultCallbacks.forEach((cb) => cb(msg));
       } else if (msg.type === 'DECK_CONFIG') {
-        this.deckConfigCallbacks.forEach((cb) => cb(msg));
+        const deck = { ...msg, tiles: msg.tiles.filter(tile => isActionEnabled(tile.action)) };
+        this.deckConfigCallbacks.forEach((cb) => cb(deck));
       } else if (msg.type === 'SEARCH_APPS_RESULT') {
         this.searchAppsCallbacks.forEach((cb) => cb(msg));
       } else if (msg.type === 'VALIDATE_PATH_RESULT') {
@@ -151,11 +188,12 @@ export class WebSocketService {
       } else if (msg.type === 'CONTEXT_PROFILES') {
         this.contextProfilesCallbacks.forEach((cb) => cb(msg));
       } else if (msg.type === 'PACK_REGISTRY') {
-        this.packRegistryCallbacks.forEach((cb) => cb(msg));
+        const registry = { ...msg, packs: visiblePacks(msg.packs) };
+        this.packRegistryCallbacks.forEach((cb) => cb(registry));
       } else if (msg.type === 'MEDIA_STATE') {
         this.mediaStateCallbacks.forEach((cb) => cb(msg as MediaStateMessage));
       } else if (msg.type === 'PLUGIN_CATALOG') {
-        this.pluginCatalog = msg.plugins;
+        this.pluginCatalog = msg.plugins.filter(isPluginEnabled);
         this.pluginCatalogListeners.forEach((cb) => cb(this.pluginCatalog));
       } else if (msg.type === 'INSTALLED_PLUGINS') {
         this.installedPluginIds = msg.installedPluginIds;
@@ -170,19 +208,32 @@ export class WebSocketService {
       } else if (msg.type === 'PLUGIN_OAUTH_START') {
         this.pluginOAuthStartListeners.forEach((cb) => cb(msg));
       } else if (msg.type === 'CONTEXT_PERMISSION_REQUEST') {
+        if (!releaseFeatures.ai) return this.sendConsentResponse(msg.requestId, false);
         this.consentRequestCallbacks.forEach((cb) => cb(msg));
       } else if (msg.type === 'USER_CONTEXT_REQUEST') {
+        if (!releaseFeatures.ai) return this.sendUserContextResponse(msg.requestId, true);
         this.userContextRequestCallbacks.forEach((cb) => cb(msg));
       } else if (msg.type === 'USER_CONTEXT_CANCEL') {
         this.userContextCancelCallbacks.forEach((cb) => cb((msg as UserContextCancelMessage).requestId));
       }
     };
 
-    this.ws.onclose = () => {
+    this.ws.onclose = event => {
+      if (socket !== this.ws) return;
+      clearTimeout(this.handshakeTimeout);
+      if (event.code === 4001 && pairing.desktop) {
+        this.requestPairing(pairing.desktop, enrolling ? 'Code expired. Open a new code on your PC.' : undefined);
+      } else if (event.code === 4002) {
+        return fail('Sign in to the same KDeck account on both devices.');
+      } else if (!pairing.verified) {
+        return fail('Pairing failed. Check KDeck Agent and retry.');
+      }
       this.notifyStatus('disconnected');
     };
 
     this.ws.onerror = (event) => {
+      if (socket !== this.ws) return;
+      this.disconnect();
       this.notifyConnectionError({
         url: this.url,
         phase: 'open',
@@ -193,73 +244,62 @@ export class WebSocketService {
   }
 
   tap(buttonId: string, action: ButtonAction): void {
-    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
     const msg: ButtonTapMessage = { type: 'BUTTON_TAP', buttonId, action };
-    this.ws.send(JSON.stringify(msg));
+    this.send(msg);
   }
 
   isConnected(): boolean {
-    return !!this.ws && this.ws.readyState === WebSocket.OPEN;
+    return this.pairing.verified && this.ws?.readyState === WebSocket.OPEN;
   }
 
   addTile(tile: Omit<TileConfig, 'id'>): void {
-    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
     const msg: AddTileMessage = { type: 'ADD_TILE', tile };
-    this.ws.send(JSON.stringify(msg));
+    this.send(msg);
   }
 
   removeTile(tileId: string): void {
-    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
     const msg: RemoveTileMessage = { type: 'REMOVE_TILE', tileId };
-    this.ws.send(JSON.stringify(msg));
+    this.send(msg);
   }
 
   setTilePinned(tileId: string, pinned: boolean): void {
-    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
     const msg: SetTilePinnedMessage = { type: 'SET_TILE_PINNED', tileId, pinned };
-    this.ws.send(JSON.stringify(msg));
+    this.send(msg);
   }
 
   setTileIcon(tileId: string, customIcon?: TileIconOverride): void {
-    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
     const msg: SetTileIconMessage = { type: 'SET_TILE_ICON', tileId, customIcon };
-    this.ws.send(JSON.stringify(msg));
+    this.send(msg);
   }
 
   reorderTiles(tileIds: string[]): void {
-    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
     const msg: ReorderTilesMessage = { type: 'REORDER_TILES', tileIds };
-    this.ws.send(JSON.stringify(msg));
+    this.send(msg);
   }
 
   searchApps(query: string): void {
-    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
     const msg: SearchAppsMessage = { type: 'SEARCH_APPS', query };
-    this.ws.send(JSON.stringify(msg));
+    this.send(msg);
   }
 
   validatePath(exePath: string): void {
-    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
     const msg: ValidatePathMessage = { type: 'VALIDATE_PATH', exePath };
-    this.ws.send(JSON.stringify(msg));
+    this.send(msg);
   }
 
   openActivationDialog(): void {
-    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
     const msg: OpenActivationDialogMessage = { type: 'OPEN_ACTIVATION_DIALOG' };
-    this.ws.send(JSON.stringify(msg));
+    this.send(msg);
   }
 
   revalidateLicense(): void {
-    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
     const msg: RevalidateLicenseMessage = { type: 'REVALIDATE_LICENSE' };
-    this.ws.send(JSON.stringify(msg));
+    this.send(msg);
   }
 
   requestLicenseStatus(): void {
-    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
     const msg: GetLicenseStatusMessage = { type: 'GET_LICENSE_STATUS' };
-    this.ws.send(JSON.stringify(msg));
+    this.send(msg);
   }
 
   addContextShortcut(
@@ -268,7 +308,6 @@ export class WebSocketService {
     iconId: string,
     shortcut: Omit<ContextShortcut, 'id'>,
   ): void {
-    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
     const msg: AddContextShortcutMessage = {
       type: 'ADD_CONTEXT_SHORTCUT',
       processName,
@@ -276,73 +315,62 @@ export class WebSocketService {
       iconId,
       shortcut,
     };
-    this.ws.send(JSON.stringify(msg));
+    this.send(msg);
   }
 
   removeContextShortcut(processName: string, shortcutId: string): void {
-    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
     const msg: RemoveContextShortcutMessage = { type: 'REMOVE_CONTEXT_SHORTCUT', processName, shortcutId };
-    this.ws.send(JSON.stringify(msg));
+    this.send(msg);
   }
 
   requestContextProfiles(): void {
-    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
     const msg: GetContextProfilesMessage = { type: 'GET_CONTEXT_PROFILES' };
-    this.ws.send(JSON.stringify(msg));
+    this.send(msg);
   }
 
   moveMouse(dx: number, dy: number): void {
-    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
     const msg: MouseMoveMessage = { type: 'MOUSE_MOVE', dx, dy };
-    this.ws.send(JSON.stringify(msg));
+    this.send(msg);
   }
 
   clickMouse(button: 'left' | 'right' | 'middle', action: 'click' | 'down' | 'up'): void {
-    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
     const msg: MouseClickMessage = { type: 'MOUSE_CLICK', button, action };
-    this.ws.send(JSON.stringify(msg));
+    this.send(msg);
   }
 
   scrollMouse(dx: number, dy: number): void {
-    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
     const msg: MouseScrollMessage = { type: 'MOUSE_SCROLL', dx, dy };
-    this.ws.send(JSON.stringify(msg));
+    this.send(msg);
   }
 
   sendMediaVolumeDelta(processName: string, delta: number): void {
-    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
     const msg: MediaVolumeDeltaMessage = { type: 'MEDIA_VOLUME_DELTA', processName, delta };
-    this.ws.send(JSON.stringify(msg));
+    this.send(msg);
   }
 
   sendMediaSetMute(processName: string, muted: boolean): void {
-    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
     const msg: MediaSetMuteMessage = { type: 'MEDIA_SET_MUTE', processName, muted };
-    this.ws.send(JSON.stringify(msg));
+    this.send(msg);
   }
 
   sendMediaBringToFront(processName: string): void {
-    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
     const msg: MediaBringToFrontMessage = { type: 'MEDIA_BRING_TO_FRONT', processName };
-    this.ws.send(JSON.stringify(msg));
+    this.send(msg);
   }
 
   sendMediaPinApp(processName: string, label: string, pinned: boolean, iconBase64?: string): void {
-    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
     const msg: MediaPinAppMessage = { type: 'MEDIA_PIN_APP', processName, label, iconBase64, pinned };
-    this.ws.send(JSON.stringify(msg));
+    this.send(msg);
   }
 
   sendSetVolume(processName: string, volume: number): void {
-    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
     const msg: MediaSetVolumeMessage = { type: 'MEDIA_SET_VOLUME', processName, volume };
-    this.ws.send(JSON.stringify(msg));
+    this.send(msg);
   }
 
   requestMediaState(): void {
-    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
     const msg: GetMediaStateMessage = { type: 'GET_MEDIA_STATE' };
-    this.ws.send(JSON.stringify(msg));
+    this.send(msg);
   }
 
   requestPluginCatalog(): void {
@@ -560,15 +588,24 @@ export class WebSocketService {
     return this.integrationStates.get(pluginId) ?? [];
   }
 
-  reconnect(): void {
+  onLive(cb: (event: LiveEvent) => void) {
+    this.liveListeners.add(cb);
+    return () => { this.liveListeners.delete(cb); };
+  }
+
+  sendLive(msg: LiveCommand) { this.send(msg); }
+
+  reconnect(invite?: Invite): void {
     this.disconnect();
     this.notifyStatus('connecting');
-    this.connect();
+    this.connect(invite);
   }
 
   disconnect(): void {
-    this.ws?.close();
+    clearTimeout(this.handshakeTimeout);
+    const socket = this.ws;
     this.ws = null;
+    socket?.close();
   }
 
   private notifyStatus(status: Status): void {
@@ -579,9 +616,13 @@ export class WebSocketService {
     this.connectionErrorCallbacks.forEach((cb) => cb(error));
   }
 
-  private send(msg: MobileMessage): void {
-    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
-    this.ws.send(JSON.stringify(msg));
+  private send(msg: MobileMessage | LiveCommand): void {
+    if (this.ws?.readyState !== WebSocket.OPEN) return;
+    if (msg.type === 'BUTTON_TAP' && !isActionEnabled(msg.action)) return;
+    if (msg.type === 'ADD_TILE' && !isActionEnabled(msg.tile.action)) return;
+    if (!releaseFeatures.obs && (msg.type === 'SET_PLUGIN_CONNECTION' || msg.type === 'TEST_PLUGIN_CONNECTION')) return;
+    const record = this.pairing.seal(JSON.stringify(msg));
+    if (record) this.ws.send(record);
   }
 }
 
