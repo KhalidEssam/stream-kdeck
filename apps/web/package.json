@@ -8,7 +8,8 @@
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "audit:ui": "node scripts/audit-ui.mjs",
-    "test:neon": "node --import tsx --test tests/neon.test.ts"
+    "test:neon": "node --import tsx --test tests/neon.test.ts",
+    "audit:seo": "node scripts/audit-seo.mjs"
   },
   "dependencies": {
     "@remotion/player": "4.0.549",

@@ -7,8 +7,26 @@ import { getCurrentSession } from '@/lib/auth/session';
 import { getUserLicenseByUserId } from '@/lib/licenses';
 import { getEnv } from '@/lib/env';
 import { getPlanConfigs, PlanConfig } from '@/lib/plans';
+import { pages, publicMetadata, site } from '@/lib/seo';
 
 export const dynamic = 'force-dynamic';
+export const metadata = publicMetadata('/');
+
+const structuredData = {
+  '@context': 'https://schema.org',
+  '@graph': [
+    { '@type': 'WebSite', name: 'KDeck', url: site.href, inLanguage: 'en' },
+    {
+      '@type': 'SoftwareApplication',
+      name: 'KDeck',
+      url: site.href,
+      description: pages['/'].description,
+      image: new URL(pages['/'].image, site).href,
+      operatingSystem: ['Windows', 'macOS', 'iOS', 'Android'],
+      applicationCategory: 'UtilitiesApplication',
+    },
+  ],
+};
 
 export default async function HomePage() {
   const [plans, session] = await Promise.all([getPlanConfigs(), getCurrentSession()]);
@@ -17,6 +35,10 @@ export default async function HomePage() {
 
   return (
     <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData).replace(/</g, '\\u003c') }}
+      />
       <NavbarWrapper />
       <div className="public-layout-body">
         <Suspense>
