@@ -1,3 +1,9 @@
+import { NextRequest } from 'next/server';
+import { POST as startOAuth } from '../app/api/integrations/[slug]/oauth/start/route';
+import { GET as finishOAuth } from '../app/api/integrations/[slug]/oauth/callback/route';
+import { POST as disconnect } from '../app/api/integrations/[slug]/disconnect/route';
+import { GET as connection } from '../app/api/integrations/[slug]/connection/route';
+import { executeCloudAction } from '../lib/integrations/cloud/executor';
 import { reviewerEmail, seedReviewer } from '../scripts/reviewer-fixture';
 import { deletionRequest } from '../lib/deletion-request';
 import { processDeletion, deletionMaintenance } from '../lib/deletion-worker';
@@ -243,6 +249,96 @@ test('Neon server flows', async (t) => {
     assert.equal((await getCloudToken(id, plugin.id))?.accessToken, 'dummy');
   });
   process.env.NEXT_PUBLIC_SITE_URL = 'https://example.invalid';
+  await t.test('OAuth binds a playback grant to the installed plugin, original device session and account', async () => {
+    const base = 'https://example.invalid';
+    process.env.SPOTIFY_CLIENT_ID = 'test';
+    const sub = await ensureAccount('playback@example.invalid');
+    await sql`INSERT INTO kdeck.licenses(user_id,key_hash) VALUES (${sub},${digest('music')})`;
+    const activatePlayer = async () => (await (await activate({ key: 'music', deviceFingerprint: 'player' }, 'test')).json()).token;
+    let token = await activatePlayer();
+    const [music] = await sql`INSERT INTO kdeck.integration_plugins(slug,name,category,icon,status,connector_type)
+      VALUES ('spotify','Spotify','test','test','published','oauth2') RETURNING id`;
+    await sql`INSERT INTO kdeck.integration_plugins(slug,name,category,icon,status,connector_type)
+      VALUES ('github','GitHub','test','test','published','oauth2')`;
+    const [next, save] = await sql`INSERT INTO kdeck.integration_tools(plugin_id,slug,name,action_id,execution_mode,status)
+      VALUES (${music.id},'next','Next','spotify.playback.next','cloud','published'),
+             (${music.id},'save','Save','spotify.track.save','cloud','published') RETURNING id`;
+    const list = await (await catalog(new Request(base), { params: Promise.resolve({ action: 'plugins' }) })).json();
+    assert.ok(!list.some((item: { slug: string }) => item.slug === 'github'));
+    assert.deepEqual(list.find((item: { slug: string }) => item.slug === 'spotify').integration_tools.map((x: { id: string }) => x.id), [next.id]);
+    await deviceAction('install', (await readSession(token))!, { pluginId: music.id });
+    const context = { params: Promise.resolve({ slug: 'spotify' }) };
+    const device = (method = 'POST') => new NextRequest(base, {
+      method, headers: { authorization: 'Bearer ' + token },
+      body: method === 'GET' ? undefined : JSON.stringify({ scopes: ['repo'], deviceId: 'spoof', returnUrl: 'https://elsewhere.invalid' }),
+    });
+    const callback = base + '/api/integrations/spotify/oauth/callback';
+    const start = async () => {
+      const response = await startOAuth(device(), context);
+      assert.equal(response.status, 200);
+      const auth = new URL((await response.json()).authorizeUrl);
+      assert.equal(auth.searchParams.get('redirect_uri'), callback);
+      assert.equal(auth.searchParams.get('scope'), 'user-read-playback-state user-modify-playback-state');
+      assert.equal(auth.searchParams.get('code_challenge_method'), 'S256');
+      return auth.searchParams.get('state')!;
+    };
+    const finish = async (state: string, query = 'code=test', cookie = '') => {
+      const result = await finishOAuth(new NextRequest(callback + '?state=' + state + '&' + query, { headers: { cookie } }), context);
+      return result.headers.get('location');
+    };
+    const result = base + '/integration-result';
+    const failed = result + '?incomplete=1';
+    const status = async () => (await (await connection(device('GET'), context)).json()).status;
+    let account = 'demo';
+    let requested = 0;
+    let extra = false;
+    let revoked = false;
+    global.fetch = async (url, options) => {
+      requested++;
+      if (String(url).endsWith('/me')) return Response.json({ account_id: account, display_name: 'Demo' });
+      if (String(url).endsWith('/next')) return new Response(null, { status: revoked ? 401 : 204 });
+      assert.equal(String(url), 'https://accounts.spotify.com/api/token');
+      const form = new URLSearchParams(String(options?.body));
+      assert.ok(!form.has('client_secret'));
+      assert.ok(form.has('code_verifier') || form.has('refresh_token'));
+      return Response.json({ access_token: 'fake', refresh_token: 'test', expires_in: 3600, ...(extra ? { scope: 'repo' } : {}) });
+    };
+    const denied = await start();
+    assert.equal(await finish(denied, 'error=access_denied'), failed);
+    assert.equal(await finish(denied), failed);
+    const other = await createSession(id, 'account');
+    assert.equal(await finish(await start(), 'code=test', 'kdeck-session=' + other.token), failed);
+    const old = await start();
+    await revoke(token);
+    token = await activatePlayer();
+    assert.equal(await finish(old), failed);
+    assert.equal(requested, 0);
+    extra = true;
+    assert.equal(await finish(await start()), failed);
+    extra = false;
+    assert.equal(await finish(await start()), result);
+    assert.equal(await status(), 'connected');
+    account = 'different';
+    assert.equal(await finish(await start()), failed);
+    assert.equal((await getCloudToken(sub, music.id))?.providerAccountId, 'demo');
+    const action = { userId: sub, pluginId: music.id, params: {}, confirmed: true };
+    assert.equal((await executeCloudAction({ ...action, toolId: save.id, actionId: 'spotify.track.save' })).success, false);
+    assert.equal((await executeCloudAction({ ...action, toolId: next.id, actionId: 'spotify.playback.next' })).success, true);
+    await sql`UPDATE kdeck.user_cloud_connection_tokens SET expires_at=now()-interval '1 hour' WHERE user_id=${sub}`;
+    assert.equal(await status(), 'connected');
+    revoked = true;
+    assert.equal((await executeCloudAction({ ...action, toolId: next.id, actionId: 'spotify.playback.next' })).success, false);
+    assert.equal(await status(), 'expired');
+    account = 'demo';
+    assert.equal(await finish(await start()), result);
+    await sql`UPDATE kdeck.user_cloud_connection_tokens SET expires_at=now()-interval '1 hour',refresh_token_ciphertext=NULL WHERE user_id=${sub}`;
+    assert.equal(await status(), 'expired');
+    const waiting = await start();
+    assert.deepEqual(await (await disconnect(device(), context)).json(), { ok: true, manual: true });
+    assert.equal(await finish(waiting), failed);
+    assert.equal(await status(), 'not_configured');
+    assert.equal(await getCloudToken(sub, music.id), null);
+  });
   const request = (method: string, body: object, origin = 'https://example.invalid') =>
     new Request('https://example.invalid/api/dashboard/account', {
       method, headers: { origin, 'Content-Type':'application/json' }, body:JSON.stringify(body),

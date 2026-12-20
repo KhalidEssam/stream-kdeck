@@ -1,0 +1,19 @@
+.page {
+  width: min(100%, 46rem);
+  margin-inline: auto;
+  padding: clamp(1.5rem, 5vw, 4rem) 1.25rem 4rem;
+  color: var(--muted-strong);
+  font-size: 1.075rem;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+.page header, .page footer { border-block: 1px solid var(--line-strong); padding-block: 1.25rem; margin-block: 0 1.75rem; }
+.page header span { color: var(--accent-strong); font-weight: 700; }
+.page h1 { color: var(--foreground); font: 700 clamp(2.5rem, 7vw, 4rem)/1.1 var(--font-display); margin: .75rem 0 0; }
+.page h2 { color: var(--foreground); font: 700 1.4rem/1.25 var(--font-body); margin: 2rem 0 .5rem; }
+.page p { margin: .65rem 0; }
+.page footer { margin-block: 2rem 0; }
+.page footer h2 { margin-top: 0; }
+.page a, .links a { color: var(--accent-strong); text-decoration: underline; text-underline-offset: .2em; }
+.links { display: flex; flex-wrap: wrap; gap: 0 1.25rem; font-size: 1rem; }
+.links a { display: inline-flex; align-items: center; min-height: 44px; }

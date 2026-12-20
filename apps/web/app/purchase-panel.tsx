@@ -102,9 +102,9 @@ export function PurchasePanel({
           <span className="cv2-base-name">Desktop license</span>
           <span className="cv2-base-price">{desktop?.price}</span>
         </div>
-        <p className="cv2-base-desc">One-time purchase with {desktop?.credits} AI calls per month.</p>
+        <p className="cv2-base-desc">One-time purchase for custom tiles and workflows.</p>
       </div>
-      <div className="cv2-step">
+      {aiMonthly && aiYearly && <div className="cv2-step">
         <button type="button" className="cv2-toggle-row" role="switch"
           aria-checked={addAiPro} onClick={() => setAddAiPro(v => !v)}>
           <span className="cv2-toggle-label">
@@ -138,7 +138,7 @@ export function PurchasePanel({
             </button>
           </div>
         )}
-      </div>
+      </div>}
 
       <div className="cv2-foot">
         {isSignedIn ? (

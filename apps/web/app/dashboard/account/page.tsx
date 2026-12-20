@@ -1,5 +1,7 @@
+import { PolicyLinks } from '../../components/policy-links';
+import { sql } from '@/lib/db';
 import { requireSession } from '@/lib/auth/session';
-import { DeleteAccountButton, PasswordSetupForm } from '../dashboard-actions';
+import { DeleteAccountButton, DisconnectService, PasswordSetupForm } from '../dashboard-actions';
 
 export default async function AccountPage({
   searchParams,
@@ -7,6 +9,10 @@ export default async function AccountPage({
   searchParams?: Promise<{ password?: string }>;
 }) {
   const session = await requireSession();
+  const connections = session.user.scope === 'support' ? [] : await sql<{ slug: string; name: string }>`
+    SELECT p.slug,p.name FROM kdeck.user_cloud_connection_tokens t
+    JOIN kdeck.integration_plugins p ON p.id=t.plugin_id WHERE t.user_id=${session.user.sub}
+    ORDER BY p.name`;
   const params = await searchParams;
   const passwordRequired = params?.password === 'required';
 
@@ -35,11 +41,17 @@ export default async function AccountPage({
         <PasswordSetupForm required={passwordRequired} />
         </>}
       </div>
+      {connections.length > 0 && <div className="danger-zone">
+        <h3>Connected services</h3>
+        <p>You can remove access even if a plugin is unavailable. Review permissions in each service too.</p>
+        {connections.map(service => <DisconnectService key={service.slug} {...service} />)}
+      </div>}
       <div className="danger-zone">
         <h3>Danger zone</h3>
         <p>Review data removal, license loss and subscription cancellation before confirming by email.</p>
         <DeleteAccountButton />
       </div>
+      <PolicyLinks />
     </section>
   );
 }

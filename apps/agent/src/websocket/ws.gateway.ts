@@ -10,6 +10,7 @@ import {
   deckAccess,
   isActionEnabled,
   isPluginEnabled,
+  visiblePlugins,
   releaseFeatures,
   visiblePacks,
   LiveCommand,
@@ -273,7 +274,7 @@ export class WsGateway implements OnGatewayConnection {
   }
 
   private sendPluginCatalog(client: PairedClient): void {
-    const msg: PluginCatalogMessage = { type: 'PLUGIN_CATALOG', plugins: this.pluginCatalog.getPlugins().filter(isPluginEnabled) };
+    const msg: PluginCatalogMessage = { type: 'PLUGIN_CATALOG', plugins: visiblePlugins(this.pluginCatalog.getPlugins()) };
     client.send(JSON.stringify(msg));
   }
 
@@ -530,7 +531,7 @@ export class WsGateway implements OnGatewayConnection {
           });
           return;
         }
-        if (plugin.connectorType !== 'oauth2') {
+        if (plugin.connectorType !== 'oauth2' || !isPluginEnabled(plugin)) {
           this.sendPluginConnectionStatus(client, {
             pluginId: data.pluginId,
             status: 'error',

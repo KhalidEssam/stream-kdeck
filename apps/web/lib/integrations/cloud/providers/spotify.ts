@@ -1,3 +1,5 @@
+export class SpotifyAuthorizationError extends Error {}
+
 const BASE = 'https://api.spotify.com/v1';
 
 interface SpotifyAdapterInput {
@@ -146,6 +148,7 @@ function spotifyHeaders(token: string): Record<string, string> {
 }
 
 async function spotifyError(response: Response): Promise<string> {
+  if (response.status === 401) throw new SpotifyAuthorizationError();
   const json = (await response.json().catch(() => ({}))) as Record<string, unknown>;
   const reason = isRecord(json.error) ? (json.error as Record<string, unknown>).reason : undefined;
   const message = isRecord(json.error) ? (json.error as Record<string, unknown>).message : undefined;

@@ -1,3 +1,4 @@
+import { releaseFeatures } from '../../../../packages/shared/src/release-policy';
 import Link from 'next/link';
 import { requireSession } from '@/lib/auth/session';
 import { getCustomerDashboard } from '@/lib/dashboard-data';
@@ -40,6 +41,7 @@ export default async function DashboardPage() {
         </div>
       </article>
 
+      {releaseFeatures.ai && <>
       <article className="panel workspace-panel">
         <h2>{dashboard.credits.label}</h2>
         <div className="stat-row">
@@ -90,6 +92,7 @@ export default async function DashboardPage() {
           </table>
         )}
       </article>
+      </>}
     </section>
   );
 }

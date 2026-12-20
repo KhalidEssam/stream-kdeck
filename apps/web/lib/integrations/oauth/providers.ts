@@ -1,4 +1,4 @@
-import { oauthEndpoints } from '../../../../../packages/shared/src/oauth-endpoints';
+import { oauthEndpoints, playbackScopes } from '../../../../../packages/shared/src/oauth-endpoints';
 
 export interface OAuthProviderConfig {
   slug: keyof typeof oauthEndpoints;
@@ -25,7 +25,7 @@ export const OAUTH_PROVIDERS: Record<string, OAuthProviderConfig> = {
     usesPkce: false,
     clientIdEnv: 'TWITCH_CLIENT_ID',
     clientSecretEnv: 'TWITCH_CLIENT_SECRET',
-    defaultScopes: ['clips:edit', 'channel:manage:broadcast', 'user:write:chat'],
+    defaultScopes: ['clips:edit', 'channel:manage:broadcast'],
     scopeSeparator: 'space',
     profileRequest: { url: 'https://api.twitch.tv/helix/users', method: 'GET' },
   },
@@ -35,13 +35,7 @@ export const OAUTH_PROVIDERS: Record<string, OAuthProviderConfig> = {
     tokenUrl: 'https://accounts.spotify.com/api/token',
     usesPkce: true,
     clientIdEnv: 'SPOTIFY_CLIENT_ID',
-    clientSecretEnv: 'SPOTIFY_CLIENT_SECRET',
-    defaultScopes: [
-      'user-read-playback-state',
-      'user-modify-playback-state',
-      'user-read-currently-playing',
-      'user-library-modify',
-    ],
+    defaultScopes: [...playbackScopes],
     scopeSeparator: 'space',
     profileRequest: { url: 'https://api.spotify.com/v1/me', method: 'GET' },
   },

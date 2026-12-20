@@ -41,7 +41,29 @@ try {
     assert.equal(await page.locator('main a[href*="checkout"], main a[href*="pricing"], main a[href*="upgrade"]').count(), 0);
     assert.equal(await page.locator('main a[href="/delete-account"]').count(), 1);
     await check();
-    await page.goto('/delete-account');
+    for (const [path, title, alias] of [
+      ['/privacy', 'Privacy policy', '/privacy-policy'],
+      ['/terms', 'Terms of service', '/terms-of-service'],
+    ]) {
+      assert.equal(await page.locator('main a[href="' + path + '"]').count(), 1);
+      const response = await page.goto(alias);
+      assert.equal(response.status(), 200);
+      assert.equal(new URL(page.url()).pathname, path);
+      assert.equal(await page.locator('html').getAttribute('lang'), 'en');
+      await page.getByRole('heading', { level: 1, name: title }).waitFor();
+      assert.match(await page.locator('main').innerText(), /Rwaq Falak/);
+      assert.equal(await page.locator('main a[href="mailto:support@kdeck.rwaq.app"]').count(), 1);
+      assert.equal(await page.locator('nav a[href="/delete-account"]').count(), 1);
+      assert.equal(await page.locator('main a[href*="checkout"], main a[href*="pricing"], main a[href*="upgrade"], form').count(), 0);
+      await check();
+    }
+    await page.goto('/integration-result?integration_status=connected&provider=untrusted');
+    await page.getByRole('heading', { name: 'Return to KDeck' }).waitFor();
+    assert.doesNotMatch(await page.locator('main').innerText(), /untrusted|connected successfully/i);
+    await page.goto('/integration-result?incomplete=1');
+    await page.getByRole('heading', { name: 'Connection incomplete' }).waitFor();
+    await page.goto('/account-deletion');
+    assert.equal(new URL(page.url()).pathname, '/delete-account');
     await page.getByRole('heading', { name: 'Delete your KDeck account' }).waitFor();
     assert.equal(await page.getByRole('link', { name: 'support@kdeck.rwaq.app' }).getAttribute('href'), 'mailto:support@kdeck.rwaq.app');
     await check();
@@ -66,7 +88,7 @@ try {
     await page.getByText('Account deleted', { exact: true }).waitFor();
     await check();
     assert.deepEqual(errors, []);
-    console.log(width, 'px · confirmation, receipt, retry status, completion and accessibility passed');
+    console.log(width, 'px · policies, confirmation, receipt, retry status, completion and accessibility passed');
     await context.close();
   }
 } finally {

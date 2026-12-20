@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getPluginBySlug, isPluginInstalled } from '@/lib/integrations/catalog';
+import { cancelOAuthStates } from '@/lib/integrations/oauth/state';
+import { getPluginBySlug } from '@/lib/integrations/catalog';
 import { requireIntegrationApiSession, integrationApiErrorResponse } from '@/lib/integrations/session';
 import { revokeGrant } from '@/lib/integrations/oauth/revoke';
 import {
@@ -24,15 +25,9 @@ export async function POST(request: NextRequest, context: RouteContext) {
     if (!plugin) {
       return NextResponse.json({ error: 'PLUGIN_NOT_FOUND' }, { status: 404 });
     }
-    if (!(await isPluginInstalled(session.userId, plugin.id))) {
-      return NextResponse.json({ error: 'PLUGIN_NOT_INSTALLED' }, { status: 409 });
-    }
-
+    await cancelOAuthStates(session.userId, plugin.id);
     const token = await getCloudToken(session.userId, plugin.id);
-    if (token) {
-      await revokeGrant(token);
-    }
-
+    const manual = token ? !(await revokeGrant(token)) : false;
     await deleteCloudToken(session.userId, plugin.id);
     await setCloudConnectionStatus({
       userId: session.userId,
@@ -42,7 +37,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
       metadata: {},
     });
 
-    return NextResponse.json({ ok: true });
+    return NextResponse.json({ ok: true, manual });
   } catch (err) {
     return integrationApiErrorResponse(err);
   }

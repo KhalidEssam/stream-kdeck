@@ -54,6 +54,7 @@ export async function deviceAction(action: string, user: SessionUser, body: Reco
     const rows = await sql`SELECT i.plugin_id FROM kdeck.user_plugin_installs i
       JOIN kdeck.integration_plugins p ON p.id=i.plugin_id
       WHERE i.user_id=${sub} AND i.status='installed' AND i.deleted_at IS NULL
+        AND (p.connector_type IS DISTINCT FROM 'oauth2' OR p.slug='spotify')
         AND (${releaseFeatures.obs} OR (p.slug<>'obs' AND p.connector_type IS DISTINCT FROM 'local-websocket'))`;
     return Response.json(rows.map((row) => row.plugin_id));
   }
@@ -66,6 +67,7 @@ export async function deviceAction(action: string, user: SessionUser, body: Reco
     const result = await sql`INSERT INTO kdeck.user_plugin_installs(user_id,plugin_id,status,deleted_at)
       SELECT ${sub},id,${install ? 'installed' : 'uninstalled'},${install ? null : new Date()}
       FROM kdeck.integration_plugins WHERE id=${plugin} AND (status='published' OR NOT ${install})
+        AND (NOT ${install} OR connector_type IS DISTINCT FROM 'oauth2' OR slug='spotify')
         AND (NOT ${install} OR ${releaseFeatures.obs} OR (slug<>'obs' AND connector_type IS DISTINCT FROM 'local-websocket'))
       ON CONFLICT (user_id,plugin_id) DO UPDATE SET status=excluded.status,deleted_at=excluded.deleted_at,
         updated_at=now() RETURNING plugin_id`;

@@ -20,15 +20,15 @@ const icons = {
 
 // Icon, key label, and the outcome of this sample desktop mapping.
 export const presets = {
-  Streaming: [
-    ['live', 'Go live', 'Stream started', 'OBS sends your current scene to your audience.'],
-    ['mic', 'Mic', 'Microphone muted', 'Your viewers still hear the game audio.'],
-    ['camera', 'Camera', 'Camera hidden', 'Your webcam disappears from the scene in OBS.'],
-    ['record', 'Record', 'Recording started', 'OBS saves a local copy of your session.'],
-    ['layers', 'Scenes', 'Scene switched', 'OBS cuts from your starting screen to gameplay.'],
-    ['chat', 'Chat', 'Chat opened', 'Your stream chat comes to the front on your desktop.'],
-    ['wave', 'Mixer', 'Music turned down', 'The music fades back so your voice comes through.'],
-    ['play', 'Play', 'Music playing', 'Your background playlist picks up where you left off.'],
+  Desktop: [
+    ['layers', 'Files', 'Files opened', 'Your home folder opens on the desktop.'],
+    ['screen', 'Browser', 'Browser opened', 'Your browser comes to the front.'],
+    ['mark', 'Notes', 'Notes opened', 'Your notes app opens on the desktop.'],
+    ['chat', 'Chat', 'Chat opened', 'Your messaging app comes to the front.'],
+    ['undo', 'Undo', 'Last edit undone', 'Your editor undoes the most recent change.'],
+    ['wave', 'Volume', 'Volume lowered', 'Your music plays a little more quietly.'],
+    ['play', 'Play', 'Music playing', 'Playback resumes where you left off.'],
+    ['code', 'Editor', 'Editor focused', 'Your code editor returns to the foreground.'],
   ],
   Editing: [
     ['cut', 'Split', 'Clip split', 'The clip becomes two pieces at the playhead.'],

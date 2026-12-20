@@ -1,3 +1,4 @@
+import { playbackActions, playbackGrant } from '../../../../../packages/shared/src/oauth-endpoints';
 import { sql } from '../../db';
 import {
   CatalogPlugin,
@@ -10,7 +11,7 @@ import { getProvider } from '../oauth/providers';
 import { getFreshAccessToken } from '../oauth/refresh';
 import { twitchAdapter } from './providers/twitch';
 import { githubAdapter } from './providers/github';
-import { spotifyAdapter } from './providers/spotify';
+import { spotifyAdapter, SpotifyAuthorizationError } from './providers/spotify';
 
 export interface CloudActionRequest {
   userId: string;
@@ -57,7 +58,8 @@ async function runCloudAction(input: CloudActionRequest): Promise<CloudActionRes
   const plugin = await getPluginById(input.pluginId);
   const tool = await getToolById(input.pluginId, input.toolId);
 
-  if (!plugin) return { success: false, error: 'Plugin not found' };
+  if (!plugin || plugin.status !== 'published' || plugin.connectorType !== 'oauth2' ||
+      plugin.slug !== 'spotify' || !playbackActions.includes(input.actionId)) return { success: false, error: 'Plugin not found' };
   if (!(await isPluginInstalled(input.userId, plugin.id))) {
     return { success: false, error: 'Plugin is not installed' };
   }
@@ -67,7 +69,7 @@ async function runCloudAction(input: CloudActionRequest): Promise<CloudActionRes
   if (tool.executionMode !== 'cloud') {
     return { success: false, error: 'Plugin tool is not a cloud tool' };
   }
-  if (tool.status === 'disabled' || tool.status === 'deprecated') {
+  if (tool.status !== 'published') {
     return { success: false, error: 'Plugin tool is not available' };
   }
 
@@ -84,9 +86,8 @@ async function runCloudAction(input: CloudActionRequest): Promise<CloudActionRes
     pluginId: plugin.id,
     provider,
   });
-  const missingScopes = requiredScopesForAction(input.actionId).filter((scope) => !token.scopes.includes(scope));
-  if (missingScopes.length) {
-    return { success: false, error: `Reconnect ${plugin.slug} to grant: ${missingScopes.join(', ')}` };
+  if (token.provider !== provider.slug || !playbackGrant(token.scopes)) {
+    return { success: false, error: 'Reconnect Spotify with playback permissions.' };
   }
 
   const adapter = PROVIDER_ADAPTERS[provider.slug];
@@ -103,10 +104,14 @@ async function runCloudAction(input: CloudActionRequest): Promise<CloudActionRes
     providerAccountId: token.providerAccountId,
     plugin,
     tool,
-  }).catch((): CloudActionResult => ({
-    success: false,
-    error: 'Provider request failed',
-  }));
+  }).catch(async (error): Promise<CloudActionResult> => {
+    if (error instanceof SpotifyAuthorizationError) {
+      await sql`UPDATE kdeck.user_cloud_connections SET status='expired',updated_at=now()
+        WHERE user_id=${input.userId} AND plugin_id=${plugin.id} AND status='connected'`;
+      return { success: false, error: 'Reconnect Spotify to control playback.' };
+    }
+    return { success: false, error: 'Provider request failed' };
+  });
   await recordCloudActionRun(input.userId, plugin.id, tool.id, input.actionId, result);
   return {
     success: result.success,
@@ -167,32 +172,6 @@ function valueMatchesType(value: unknown, expectedType: string): boolean {
   if (expectedType === 'number' && typeof value === 'string') return Number.isFinite(Number(value));
   if (expectedType === 'boolean' && typeof value === 'string') return value === 'true' || value === 'false';
   return false;
-}
-
-function requiredScopesForAction(actionId: string): string[] {
-  switch (actionId) {
-    case 'twitch.clip.create':
-      return ['clips:edit'];
-    case 'twitch.marker.create':
-    case 'twitch.channel.update':
-      return ['channel:manage:broadcast'];
-    case 'twitch.chat.send':
-      return ['user:write:chat'];
-    case 'github.workflow.dispatch':
-    case 'github.issue.create':
-    case 'github.repo.star':
-      return ['repo'];
-    case 'spotify.playback.toggle':
-    case 'spotify.playback.next':
-    case 'spotify.playback.previous':
-    case 'spotify.volume.set':
-    case 'spotify.shuffle.toggle':
-      return ['user-modify-playback-state'];
-    case 'spotify.track.save':
-      return ['user-library-modify'];
-    default:
-      return [];
-  }
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

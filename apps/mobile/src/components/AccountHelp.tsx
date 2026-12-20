@@ -18,6 +18,16 @@ export function AccountHelp() {
     }
   };
   return <View style={{ alignItems: 'center', paddingVertical: 6 }}>
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center' }}>
+      {([['privacy', 'Privacy policy'], ['terms', 'Terms of service']] as const).map(([path, label]) => (
+        <TouchableOpacity key={path} accessibilityRole="link"
+          style={{ minHeight: 48, paddingHorizontal: 10, justifyContent: 'center' }}
+          onPress={() => void Linking.openURL((webBase || 'https://kdeck.rwaq.app') + '/' + path)
+            .catch(() => Alert.alert(label, 'Open kdeck.rwaq.app/' + path + ' in your browser.'))}>
+          <Text style={{ color: ink.lavender, fontWeight: '600' }}>{label}</Text>
+        </TouchableOpacity>
+      ))}
+    </View>
     {webBase && <TouchableOpacity accessibilityRole="link" style={{ minHeight: 44, justifyContent: 'center' }}
       onPress={() => void Linking.openURL(webBase + '/setup').catch(() => Alert.alert('Setup', 'Open kdeck.rwaq.app/setup in your browser.'))}>
       <Text style={{ color: ink.lavender, fontWeight: '600' }}>Desktop setup guide</Text>

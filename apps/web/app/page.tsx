@@ -1,3 +1,4 @@
+import { releaseFeatures } from '../../../packages/shared/src/release-policy';
 import { Suspense } from 'react';
 import { NavbarWrapper } from './components/navbar-wrapper';
 import { Footer } from './components/footer';
@@ -57,7 +58,7 @@ export default async function HomePage() {
 
 function toPurchaseOptions(plans: PlanConfig[], currency: string) {
   const desktopPlan = plans.find((p) => p.id === 'desktop_license');
-  return plans.map((plan) => {
+  return plans.filter(plan => releaseFeatures.ai || plan.id === 'desktop_license').map((plan) => {
     const suffix = plan.id === 'ai_pro_monthly' ? '/mo' : plan.id === 'ai_pro_yearly' ? '/yr' : '';
     const combinedAmountCents = plan.includesAiPro && desktopPlan
       ? desktopPlan.amountCents + plan.amountCents

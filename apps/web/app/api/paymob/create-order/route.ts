@@ -1,3 +1,4 @@
+import { releaseFeatures } from '../../../../../../packages/shared/src/release-policy';
 import { NextRequest } from 'next/server';
 import { ApiAuthError, apiAuthErrorResponse, requireApiSession } from '@/lib/auth/guards';
 import { createPaymobCheckoutSession } from '@/lib/paymob';
@@ -12,7 +13,7 @@ export async function POST(request: NextRequest) {
   try {
     const session = await requireApiSession();
     const body = (await request.json()) as { plan?: unknown };
-    if (!isPlanId(body.plan)) {
+    if (!isPlanId(body.plan) || (!releaseFeatures.ai && body.plan !== 'desktop_license')) {
       return Response.json({ error: 'INVALID_PLAN' }, { status: 400 });
     }
 

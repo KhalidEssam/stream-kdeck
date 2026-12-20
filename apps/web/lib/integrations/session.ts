@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { getSiteUrl } from '../env';
 import { ApiAuthError } from '../auth/guards';
 import { getCurrentSession } from '../auth/session';
 import { readSession } from '../auth/store';
@@ -32,6 +33,9 @@ export async function requireIntegrationApiSession(request: Request): Promise<In
     return { userId: verified.sub, accessToken: bearer, source: 'agent' };
   }
 
+  if (request.method !== 'GET' && request.headers.get('origin') !== getSiteUrl()) {
+    throw new IntegrationApiError(403, 'FORBIDDEN', 'Open KDeck to perform this action.');
+  }
   const session = await getCurrentSession();
   if (!session || session.user.scope === 'support') {
     throw new IntegrationApiError(401, 'UNAUTHENTICATED', 'Authentication required.');

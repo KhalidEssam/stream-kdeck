@@ -1,8 +1,10 @@
+import { remoteAccess } from '@/lib/remote-access';
 import { sql } from '@/lib/db';
 import { bearer, failure } from '@/lib/auth/handlers';
 import { digest, readSession, revoke } from '@/lib/auth/store';
 import { activate, deviceAction } from '@/lib/agent';
 import { generate } from '@/lib/ai';
+import { playbackActions } from '../../../../../../packages/shared/src/oauth-endpoints';
 import { releaseFeatures } from '../../../../../../packages/shared/src/release-policy';
 
 type Context = { params: Promise<{ action: string }> };
@@ -20,8 +22,11 @@ export async function GET(_request: Request, { params }: Context) {
     return Response.json(
       await sql`
     SELECT p.*, (SELECT jsonb_agg(t ORDER BY t.sort_order) FROM kdeck.integration_tools t
-      WHERE t.plugin_id=p.id AND t.status='published') AS integration_tools
+      WHERE t.plugin_id=p.id AND t.status='published'
+        AND ((p.connector_type IS DISTINCT FROM 'oauth2' AND t.execution_mode<>'cloud')
+          OR (p.slug='spotify' AND t.action_id=ANY(${playbackActions}::text[])))) AS integration_tools
     FROM kdeck.integration_plugins p WHERE p.status='published'
+      AND (p.connector_type IS DISTINCT FROM 'oauth2' OR p.slug='spotify')
       AND (${releaseFeatures.obs} OR (p.slug<>'obs' AND p.connector_type IS DISTINCT FROM 'local-websocket'))
     ORDER BY p.sort_order`,
     );
@@ -46,6 +51,9 @@ export async function POST(request: Request, { params }: Context) {
       if (notice) return failure('ACCOUNT_DELETED', 410);
     }
     if (user?.scope !== 'device' || !user.licensed) return failure('UNAUTHORIZED', 401);
+    if (action === 'remote-ticket' || action === 'remote-ice') {
+      return await remoteAccess(user, 'agent', body, action === 'remote-ice');
+    }
     if (action === 'logout') {
       await revoke(token);
       return Response.json({ ok: true });

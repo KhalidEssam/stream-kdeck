@@ -14,7 +14,7 @@ The [implementation plan](google-play-fix-plan.md) covers launch preparation. Th
 | Android | Candidate package `com.khalid.kdeck`, version 1.0.0, local version code 1, update runtime 1.4.0. Confirm Console ownership and next unused version code. Keep native and Expo versions synchronized. |
 | Build profiles | Android preview uses internal APK, preview channel and preview environment. Production uses AAB, production channel and production environment. The EAS production project variable list returned empty. No EAS setting was changed. |
 | Desktop | Target Windows x64 and macOS x64/arm64 as configured in `apps/agent/package.json`. Installer availability, signatures and actual operating-system support remain unverified. Explicit preview packages use the preview update channel. Normal distribution defaults to latest and is held. |
-| Operator, support and review | Phase 1B confirmed `support@kdeck.rwaq.app`. Legal operator, developer account type, account creation date, Play verification, tester eligibility and reviewer fixture are pending. The transactional email sender is not an approved support contact. |
+| Operator, support and review | Phase 1B confirmed `support@kdeck.rwaq.app`. Phase 3 confirmed Rwaq Falak as KDeck’s operator. Developer account type, account creation date, Play verification, tester eligibility and reviewer fixture are pending. The transactional email sender is not an approved support contact. |
 
 ## What ships in this candidate
 

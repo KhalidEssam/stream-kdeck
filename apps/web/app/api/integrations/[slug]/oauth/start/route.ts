@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { digest } from '@/lib/auth/store';
 import { getSiteUrl } from '@/lib/env';
 import { getPluginBySlug, isPluginInstalled } from '@/lib/integrations/catalog';
 import { requireIntegrationApiSession, integrationApiErrorResponse } from '@/lib/integrations/session';
@@ -13,12 +14,6 @@ import {
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-interface StartBody {
-  scopes?: unknown;
-  returnUrl?: unknown;
-  deviceId?: unknown;
-}
-
 interface RouteContext {
   params: Promise<{ slug: string }>;
 }
@@ -29,7 +24,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
     const session = await requireIntegrationApiSession(request);
     const plugin = await getPluginBySlug(slug);
 
-    if (!plugin) {
+    if (!plugin || plugin.slug !== 'spotify' || plugin.status !== 'published' || session.source !== 'agent') {
       return NextResponse.json({ error: 'PLUGIN_NOT_FOUND' }, { status: 404 });
     }
     if (plugin.connectorType !== 'oauth2') {
@@ -40,11 +35,10 @@ export async function POST(request: NextRequest, context: RouteContext) {
     }
 
     const provider = getProvider(plugin.slug);
-    const body = (await request.json().catch(() => ({}))) as StartBody;
-    const scopes = parseScopes(body.scopes, provider.defaultScopes);
-    const returnUrl = session.source === 'agent' ? '/integration-result'
-      : typeof body.returnUrl === 'string' ? body.returnUrl : undefined;
-    const deviceId = typeof body.deviceId === 'string' ? body.deviceId : undefined;
+    const clientId = getProviderClientId(provider);
+    const scopes = provider.defaultScopes;
+    const returnUrl = '/integration-result';
+    const deviceId = 'session:' + digest(session.accessToken);
     const redirectUri = `${getSiteUrl()}/api/integrations/${encodeURIComponent(slug)}/oauth/callback`;
     const pkce = provider.usesPkce ? createPkcePair() : undefined;
     const state = await createOAuthState({
@@ -60,7 +54,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
 
     const authorizeUrl = new URL(provider.authUrl);
     authorizeUrl.searchParams.set('response_type', 'code');
-    authorizeUrl.searchParams.set('client_id', getProviderClientId(provider));
+    authorizeUrl.searchParams.set('client_id', clientId);
     authorizeUrl.searchParams.set('redirect_uri', redirectUri);
     authorizeUrl.searchParams.set('scope', serializeScopes(provider, scopes));
     authorizeUrl.searchParams.set('state', state.rawState);
@@ -70,25 +64,14 @@ export async function POST(request: NextRequest, context: RouteContext) {
       authorizeUrl.searchParams.set('code_challenge_method', 'S256');
     }
 
-    if (provider.slug === 'youtube') {
-      authorizeUrl.searchParams.set('access_type', 'offline');
-      authorizeUrl.searchParams.set('prompt', 'consent');
-    }
-
     return NextResponse.json({
       authorizeUrl: authorizeUrl.toString(),
       expiresAt: state.expiresAt.toISOString(),
-    });
+    }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (err) {
     if (err instanceof Error) {
       console.error('[web] OAuth start failed');
     }
     return integrationApiErrorResponse(err);
   }
-}
-
-function parseScopes(value: unknown, fallback: string[]): string[] {
-  if (!Array.isArray(value)) return fallback;
-  const scopes = value.filter((scope): scope is string => typeof scope === 'string' && scope.trim().length > 0);
-  return scopes.length ? scopes : fallback;
 }

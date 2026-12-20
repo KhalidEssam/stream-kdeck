@@ -1,10 +1,13 @@
+import { redirect } from 'next/navigation';
+import { releaseFeatures } from '../../../../../packages/shared/src/release-policy';
 import { requireSession } from '@/lib/auth/session';
 import { getPlanConfigs } from '@/lib/plans';
 import { getEnv, paymentsPaused } from '@/lib/env';
 import { StartCheckoutButton } from '../dashboard-actions';
 
 export default async function UpgradePage() {
-  const session = await requireSession();
+  await requireSession();
+  if (!releaseFeatures.ai) redirect('/dashboard/billing');
   const plans = (await getPlanConfigs()).filter((plan) => plan.includesAiPro);
   const currency = getEnv('PAYMOB_CURRENCY', 'USD');
 

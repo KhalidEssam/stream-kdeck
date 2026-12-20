@@ -1,3 +1,4 @@
+import { PolicyLinks } from '../components/policy-links';
 import DeletionForm from './deletion-form';
 import styles from './deletion.module.css';
 
@@ -18,6 +19,7 @@ export default function DeleteAccount() {
           Disconnect KDeck in each linked service. Files, clipboard contents and actions already sent to other services
           must be removed there.</p>
       </details>
+      <PolicyLinks />
     </footer>
   </main>;
 }

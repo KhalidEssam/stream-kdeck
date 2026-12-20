@@ -2,7 +2,7 @@
 
 **Egypt · Web checkpoint deployed · Android production on hold**
 
-Phase 1A is committed at `e78676f`. The [fix plan](google-play-fix-plan.md) tracks the release gates. The [public deletion page](https://kdeck.rwaq.app/delete-account) is live. Verify delivery and end-to-end deletion with a controlled test identity before entering the URL in Play Console. The operator confirmed `support@kdeck.rwaq.app` and 90 days for deletion receipts and billing reconciliation. Backup lifetime and legal operator still need confirmation.
+Phase 1A is committed at `e78676f`. The [fix plan](google-play-fix-plan.md) tracks the release gates. The [public deletion page](https://kdeck.rwaq.app/delete-account) is live. Verify delivery and end-to-end deletion with a controlled test identity before entering the URL in Play Console. The operator confirmed `support@kdeck.rwaq.app` and 90 days for deletion receipts and billing reconciliation. Phase 3 confirmed Rwaq Falak as operator. Backup and log retention and the deletion completion target remain pending.
 
 ## Cloudflare checkpoint
 

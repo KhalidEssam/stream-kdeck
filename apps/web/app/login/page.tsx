@@ -1,5 +1,6 @@
 'use client';
 
+import { PolicyLinks } from '../components/policy-links';
 import { Brand } from '../components/brand';
 import { GoogleSignIn } from './google-sign-in';
 import Link from 'next/link';
@@ -131,6 +132,7 @@ export default function LoginPage() {
         >
           {mode === 'password' ? 'Send me a sign-in link' : 'Sign in with a password'}
         </button>
+        <PolicyLinks deletion />
       </form>
     </main>
   );

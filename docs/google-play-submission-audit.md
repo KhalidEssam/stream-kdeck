@@ -84,6 +84,8 @@ P0 means hold the affected release or disable the affected feature end to end. P
 
 ## Data safety working sheet
 
+The [Phase 3 inventory](google-play-phase-3.md#data-safety-and-processor-worksheet) updates these original audit findings for free controls, held features and provider review.
+
 Use this to prepare a declaration, then validate against both the uploaded build and production services. Play covers off-device data flows, including SDKs, across distributed versions. Assess service-provider and user-directed transfer exceptions individually. Ephemeral processing still needs evaluation in the form. Classify desktop-only collection separately from Android collection, and document both in the privacy notice. [Data safety instructions](https://support.google.com/googleplay/android-developer/answer/10787469?hl=en)
 
 | Flow | Possible Play type and purpose | Evidence and remaining decision |

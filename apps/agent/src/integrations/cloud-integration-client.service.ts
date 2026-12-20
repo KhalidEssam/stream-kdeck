@@ -7,7 +7,7 @@ export class CloudIntegrationClientService {
   private readonly baseUrl: string;
 
   constructor(private readonly licenseService: LicenseService) {
-    this.baseUrl = (process.env.KDECK_API_URL ?? process.env.KDECK_WEB_URL ?? 'https://app.kdeck.io').replace(/\/+$/, '');
+    this.baseUrl = (process.env.KDECK_API_URL ?? 'https://kdeck.rwaq.app').replace(/\/+$/, '');
   }
 
   async execute(input: {
@@ -24,6 +24,7 @@ export class CloudIntegrationClientService {
 
     try {
       const response = await fetch(`${this.baseUrl}/api/integrations/actions/execute`, {
+        redirect: 'error', signal: AbortSignal.timeout(15000),
         method: 'POST',
         headers: {
           Authorization: `Bearer ${token}`,
@@ -60,12 +61,13 @@ export class CloudIntegrationClientService {
 
     try {
       const response = await fetch(`${this.baseUrl}/api/integrations/${encodeURIComponent(pluginSlug)}/oauth/start`, {
+        redirect: 'error', signal: AbortSignal.timeout(15000),
         method: 'POST',
         headers: {
           Authorization: `Bearer ${token}`,
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({ returnUrl: '/integration-result' }),
+        body: '{}',
       });
       const json = (await response.json().catch(() => ({}))) as {
         authorizeUrl?: string;
@@ -97,6 +99,7 @@ export class CloudIntegrationClientService {
 
     try {
       const response = await fetch(`${this.baseUrl}/api/integrations/${encodeURIComponent(pluginSlug)}/connection`, {
+        redirect: 'error', signal: AbortSignal.timeout(15000),
         headers: { Authorization: `Bearer ${token}` },
       });
       const json = (await response.json().catch(() => ({}))) as {
@@ -131,6 +134,7 @@ export class CloudIntegrationClientService {
 
     try {
       const response = await fetch(`${this.baseUrl}/api/integrations/${encodeURIComponent(pluginSlug)}/disconnect`, {
+        redirect: 'error', signal: AbortSignal.timeout(15000),
         method: 'POST',
         headers: { Authorization: `Bearer ${token}` },
       });

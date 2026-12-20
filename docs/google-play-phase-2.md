@@ -1,8 +1,8 @@
 # Phase 2 · Free controls and reviewer access
 
-**Local changes after web commit `0b919d4` · Egypt · Play production held**
+**Web checkpoint deployed · Egypt · Play production held**
 
-The approved model lets people use a paired computer without creating an account. The existing licensed deck remains available by signing in. The [Phase 1B Cloudflare deployment](google-play-phase-1b.md) preceded this work. The new setup page and clients still need release verification.
+The approved model lets people use a paired computer without creating an account. The existing licensed deck remains available by signing in. The [Phase 1B Cloudflare deployment](google-play-phase-1b.md) preceded this work. The setup page passed HTTP checks on Cloudflare. See the [deployment record](google-play-phase-3.md#release-boundary). Desktop and mobile distribution still require release verification.
 
 ## Access boundaries
 

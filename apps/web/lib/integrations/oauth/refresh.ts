@@ -1,9 +1,11 @@
+import { playbackGrant } from '../../../../../packages/shared/src/oauth-endpoints';
 import { sql } from '../../db';
 import { OAuthProviderConfig, getProviderClientId, getProviderClientSecret } from './providers';
 import {
   CloudTokenRow,
   OAuthTokenResponse,
   getCloudToken,
+  scopesFromTokenResponse,
   setCloudConnectionStatus,
   upsertCloudTokens,
 } from './tokens';
@@ -16,7 +18,7 @@ export async function getFreshAccessToken(input: {
   provider: OAuthProviderConfig;
 }): Promise<CloudTokenRow> {
   const token = await getCloudToken(input.userId, input.pluginId);
-  if (!token) {
+  if (!token || token.provider !== input.provider.slug || !playbackGrant(token.scopes)) {
     throw new Error('Cloud account is not connected');
   }
 
@@ -36,7 +38,9 @@ export async function getFreshAccessToken(input: {
 
   try {
     const refreshed = await refreshProviderToken(input.provider, token.refreshToken);
+    if (!playbackGrant(scopesFromTokenResponse(refreshed, token.scopes))) throw new Error('Invalid playback permissions');
     await upsertCloudTokens({
+      refresh: true,
       userId: input.userId,
       pluginId: input.pluginId,
       provider: input.provider.slug,
@@ -71,7 +75,7 @@ async function refreshProviderToken(config: OAuthProviderConfig, refreshToken: s
   }
 
   const response = await fetch(config.tokenUrl, {
-    method: 'POST',
+    method: 'POST', redirect: 'error', signal: AbortSignal.timeout(10000),
     headers: {
       Accept: 'application/json',
       'Content-Type': 'application/x-www-form-urlencoded',

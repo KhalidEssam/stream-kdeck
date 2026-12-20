@@ -1,8 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { playbackGrant } from '../../../../../../../../packages/shared/src/oauth-endpoints';
+import { ACCESS_TOKEN_COOKIE } from '@/lib/auth/cookies';
+import { readSession } from '@/lib/auth/store';
 import { getSiteUrl } from '@/lib/env';
 import { getPluginBySlug } from '@/lib/integrations/catalog';
 import { decryptSecret } from '@/lib/integrations/oauth/crypto';
-import { consumeOAuthState } from '@/lib/integrations/oauth/state';
+import { activeDeviceGrant, consumeOAuthState } from '@/lib/integrations/oauth/state';
 import {
   OAuthProviderConfig,
   getProvider,
@@ -11,6 +14,8 @@ import {
 } from '@/lib/integrations/oauth/providers';
 import {
   OAuthTokenResponse,
+  getCloudToken,
+  scopesFromTokenResponse,
   setCloudConnectionStatus,
   upsertCloudTokens,
 } from '@/lib/integrations/oauth/tokens';
@@ -27,33 +32,37 @@ export async function GET(request: NextRequest, context: RouteContext) {
 
   try {
     const { slug } = await context.params;
-    const code = request.nextUrl.searchParams.get('code');
-    const rawState = request.nextUrl.searchParams.get('state');
-    const providerError = request.nextUrl.searchParams.get('error');
+    const params = request.nextUrl.searchParams;
+    const values = params.getAll('state');
+    if (values.length !== 1 || !/^[a-f0-9]{64}$/.test(values[0])) return finish(siteUrl, false);
+    const state = await consumeOAuthState(values[0]);
+    const [code, extra] = params.getAll('code');
+    if (params.has('error') || !code || extra !== undefined || slug !== 'spotify' ||
+        state.provider !== slug || state.returnUrl !== '/integration-result' ||
+        state.redirectUri !== siteUrl + '/api/integrations/spotify/oauth/callback' ||
+        !state.codeVerifierCiphertext || !playbackGrant(state.requestedScopes)) return finish(siteUrl, false);
 
-    if (providerError) {
-      return redirectWithStatus(siteUrl, undefined, 'error', 'provider_denied');
-    }
-    if (!code || !rawState) {
-      return redirectWithStatus(siteUrl, undefined, 'error', 'missing_code_or_state');
-    }
-
-    const state = await consumeOAuthState(rawState);
+    const cookie = request.cookies.get(ACCESS_TOKEN_COOKIE)?.value;
+    if (cookie && (await readSession(cookie))?.sub !== state.userId) return finish(siteUrl, false);
     const plugin = await getPluginBySlug(slug);
-    if (!plugin || plugin.id !== state.pluginId || plugin.slug !== state.provider) {
-      return redirectWithStatus(siteUrl, state.returnUrl, 'error', 'plugin_mismatch');
-    }
+    if (plugin?.id !== state.pluginId || plugin.status !== 'published' ||
+        plugin.connectorType !== 'oauth2' || !(await activeDeviceGrant(state))) return finish(siteUrl, false);
 
-    const provider = getProvider(state.provider);
+    const provider = getProvider(slug);
     const tokenResponse = await exchangeCodeForToken({
       provider,
       code,
       redirectUri: state.redirectUri,
       codeVerifierCiphertext: state.codeVerifierCiphertext,
     });
+    if (!playbackGrant(scopesFromTokenResponse(tokenResponse, state.requestedScopes))) return finish(siteUrl, false);
     const account = await readProviderAccount(provider, tokenResponse.access_token);
+    const existing = await getCloudToken(state.userId, state.pluginId);
+    if (!account.id || (existing && existing.providerAccountId !== account.id) ||
+        !(await activeDeviceGrant(state))) return finish(siteUrl, false);
 
     await upsertCloudTokens({
+      grantId: state.id,
       userId: state.userId,
       pluginId: state.pluginId,
       provider: provider.slug,
@@ -76,10 +85,10 @@ export async function GET(request: NextRequest, context: RouteContext) {
       },
     });
 
-    return redirectWithStatus(siteUrl, state.returnUrl, 'connected', provider.slug);
+    return finish(siteUrl, true);
   } catch (err) {
     console.error('[web] OAuth callback failed');
-    return redirectWithStatus(siteUrl, undefined, 'error', 'oauth_callback_failed');
+    return finish(siteUrl, false);
   }
 }
 
@@ -105,7 +114,7 @@ async function exchangeCodeForToken(input: {
   }
 
   const response = await fetch(input.provider.tokenUrl, {
-    method: 'POST',
+    method: 'POST', redirect: 'error', signal: AbortSignal.timeout(10000),
     headers: {
       Accept: 'application/json',
       'Content-Type': 'application/x-www-form-urlencoded',
@@ -132,75 +141,19 @@ async function readProviderAccount(
     Authorization: `Bearer ${accessToken}`,
   };
 
-  if (provider.slug === 'twitch') {
-    headers['Client-ID'] = getProviderClientId(provider);
-  }
-
   const response = await fetch(provider.profileRequest.url, {
-    method: provider.profileRequest.method,
-    headers,
+    method: provider.profileRequest.method, headers, redirect: 'error', signal: AbortSignal.timeout(10000),
   });
-  const json = (await response.json().catch(() => ({}))) as Record<string, unknown>;
   if (!response.ok) return {};
-
-  return extractAccount(provider.slug, json);
+  const profile = await response.json();
+  return {
+    id: typeof profile?.account_id === 'string' ? profile.account_id : undefined,
+    name: typeof profile?.display_name === 'string' ? profile.display_name : undefined,
+  };
 }
 
-function extractAccount(provider: string, json: Record<string, unknown>): { id?: string; name?: string } {
-  if (provider === 'twitch') {
-    const first = Array.isArray(json.data) ? json.data[0] : undefined;
-    if (isRecord(first)) {
-      return {
-        id: stringValue(first.id),
-        name: stringValue(first.display_name) ?? stringValue(first.login),
-      };
-    }
-  }
-
-  if (provider === 'spotify' || provider === 'github') {
-    return {
-      id: json.id == null ? undefined : String(json.id),
-      name: stringValue(json.display_name) ?? stringValue(json.login) ?? stringValue(json.email),
-    };
-  }
-
-  if (provider === 'slack') {
-    return {
-      id: stringValue(json.user_id) ?? stringValue(json.team_id),
-      name: stringValue(json.user) ?? stringValue(json.team),
-    };
-  }
-
-  return {};
-}
-
-function redirectWithStatus(
-  siteUrl: string,
-  returnUrl: string | undefined,
-  status: 'connected' | 'error',
-  detail: string,
-): NextResponse {
-  const target = safeReturnUrl(siteUrl, returnUrl);
-  target.searchParams.set('integration_status', status);
-  target.searchParams.set(status === 'connected' ? 'provider' : 'reason', detail);
-  return NextResponse.redirect(target);
-}
-
-function safeReturnUrl(siteUrl: string, returnUrl: string | undefined): URL {
-  if (returnUrl) {
-    try {
-      const candidate = new URL(returnUrl, siteUrl);
-      if (candidate.origin === siteUrl && !candidate.username && !candidate.password) return candidate;
-    } catch {}
-  }
-
-  return new URL('/integration-result', siteUrl);
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function stringValue(value: unknown): string | undefined {
-  return typeof value === 'string' && value.trim() ? value : undefined;
+function finish(siteUrl: string, completed: boolean): NextResponse {
+  const target = new URL('/integration-result', siteUrl);
+  if (!completed) target.searchParams.set('incomplete', '1');
+  return NextResponse.redirect(target, { headers: { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' } });
 }

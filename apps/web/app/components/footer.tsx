@@ -1,3 +1,4 @@
+import { policies } from './policy-links';
 import { Brand } from './brand';
 import Link from 'next/link';
 
@@ -14,6 +15,8 @@ const FOOTER_LINKS = [
   {
     heading: 'Account',
     links: [
+      ...policies,
+      { href: '/delete-account', label: 'Delete account' },
       { href: '/dashboard',         label: 'Customer portal' },
       { href: '/dashboard/license', label: 'View license key' },
     ],

@@ -6,7 +6,6 @@ import { LogoutButton } from './dashboard-actions';
 const navItems = [
   { href: '/dashboard', label: 'Overview' },
   { href: '/dashboard/license', label: 'License' },
-  { href: '/dashboard/upgrade', label: 'Upgrade' },
   { href: '/dashboard/billing', label: 'Billing' },
   { href: '/dashboard/account', label: 'Account' },
 ];

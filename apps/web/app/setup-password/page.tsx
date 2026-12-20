@@ -1,3 +1,4 @@
+import { PolicyLinks } from '../components/policy-links';
 import { requireSession } from '@/lib/auth/session';
 import { PasswordSetupForm } from '../dashboard/dashboard-actions';
 
@@ -11,6 +12,7 @@ export default async function SetupPassword() {
         {session.user.scope === 'google'
           ? <a href="/login">Sign in by email to set your password</a>
           : <PasswordSetupForm required />}
+        <PolicyLinks deletion />
       </section>
     </main>
   );

@@ -100,6 +100,28 @@ export function StartCheckoutButton({
   );
 }
 
+export function DisconnectService({ slug, name }: { slug: string; name: string }) {
+  const [status, setStatus] = useState<'idle' | 'pending' | 'done' | 'error'>('idle');
+  async function disconnect() {
+    if (!window.confirm('Disconnect ' + name + ' for this KDeck account on all devices?')) return;
+    setStatus('pending');
+    try {
+      const response = await fetch('/api/integrations/' + encodeURIComponent(slug) + '/disconnect', { method: 'POST' });
+      if (!response.ok || !(await response.json()).ok) throw new Error();
+      setStatus('done');
+    } catch {
+      setStatus('error');
+    }
+  }
+  return <div>
+    {status === 'done' ? <p role="status">Disconnected from {name}. Check access in its account settings.</p> :
+      <button className="secondary" type="button" disabled={status === 'pending'} onClick={disconnect}>
+        Disconnect {name}
+      </button>}
+    {status === 'error' && <p role="alert">Unable to confirm disconnection. Check provider access and contact support.</p>}
+  </div>;
+}
+
 export function CancelSubscriptionButton({ disabled }: { disabled: boolean }) {
   const [status, setStatus] = useState<'idle' | 'loading' | 'done'>('idle');
   const [error, setError] = useState<string | null>(null);

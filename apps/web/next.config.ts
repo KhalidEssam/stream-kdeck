@@ -2,6 +2,13 @@ import type { NextConfig } from 'next';
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  async redirects() {
+    return [
+      { source: '/privacy-policy', destination: '/privacy', permanent: true },
+      { source: '/terms-of-service', destination: '/terms', permanent: true },
+      { source: '/account-deletion', destination: '/delete-account', permanent: true },
+    ];
+  },
   async headers() {
     // Google Identity Services needs the referrer for HTTP localhost testing.
     return [{

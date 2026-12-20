@@ -1,6 +1,6 @@
 import { releaseFeatures } from '@control-surface/shared';
 import { ConsentStoreService } from './context/consent-store.service';
-import { app, Tray, Menu, dialog, nativeImage, powerMonitor, screen } from 'electron';
+import { app, Tray, Menu, dialog, nativeImage, powerMonitor, screen, shell } from 'electron';
 import { PairingService } from './websocket/pairing.service';
 import { WsGateway } from './websocket/ws.gateway';
 import { ScreenStreamService } from './streaming/screen-stream.service';
@@ -62,10 +62,21 @@ async function startAgent(): Promise<void> {
   const updateHandle = configureAgentAutoUpdates();
   updater = updateHandle;
 
+  function openHelp(page: 'setup' | 'privacy' | 'terms' | 'delete-account') {
+    const url = 'https://kdeck.rwaq.app/' + page;
+    void shell.openExternal(url).catch(() => dialog.showErrorBox('KDeck', 'Open ' + url + ' in your browser.'));
+  }
+
   const buildTrayMenu = () =>
     Menu.buildFromTemplate([
       { label: `KDeck Agent v${app.getVersion()}`, enabled: false },
       { label: 'Pair a phone…', enabled: pairing.available, click: () => void showConnection(true) },
+      { label: 'Help and policies', submenu: [
+        { label: 'Setup guide', click: () => openHelp('setup') },
+        { label: 'Privacy policy', click: () => openHelp('privacy') },
+        { label: 'Terms of service', click: () => openHelp('terms') },
+        { label: 'Delete account', click: () => openHelp('delete-account') },
+      ] },
       { label: 'Show address…', click: () => void showConnection(false) },
       { label: 'Review AI permissions…', visible: !gateway.localMode && releaseFeatures.ai, click: async () => {
         const grants = consentStore.getAll().filter(p => p.accountId === licenseService.getUserId());

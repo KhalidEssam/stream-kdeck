@@ -1,3 +1,14 @@
+// Playback only. Long-lived library changes, publishing and repository access await review.
+export const playbackScopes = Object.freeze(['user-read-playback-state', 'user-modify-playback-state']);
+export const playbackActions = Object.freeze([
+  'spotify.playback.toggle', 'spotify.playback.next', 'spotify.playback.previous',
+  'spotify.volume.set', 'spotify.shuffle.toggle',
+]);
+
+export function playbackGrant(scopes: string[]) {
+  return scopes.length === playbackScopes.length && playbackScopes.every(scope => scopes.includes(scope));
+}
+
 export const oauthEndpoints = {
   twitch: 'https://id.twitch.tv/oauth2/authorize',
   spotify: 'https://accounts.spotify.com/authorize',

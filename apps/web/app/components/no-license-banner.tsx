@@ -8,7 +8,7 @@ export function NoLicenseBanner() {
 
   return (
     <div className="notice-banner" role="alert">
-      No active license found for that account. Purchase a license below to get access.
+      No active license found for that account. You can still pair for free local controls.
     </div>
   );
 }

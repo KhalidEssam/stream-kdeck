@@ -6,7 +6,7 @@ import type DeckMotion from './deck-motion';
 import { SignalLines } from './signal-lines';
 
 export function DeckPreview() {
-  const [preset, setPreset] = useState<Preset>('Streaming');
+  const [preset, setPreset] = useState<Preset>('Desktop');
   const [demo, setDemo] = useState<{ index: number; run: number } | null>(null);
   const [Motion, setMotion] = useState<typeof DeckMotion | null>(null);
   const [animate, setAnimate] = useState(false);

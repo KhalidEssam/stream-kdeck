@@ -1,7 +1,7 @@
 import { allowsLocalMessage, type LocalControl } from '../../../../packages/shared/src/schema';
 import type { Invite, LiveCommand, LiveEvent } from '../../../../packages/shared/src/paired-channel';
 import { PhonePairing } from './phone-pairing';
-import { isActionEnabled, isPluginEnabled, releaseFeatures, visiblePacks } from '../../../../packages/shared/src/release-policy';
+import { isActionEnabled, visiblePlugins, releaseFeatures, visiblePacks } from '../../../../packages/shared/src/release-policy';
 import { MissingNativeFeature } from './native-features';
 import {
   AgentMessage,
@@ -198,7 +198,7 @@ export class WebSocketService {
       } else if (msg.type === 'MEDIA_STATE') {
         this.mediaStateCallbacks.forEach((cb) => cb(msg as MediaStateMessage));
       } else if (msg.type === 'PLUGIN_CATALOG') {
-        this.pluginCatalog = msg.plugins.filter(isPluginEnabled);
+        this.pluginCatalog = visiblePlugins(msg.plugins);
         this.pluginCatalogListeners.forEach((cb) => cb(this.pluginCatalog));
       } else if (msg.type === 'INSTALLED_PLUGINS') {
         this.installedPluginIds = msg.installedPluginIds;

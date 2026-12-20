@@ -1,3 +1,5 @@
+import { PolicyLinks } from '../components/policy-links';
+
 const steps = [
   ['Choose your controls', 'With a compatible agent, choose Free controls on your phone for Files, Calculator, playback, volume and trackpad. No account is needed. For an existing license, open Activate License in the desktop tray first, then sign in on your phone with the same account.'],
   ['Find your desktop', 'Keep both devices on the same private Wi-Fi network. Open KDeck Agent from the system tray or menu bar. Allow local network access when prompted. If search fails, choose Show address and enter the address and port on your phone.'],
@@ -35,7 +37,7 @@ export function SetupClient() {
           ))}
         </dl>
         <p>Need help? <a className="nav-link" href="mailto:support@kdeck.rwaq.app">Contact support</a></p>
-        <a className="nav-link" href="/delete-account">Delete your account</a>
+        <PolicyLinks deletion />
       </div>
       <div id="install">
         <p className="eyebrow">Pairing guide</p>

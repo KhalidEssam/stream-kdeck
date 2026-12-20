@@ -1,3 +1,4 @@
+import { playbackGrant } from '../../../../../packages/shared/src/oauth-endpoints';
 import { sql } from '../../db';
 import { decryptSecret, encryptSecret } from './crypto';
 
@@ -44,6 +45,8 @@ export async function upsertCloudTokens(input: {
   provider: string;
   tokenResponse: OAuthTokenResponse;
   fallbackScopes: string[];
+  refresh?: boolean;
+  grantId?: string;
   providerAccountId?: string;
   providerAccountName?: string;
 }): Promise<void> {
@@ -56,20 +59,29 @@ export async function upsertCloudTokens(input: {
   const scopes = scopesFromTokenResponse(input.tokenResponse, input.fallbackScopes);
   const now = Date.now();
 
-  await sql`INSERT INTO kdeck.user_cloud_connection_tokens AS tokens
+  const [saved] = await sql`INSERT INTO kdeck.user_cloud_connection_tokens AS tokens
     (user_id, plugin_id, provider, provider_account_id, provider_account_name, token_type, scopes,
      access_token_ciphertext, refresh_token_ciphertext, expires_at, refresh_token_expires_at, last_refreshed_at)
-    VALUES (${input.userId},${input.pluginId},${input.provider},${input.providerAccountId},${input.providerAccountName},
+    SELECT ${input.userId},${input.pluginId},${input.provider},${input.providerAccountId},${input.providerAccountName},
       ${stringValue(input.tokenResponse.token_type) ?? 'Bearer'},${scopes},${encryptSecret(accessToken)},
       ${refreshToken ? encryptSecret(refreshToken) : null},${expiresIn ? new Date(now + expiresIn * 1000) : null},
-      ${refreshExpiresIn ? new Date(now + refreshExpiresIn * 1000) : null},now())
+      ${refreshExpiresIn ? new Date(now + refreshExpiresIn * 1000) : null},now()
+    WHERE (NOT ${input.refresh === true} OR EXISTS (
+      SELECT 1 FROM kdeck.user_cloud_connection_tokens WHERE user_id=${input.userId} AND plugin_id=${input.pluginId}
+        AND refresh_lock_until > now() FOR UPDATE))
+      AND (${input.grantId}::uuid IS NULL OR EXISTS (
+        SELECT 1 FROM kdeck.integration_oauth_states WHERE id=${input.grantId}
+          AND user_id=${input.userId} AND plugin_id=${input.pluginId} AND consumed_at IS NOT NULL FOR UPDATE))
     ON CONFLICT (user_id,plugin_id) DO UPDATE SET
       provider = excluded.provider, provider_account_id = excluded.provider_account_id,
       provider_account_name = excluded.provider_account_name, token_type = excluded.token_type,
       scopes = excluded.scopes, access_token_ciphertext = excluded.access_token_ciphertext,
       refresh_token_ciphertext = excluded.refresh_token_ciphertext, expires_at = excluded.expires_at,
       refresh_token_expires_at = excluded.refresh_token_expires_at, refresh_lock_until = null,
-      last_refreshed_at = now(), updated_at = now()`;
+      last_refreshed_at = now(), updated_at = now()
+    WHERE ${input.grantId}::uuid IS NULL OR tokens.provider_account_id=excluded.provider_account_id
+    RETURNING user_id`;
+  if (!saved) throw new Error('Grant changed during authorization');
 }
 
 export async function getCloudToken(userId: string, pluginId: string): Promise<CloudTokenRow | null> {
@@ -111,7 +123,9 @@ export async function getCloudConnectionStatus(userId: string, pluginId: string)
 
   const row = connection as { status?: string; display_name?: string | null; metadata?: Record<string, unknown> | null } | null;
   return {
-    status: isConnectionStatus(row?.status) ? row.status : 'not_configured',
+    status: row?.status === 'connected' && (!token || !playbackGrant(token.scopes) ||
+      (token.expiresAt && token.expiresAt.getTime() <= Date.now() && !token.refreshToken))
+      ? 'expired' : isConnectionStatus(row?.status) ? row.status : 'not_configured',
     displayName: row?.display_name ?? token?.providerAccountName,
     metadata: row?.metadata ?? {},
     scopes: token?.scopes ?? [],
