@@ -18,6 +18,10 @@ export function AccountHelp() {
     }
   };
   return <View style={{ alignItems: 'center', paddingVertical: 6 }}>
+    {webBase && <TouchableOpacity accessibilityRole="link" style={{ minHeight: 44, justifyContent: 'center' }}
+      onPress={() => void Linking.openURL(webBase + '/setup').catch(() => Alert.alert('Setup', 'Open kdeck.rwaq.app/setup in your browser.'))}>
+      <Text style={{ color: ink.lavender, fontWeight: '600' }}>Desktop setup guide</Text>
+    </TouchableOpacity>}
     <TouchableOpacity accessibilityRole="link" style={{ minHeight: 44, justifyContent: 'center' }}
       onPress={() => currentUserId() ? Alert.alert('Continue to account deletion?',
         'Continuing signs out this phone, stops Live and forgets saved desktops here. Deletion requires a separate email code and confirmation on the website.',

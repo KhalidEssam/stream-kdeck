@@ -45,6 +45,7 @@ interface Props {
   ws: WebSocketService;
   onDismiss: () => void;
   reducedMotion: boolean;
+  local?: boolean;
 }
 
 type PairGesture = {
@@ -57,7 +58,9 @@ function localPoint(touch: { locationX: number; locationY: number }) {
   return { x: touch.locationX, y: touch.locationY };
 }
 
-export function TrackpadScreen({ ws, onDismiss, reducedMotion }: Props) {
+export function TrackpadScreen({ ws, onDismiss, reducedMotion, local = false }: Props) {
+  const sensitivityKey = local ? 'local.' + SENSITIVITY_KEY : SENSITIVITY_KEY;
+  const orientationKey = local ? 'local.' + ORIENTATION_KEY : ORIENTATION_KEY;
   const insets = useSafeAreaInsets();
   const live = useLiveStream(ws);
   const video = useRef<LiveVideo>(null);
@@ -147,7 +150,7 @@ export function TrackpadScreen({ ws, onDismiss, reducedMotion }: Props) {
   }, [direct, touchSession, mode, fullscreen]);
 
   useEffect(() => {
-    AsyncStorage.getItem(SENSITIVITY_KEY)
+    AsyncStorage.getItem(sensitivityKey)
       .then((val) => {
         if (val !== null) {
           const parsed = parseFloat(val);
@@ -158,7 +161,7 @@ export function TrackpadScreen({ ws, onDismiss, reducedMotion }: Props) {
         }
       })
       .catch(console.warn);
-    AsyncStorage.getItem(ORIENTATION_KEY)
+    AsyncStorage.getItem(orientationKey)
       .then((val) => {
         if (val === 'landscape' || val === 'landscape-flip') {
           setOrientation(val);
@@ -190,7 +193,7 @@ export function TrackpadScreen({ ws, onDismiss, reducedMotion }: Props) {
     const clamped = Math.round(Math.min(SENSITIVITY_MAX, Math.max(SENSITIVITY_MIN, next)) * 10) / 10;
     setSensitivity(clamped);
     sensitivityRef.current = clamped;
-    AsyncStorage.setItem(SENSITIVITY_KEY, String(clamped)).catch(console.warn);
+    AsyncStorage.setItem(sensitivityKey, String(clamped)).catch(console.warn);
   }, []);
 
   const cycleOrientation = useCallback(() => {
@@ -199,7 +202,7 @@ export function TrackpadScreen({ ws, onDismiss, reducedMotion }: Props) {
       orientationRef.current === 'landscape' ? 'landscape-flip' : 'portrait';
     orientationRef.current = next;
     setOrientation(next);
-    AsyncStorage.setItem(ORIENTATION_KEY, next).catch(console.warn);
+    AsyncStorage.setItem(orientationKey, next).catch(console.warn);
   }, []);
 
   // Fix 2: cancelLongPress wrapped in useCallback; ref kept in sync below
@@ -487,11 +490,11 @@ export function TrackpadScreen({ ws, onDismiss, reducedMotion }: Props) {
                 <Text style={styles.backText} numberOfLines={1} adjustsFontSizeToFit>←  Deck</Text>
               </TouchableOpacity>
               <Text style={styles.title} numberOfLines={1} adjustsFontSizeToFit>{!live.enabled && 'Trackpad'}</Text>
-              <TouchableOpacity accessibilityRole="button" accessibilityLabel="Live screen"
+              {!local && <TouchableOpacity accessibilityRole="button" accessibilityLabel="Live screen"
                 accessibilityState={{ selected: live.enabled, busy: live.enabled && !live.url }}
                 onPress={live.toggle} style={[styles.liveButton, live.enabled && styles.keyboardButtonActive]}>
                 <Text style={styles.liveText}>{live.url ? '● Live' : 'Live'}</Text>
-              </TouchableOpacity>
+              </TouchableOpacity>}
               {!(showKeyboard && touchSession) &&
                 control('rotate', 'Rotate trackpad, currently ' + orientation, cycleOrientation, orientation !== 'portrait')}
             </>
@@ -504,7 +507,7 @@ export function TrackpadScreen({ ws, onDismiss, reducedMotion }: Props) {
                 () => setPickerOpen(true), undefined, selectedIndex + 1)}
               {live.enabled && control(fullscreen ? 'shrink' : 'expand',
                 fullscreen ? 'Exit fullscreen' : 'Landscape fullscreen', () => setExpanded(!fullscreen))}
-              {control('keyboard', 'Keyboard', toggleKeyboard, showKeyboard)}
+              {!local && control('keyboard', 'Keyboard', toggleKeyboard, showKeyboard)}
             </>
           )}
           {fullscreen && control(collapsed ? 'more' : 'right', collapsed ? 'Show controls' : 'Hide controls',
@@ -580,7 +583,7 @@ export function TrackpadScreen({ ws, onDismiss, reducedMotion }: Props) {
 
         {/* Hidden keyboard capture input */}
         {/* Fix 3: controlled input — value driven by state so no setNativeProps needed */}
-        <TextInput
+        {!local && <TextInput
           ref={keyboardInputRef}
           onFocus={() => setShowKeyboard(true)}
           style={styles.hiddenInput}
@@ -596,7 +599,7 @@ export function TrackpadScreen({ ws, onDismiss, reducedMotion }: Props) {
             keyboardInputRef.current?.blur();
           }}
           onBlur={() => setShowKeyboard(false)}
-        />
+        />}
       </KeyboardAvoidingView>
     </Modal>
   );

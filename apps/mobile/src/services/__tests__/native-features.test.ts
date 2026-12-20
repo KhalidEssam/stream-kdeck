@@ -22,7 +22,7 @@ it('loads trackpad video, socket and pairing screens without native feature pack
 
 it('keeps Live local when the build lacks WebRTC and never starts capture', () => {
   const socket = { isConnected: () => true, onLive: jest.fn(), sendLive: jest.fn() };
-  expect(() => startLiveSession(socket, jest.fn(), jest.fn())).toThrow(/development build with WebRTC/);
+  expect(() => startLiveSession(socket, jest.fn(), jest.fn())).toThrow(/Update KDeck to use Live/);
   expect(socket.sendLive).not.toHaveBeenCalled();
   expect(socket.onLive).not.toHaveBeenCalled();
 });

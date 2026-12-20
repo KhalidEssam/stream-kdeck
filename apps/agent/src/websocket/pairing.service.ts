@@ -1,5 +1,5 @@
 import { Injectable, OnModuleInit } from '@nestjs/common';
-import { Hello, Invite, PairedChannel, isHex, publicKey } from '@control-surface/shared';
+import { Hello, Invite, PairedChannel, isHex, publicKey, localIdentity } from '@control-surface/shared';
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -14,7 +14,7 @@ export const PAIRING_TIMEOUT_MS = 120_000;
 export class PairingService implements OnModuleInit {
   private secret = '';
   private desktop = '';
-  private phones = new Set<string>();
+  private phones = new Map<string, string>();
   private pending?: { token: string; expires: number; dismiss: (paired: boolean) => void };
   private get directory() { return app.getPath('userData'); }
 
@@ -34,8 +34,13 @@ export class PairingService implements OnModuleInit {
       const devices = path.join(this.directory, 'paired-phones.json');
       if (fs.existsSync(devices)) {
         const keys = JSON.parse(fs.readFileSync(devices, 'utf8'));
-        if (!Array.isArray(keys) || !keys.every(key => isHex(key))) throw new Error('Invalid devices');
-        this.phones = new Set(keys);
+        if (!Array.isArray(keys)) throw new Error('Invalid devices');
+        // Older records have no owner. Require a new scan before granting access.
+        for (const item of keys) {
+          if (typeof item === 'string' && isHex(item)) continue;
+          if (!Array.isArray(item) || !isHex(item[0]) || typeof item[1] !== 'string') throw new Error('Invalid devices');
+          this.phones.set(item[0], item[1]);
+        }
       }
       this.desktop = publicKey(this.secret);
     } catch {
@@ -43,6 +48,7 @@ export class PairingService implements OnModuleInit {
     }
   }
 
+  get localId() { return this.desktop ? localIdentity(this.desktop) : null; }
   get available() { return !!this.desktop; }
   get pairing() { return !!this.pending; }
   get hasPhones() { return this.phones.size > 0; }
@@ -62,7 +68,7 @@ export class PairingService implements OnModuleInit {
     pending?.dismiss(paired);
   }
 
-  private save(phones: Set<string>) {
+  private save(phones: Map<string, string>) {
     const file = path.join(this.directory, 'paired-phones.json');
     fs.writeFileSync(file + '.tmp', JSON.stringify([...phones]), { mode: 0o600 });
     fs.renameSync(file + '.tmp', file);
@@ -71,12 +77,14 @@ export class PairingService implements OnModuleInit {
 
   forgetAll() {
     this.cancelInvite();
-    this.save(new Set());
+    this.save(new Map());
   }
 
-  connect(socket: WebSocket, account: string | null, ready: (client: PairedClient) => void,
+  connect(socket: WebSocket, currentIdentity: () => string | null, ready: (client: PairedClient) => void,
     message: (client: PairedClient, data: string) => Promise<void>, closed: (client: PairedClient) => void) {
     if (!this.desktop) return socket.close(4010, 'Device storage unavailable');
+    const account = currentIdentity();
+    if (!account) return socket.close(4002, 'Access unavailable');
     const challenge = random(16);
     const hello: Hello = { type: 'KDECK_HELLO_V1', desktop: this.desktop, challenge };
     let client: PairedClient | undefined;
@@ -98,16 +106,16 @@ export class PairingService implements OnModuleInit {
         if (text.length > 2048) throw new Error();
         const { phone, prefix, proof } = JSON.parse(text);
         if (!isHex(phone) || !isHex(prefix, 16) || typeof proof !== 'string') throw new Error();
-        if (!this.phones.has(phone) && !this.pending) return socket.close(4001, 'Pairing required');
+        if (this.phones.get(phone) !== account && !this.pending) return socket.close(4001, 'Pairing required');
         const session = new PairedChannel(true, this.secret, phone, challenge, prefix);
         const auth = JSON.parse(session.open(proof));
         if (auth.type !== 'AUTH' || auth.phone !== phone || auth.desktop !== this.desktop) throw new Error();
-        if (account && auth.account !== account) return socket.close(4002, 'Account mismatch');
-        if (!this.phones.has(phone)) {
+        if (currentIdentity() !== account || auth.account !== account) return socket.close(4002, 'Account mismatch');
+        if (this.phones.get(phone) !== account) {
           if (!this.pending || this.pending.expires <= Date.now() || auth.token !== this.pending.token) {
             return socket.close(4001, 'Pairing required');
           }
-          this.save(new Set([...this.phones, phone]));
+          this.save(new Map(this.phones).set(phone, account));
           this.cancelInvite(this.pending.token, true);
         }
         clearTimeout(timeout);

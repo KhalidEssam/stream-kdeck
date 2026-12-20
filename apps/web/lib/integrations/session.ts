@@ -28,6 +28,7 @@ export async function requireIntegrationApiSession(request: Request): Promise<In
     if (!verified || verified.scope !== 'device') {
       throw new IntegrationApiError(401, 'UNAUTHENTICATED', 'Invalid device session.');
     }
+    if (!verified.licensed) throw new IntegrationApiError(403, 'FORBIDDEN', 'Active KDeck license required.');
     return { userId: verified.sub, accessToken: bearer, source: 'agent' };
   }
 

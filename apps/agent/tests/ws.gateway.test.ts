@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { EventEmitter } from 'node:events';
-import { PairedChannel, publicKey } from '@control-surface/shared';
+import { PairedChannel, publicKey, deckAccess } from '@control-surface/shared';
+import { shell } from 'electron';
 import { PairingService } from '../src/websocket/pairing.service';
 import WebSocket from 'ws';
 import * as fs from 'fs';
@@ -16,6 +17,7 @@ import * as robot from '@jitsi/robotjs';
 
 jest.mock('electron', () => ({
   clipboard: { writeText: jest.fn() },
+  shell: { openPath: jest.fn().mockResolvedValue('') },
   app: { getPath: () => 'mock' },
   safeStorage: {
     isAsyncEncryptionAvailable: async () => true,
@@ -38,13 +40,13 @@ jest.mock('fs');
 const mockedFs = fs as jest.Mocked<typeof fs>;
 
 const mockLicenseService = {
-  isLicensed:             () => true,
-  canControl:             () => true,
+  isLicensed:             jest.fn(() => true),
+  canControl:             jest.fn(() => true),
   isAiPro:                () => false,
   creditsRemaining:       () => 50,
   getClaims:              () => ({ licensed: true, ai_pro: false, credits_remaining: 50, credit_quota: 100 }),
-  hasRefreshToken:        () => true,
-  getUserId:              jest.fn(() => 'user-abc'),
+  hasRefreshToken:        jest.fn(() => true),
+  getUserId:              jest.fn((): string | null => 'user-abc'),
   getAccessToken:         jest.fn().mockResolvedValue(null),
   onApplicationBootstrap: async () => {},
   refreshSession:         jest.fn().mockResolvedValue(undefined),
@@ -99,11 +101,12 @@ function nextTileLabel(base: string): string {
 
 describe('WsGateway', () => {
   let app: INestApplication;
+  let endpoint: string;
 
   let pairing: PairingService;
 
-  function pairedSocket(secret = randomBytes(32).toString('hex'), token: string | undefined = pairing.invite(() => {}).token) {
-    const ws = new WebSocket('ws://localhost:3099');
+  function pairedSocket(secret = randomBytes(32).toString('hex'), token: string | undefined = pairing.invite(() => {}).token, account = 'user-abc') {
+    const ws = new WebSocket(endpoint);
     const events = new EventEmitter();
     ws.on('close', code => events.emit('closed', String(code)));
     let channel: PairedChannel;
@@ -116,7 +119,7 @@ describe('WsGateway', () => {
       const prefix = randomBytes(16).toString('hex');
       const phone = publicKey(secret);
       channel = new PairedChannel(false, secret, desktop, prefix, challenge);
-      const proof = channel.seal(JSON.stringify({ type: 'AUTH', desktop, phone, token, account: 'user-abc' }));
+      const proof = channel.seal(JSON.stringify({ type: 'AUTH', desktop, phone, token, account }));
       ws.send(JSON.stringify({ prefix, phone, proof }));
       events.emit('open');
     });
@@ -143,7 +146,8 @@ describe('WsGateway', () => {
     app = moduleRef.createNestApplication();
     app.useWebSocketAdapter(new WsAdapter(app));
     mockedFs.existsSync.mockImplementation(file => !String(file).endsWith('paired-phones.json'));
-    await app.listen(3099);
+    await app.listen(0, '127.0.0.1');
+    endpoint = (await app.getUrl()).replace(/^http:/, 'ws:');
     pairing = app.get(PairingService);
   });
 
@@ -152,7 +156,7 @@ describe('WsGateway', () => {
   });
 
   it('rejects plaintext commands without sending deck state', async () => {
-    const ws = new WebSocket('ws://localhost:3099');
+    const ws = new WebSocket(endpoint);
     const messages: string[] = [];
     ws.on('message', data => {
       messages.push(JSON.parse(data.toString()).type);
@@ -180,6 +184,64 @@ describe('WsGateway', () => {
     expect(await connect(first, '')).toBe('CONNECTED');
     pairing.forgetAll();
     expect(await connect(first, '')).toBe('4001');
+  });
+
+  it('keeps local pairing separate from stale, mismatched and licensed accounts', () => {
+    const access = (id: string, account: string | null, credentials: boolean, verified: boolean) =>
+      deckAccess(id, 'local-pc', account, credentials, verified);
+    expect(access('local-pc', null, false, false)).toBe('local');
+    expect(access('local-pc', null, true, false)).toBe('blocked');
+    expect(access('local-pc', 'first', true, true)).toBe('blocked');
+    expect(access('first', 'first', true, false)).toBe('blocked');
+    expect(access('first', 'second', true, true)).toBe('blocked');
+    expect(access('first', 'first', true, true)).toBe('licensed');
+  });
+
+  it('allows fixed local controls after QR and refuses workflows, paid state and reuse as a paid phone', async () => {
+    mockLicenseService.hasRefreshToken.mockReturnValue(false);
+    mockLicenseService.getUserId.mockReturnValue(null);
+    mockLicenseService.isLicensed.mockReturnValue(false);
+    mockLicenseService.canControl.mockReturnValue(false);
+    const key = randomBytes(32).toString('hex');
+    const ws = pairedSocket(key, undefined, pairing.localId!);
+    const messages: GatewayMessage[] = [];
+    try {
+      const complete = new Promise<void>(resolve => ws.on('message', text => {
+        const message = JSON.parse(text);
+        messages.push(message);
+        if (message.type === 'ACTION_RESULT' && message.buttonId === 'files') resolve();
+      }));
+      await new Promise<void>((resolve, reject) => {
+        ws.on('message', () => resolve());
+        ws.on('closed', code => reject(new Error('Unexpected pairing failure ' + code)));
+      });
+      for (const request of [
+        { type: 'GET_RUN_HISTORY' }, { type: 'GET_PLUGIN_CATALOG' }, { type: 'GET_LICENSE_STATUS' },
+        { type: 'LIVE_START', session: 'test' }, { type: 'LOCAL_CONTROL', control: 'enter' },
+        { type: 'BUTTON_TAP', buttonId: 'bad', action: { kind: 'WORKFLOW', steps: [
+          { action: { kind: 'KEYSTROKE', keys: ['enter'] } },
+        ] } },
+        { type: 'MOUSE_CLICK', button: 'left', action: 'click' },
+        { type: 'LOCAL_CONTROL', control: 'audio_play' },
+        { type: 'LOCAL_CONTROL', control: 'files' },
+      ]) ws.send(JSON.stringify(request));
+      await complete;
+      expect(messages.map(m => m.type)).toEqual(['CONNECTED','ACTION_RESULT','ACTION_RESULT']);
+      expect(messages[0]).toMatchObject({ access: 'local', userId: null, localObsStorage: false });
+      expect(robot.keyTap).toHaveBeenCalledWith('audio_play');
+      expect(robot.keyTap).not.toHaveBeenCalledWith('enter', []);
+      expect(robot.mouseClick).toHaveBeenCalled();
+      expect(shell.openPath).toHaveBeenCalledWith(require('os').homedir());
+    } finally {
+      ws.close();
+      mockLicenseService.hasRefreshToken.mockReturnValue(true);
+      mockLicenseService.getUserId.mockReturnValue('user-abc');
+      mockLicenseService.isLicensed.mockReturnValue(true);
+      mockLicenseService.canControl.mockReturnValue(true);
+      jest.clearAllMocks();
+    }
+    const cross = pairedSocket(key, '');
+    expect(await new Promise(resolve => cross.on('closed', resolve))).toBe('4001');
   });
 
   it('sends initial connection state on connect', (done) => {

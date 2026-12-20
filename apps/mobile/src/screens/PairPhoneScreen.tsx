@@ -1,6 +1,6 @@
 import { AccountHelp } from '../components/AccountHelp';
 import React, { useRef, useState } from 'react';
-import { Linking, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Linking, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { getPairingCamera } from '../services/native-features';
 import { Brand } from '../components/Brand';
@@ -10,6 +10,7 @@ import type { Invite } from '../../../../packages/shared/src/paired-channel';
 
 interface Props {
   desktop: string;
+  local?: boolean;
   error?: string;
   onPair: (invite: Invite) => void;
   onCancel: () => void;
@@ -20,27 +21,30 @@ export function PairPhoneScreen(props: Props) {
   if (camera) return <PairScanner {...props} camera={camera} />;
   return (
     <SafeAreaView style={styles.page}>
+      <ScrollView contentContainerStyle={styles.content}>
       <Brand size={26} />
       <Text style={styles.title}>Camera unavailable</Text>
-      <Text style={styles.body}>Install the latest KDeck development build to scan your desktop pairing code.</Text>
+      <Text style={styles.body}>Update KDeck to scan the pairing code, or try the practice deck without a camera.</Text>
       <TouchableOpacity accessibilityRole="button" style={styles.cancel} onPress={props.onCancel}>
         <Text style={styles.action}>Back to desktop search</Text>
       </TouchableOpacity>
       <AccountHelp />
+      </ScrollView>
     </SafeAreaView>
   );
 }
 
-function PairScanner({ desktop, onPair, onCancel, error, camera }: Props & { camera: typeof import('expo-camera') }) {
+function PairScanner({ desktop, local, onPair, onCancel, error, camera }: Props & { camera: typeof import('expo-camera') }) {
   const { CameraView, useCameraPermissions } = camera;
   const [permission, request] = useCameraPermissions();
   const [warning, setWarning] = useState(error);
   const scanned = useRef(false);
   return (
     <SafeAreaView style={styles.page}>
+      <ScrollView contentContainerStyle={styles.content}>
       <Brand size={26} />
       <Text style={styles.title}>Pair this phone</Text>
-      <Text style={styles.body}>Open the KDeck Agent tray menu on your PC and choose “Pair a phone”. Scan the code to enable remote control and Live.</Text>
+      <Text style={styles.body}>Open the KDeck Agent tray menu on your PC and choose “Pair a phone”. {local ? 'Scan to allow app launch, media and mouse control.' : 'Scan to allow remote control and Live.'} Only pair a desktop you trust.</Text>
       {permission?.granted ? (
         <View style={styles.frame}>
           <CameraView style={StyleSheet.absoluteFill} facing="back" barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
@@ -61,17 +65,20 @@ function PairScanner({ desktop, onPair, onCancel, error, camera }: Props & { cam
           <Text style={styles.action}>{permission?.canAskAgain === false ? 'Open camera settings' : 'Allow camera to scan'}</Text>
         </TouchableOpacity>
       )}
+      {permission && !permission.granted && !permission.canAskAgain && <Text style={styles.body}>Camera access is off. You can enable it in Settings or go back and try the practice deck.</Text>}
       {warning && <Text accessibilityLiveRegion="polite" style={styles.error}>{warning}</Text>}
       <TouchableOpacity accessibilityRole="button" style={styles.cancel} onPress={onCancel}>
         <Text style={styles.action}>Choose another desktop</Text>
       </TouchableOpacity>
       <AccountHelp />
+      </ScrollView>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: ink.canvas, padding: 24, gap: 16, justifyContent: 'center', alignItems: 'center' },
+  page: { flex: 1, backgroundColor: ink.canvas },
+  content: { flexGrow: 1, padding: 24, gap: 16, justifyContent: 'center', alignItems: 'center' },
   title: { color: ink.text, fontSize: 26, fontWeight: '800' },
   body: { color: ink.body, maxWidth: 360, textAlign: 'center', fontSize: 16, lineHeight: 23 },
   frame: { width: '100%', maxWidth: 320, flexShrink: 1, aspectRatio: 1, borderRadius: 16, overflow: 'hidden' },

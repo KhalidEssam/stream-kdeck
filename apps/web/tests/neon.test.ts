@@ -1,3 +1,4 @@
+import { reviewerEmail, seedReviewer } from '../scripts/reviewer-fixture';
 import { deletionRequest } from '../lib/deletion-request';
 import { processDeletion, deletionMaintenance } from '../lib/deletion-worker';
 import { reconcileSubscription } from '../lib/paymob-subscriptions';
@@ -35,7 +36,7 @@ test('Neon server flows', async (t) => {
   url.search = '';
   const admin = new Client({ connectionString: url.href });
   await admin.connect();
-  const name = 'kdeck_test_' + randomUUID().replaceAll('-', '');
+  const name = 'kdeck_review_' + randomUUID().replaceAll('-', '');
   await admin.query('CREATE DATABASE ' + name);
   process.env.NEON_DATABASE_URL = new URL('/' + name, url).href;
   process.env.KDECK_AUTH_SECRET = randomUUID();
@@ -56,6 +57,29 @@ test('Neon server flows', async (t) => {
   for (const file of ['schema.sql', 'auth.sql', 'deletion.sql']) {
     await database().query(await readFile(new URL('../../../neon/' + file, import.meta.url), 'utf8'));
   }
+  await t.test('review fixture uses ordinary password and device validation and rejects a local identity as a bearer', async () => {
+    const password = randomUUID();
+    const license = 'CS-' + randomUUID().replaceAll('-', '').toUpperCase().slice(0,20).match(/.{4}/g)!.join('-');
+    const target = process.env.NEON_DATABASE_URL!;
+    await assert.rejects(seedReviewer('postgresql://host.invalid/kdeck_review_test', password, license), /loopback/);
+    const reviewer = await seedReviewer(target, password, license);
+    await assert.rejects(seedReviewer(target, password, license), /clean review/);
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const signed = await passwordLogin(reviewerEmail, password);
+      assert.equal(signed?.id, reviewer);
+      assert.equal(signed?.role, null);
+    }
+    const activation = await activate({ key: license, deviceFingerprint: 'review-vm' }, 'review');
+    const device = await readSession((await activation.json()).token);
+    assert.equal(device?.sub, reviewer);
+    assert.equal(device?.licensed, true);
+    assert.equal(device?.aiPro, false);
+    assert.equal((await agentPost(new Request('https://example.invalid/api/agent/session', {
+      method: 'POST', headers: { authorization: 'Bearer local-' + 'a'.repeat(64) }, body: '{}',
+    }), { params: Promise.resolve({ action: 'session' }) })).status, 401);
+    assert.equal((await sql`SELECT 1 FROM kdeck.subscriptions WHERE user_id=${reviewer}`).length, 0);
+  });
+
   const email = 'test@example.invalid';
   const id = await ensureAccount(email);
   await sql`UPDATE kdeck.identities SET role='admin' WHERE id=${id}`;
@@ -78,7 +102,7 @@ test('Neon server flows', async (t) => {
     assert.equal((await readSession(staff.token))?.role, 'admin');
     await revoke(staff.token);
     assert.equal(await readSession(staff.token), null);
-    assert.equal((await listUsers())[0].id, id);
+    assert.ok((await listUsers()).some(user => user.id === id));
   });
 
   await t.test('mobile code delivery, replay protection, password setup and logout', async () => {

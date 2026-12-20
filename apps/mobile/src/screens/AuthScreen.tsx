@@ -20,9 +20,10 @@ type Step = 'password' | 'otp' | 'setPassword';
 
 interface Props {
   onAuthenticated: () => void;
+  onBack: () => void;
 }
 
-export function AuthScreen({ onAuthenticated }: Props) {
+export function AuthScreen({ onAuthenticated, onBack }: Props) {
   const [GoogleButton] = useState(() => googleSdk()?.GoogleSigninButton);
   const [step, setStep] = useState<Step>('otp');
   const [email, setEmail] = useState('');
@@ -133,6 +134,9 @@ export function AuthScreen({ onAuthenticated }: Props) {
               {verifying ? 'Use a different email' : step === 'password' ? 'Use a sign-in code' : 'Use password instead'}
             </Text>
           </TouchableOpacity>}
+          <TouchableOpacity accessibilityRole="button" disabled={loading} style={styles.backLink} onPress={onBack}>
+            <Text style={styles.backLinkText}>Back to start</Text>
+          </TouchableOpacity>
           <AccountHelp />
         </ScrollView>
       </KeyboardAvoidingView>

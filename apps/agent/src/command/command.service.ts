@@ -55,6 +55,10 @@ export class CommandService {
   ) {}
 
   async execute(action: ButtonAction, client: AgentClient, buttonId?: string): Promise<CommandResult> {
+    if (client.identity && (client.readyState !== 1 || !client.identity.accountId ||
+        client.identity.accountId !== this.licenseService.getUserId() || !this.licenseService.canControl())) {
+      return { success: false, error: 'Desktop control disconnected' };
+    }
     // Remote typing can include credentials. Never add it to shared run history.
     if (buttonId === 'keyboard-key' && action.kind === 'KEYSTROKE') {
       try {
@@ -157,10 +161,6 @@ export class CommandService {
           for (const step of action.steps) {
             if (step.delayBefore > 0) {
               await new Promise<void>(resolve => setTimeout(resolve, step.delayBefore));
-            }
-            if (client.identity && (client.readyState !== 1 || !this.licenseService.canControl() ||
-                client.identity.accountId !== this.licenseService.getUserId())) {
-              return { success: false, error: 'Desktop control disconnected' };
             }
             const result = await this.execute(step.action, client, buttonId);
             if (!result.success && action.stopOnError) {

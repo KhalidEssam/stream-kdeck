@@ -15,6 +15,7 @@ import { StatusBar } from 'expo-status-bar';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { TileGrid } from '../components/TileGrid';
 import { AddTileScreen } from './AddTileScreen';
+import { StartScreen, LocalDeck } from './LocalDeck';
 import { AuthScreen } from './AuthScreen';
 import { LicenseGateScreen } from './LicenseGateScreen';
 import { WebSocketService } from '../services/websocket.service';
@@ -62,7 +63,6 @@ import { releaseFeatures } from '../../../../packages/shared/src/release-policy'
 import { ink } from '../theme';
 import { useReducedMotion } from 'react-native-reanimated';
 
-const AGENT_URL_STORAGE_KEY = 'kdeck.agentUrl';
 const TILE_LAYOUT_STORAGE_KEY = 'kdeck.tileLayoutPreset';
 
 const TAB_STORAGE_KEY = 'kdeck.lastTab';
@@ -244,6 +244,10 @@ export function DeckScreen() {
 }
 
 function AccountDeck({ reset }: { reset: () => void }) {
+  const [entry, setEntry] = useState<'start' | 'signin' | 'local' | 'practice'>('start');
+  const local = entry === 'local';
+  const agentStorageKey = local ? 'kdeck.local.agentUrl' : 'kdeck.agentUrl';
+  const [feedback, setFeedback] = useState('');
   const [authenticated, setAuthenticated] = useState<boolean | null>(null);
   const [licensed, setLicensed] = useState<boolean | null>(null);
   const [creditsRemaining, setCreditsRemaining] = useState(0);
@@ -434,21 +438,21 @@ function AccountDeck({ reset }: { reset: () => void }) {
     setAgentUrl(null);
     setDiscoveryError(null);
     setConnectionError(null);
-    if (!authenticated) {
+    if (!authenticated && !local) {
       return () => {
         cancelled = true;
         stopDiscovery();
       };
     }
 
-    AsyncStorage.getItem(AGENT_URL_STORAGE_KEY)
+    AsyncStorage.getItem(agentStorageKey)
       .then((savedUrl) => {
         if (cancelled) return;
 
         const normalizedUrl = normalizeAgentWsUrl(savedUrl ?? undefined);
         if (normalizedUrl) {
           if (rejectedUrls.current.has(normalizedUrl)) {
-            void AsyncStorage.removeItem(AGENT_URL_STORAGE_KEY).finally(startDiscovery);
+            void AsyncStorage.removeItem(agentStorageKey).finally(startDiscovery);
             return;
           }
           manualAgentUrls.current.delete(normalizedUrl);
@@ -467,17 +471,17 @@ function AccountDeck({ reset }: { reset: () => void }) {
       cancelled = true;
       stopDiscovery();
     };
-  }, [authenticated, discoveryAttempt]);
+  }, [authenticated, local, discoveryAttempt]);
 
   // Effect 2: connect WebSocket once discovery succeeds
   useEffect(() => {
     if (!agentUrl) return;
-
     setConnectionError(null);
+    setFeedback('');
     let connectionActive = true;
     const ws = new WebSocketService(agentUrl, (desktop, error) => {
       if (connectionActive) setPairing({ desktop, error });
-    });
+    }, local);
     wsRef.current = ws;
     setWsService(ws);
     ws.onConnected(async (agentUserId) => {
@@ -488,7 +492,7 @@ function AccountDeck({ reset }: { reset: () => void }) {
           ws.disconnect();
           rejectedUrls.current.add(agentUrl);
           manualAgentUrls.current.delete(agentUrl);
-          await AsyncStorage.removeItem(AGENT_URL_STORAGE_KEY).catch(() => undefined);
+          await AsyncStorage.removeItem(agentStorageKey).catch(() => undefined);
           if (!connectionActive) return;
           setStatus('connecting');
           setConnectionError(null);
@@ -508,8 +512,8 @@ function AccountDeck({ reset }: { reset: () => void }) {
         setConnectionError(null);
         setManualIpInput(getManualInputFromAgentUrl(agentUrl));
         manualAgentUrls.current.delete(agentUrl);
-        void AsyncStorage.setItem(AGENT_URL_STORAGE_KEY, agentUrl);
-        ws.requestLicenseStatus();
+        void AsyncStorage.setItem(agentStorageKey, agentUrl);
+        if (!local) ws.requestLicenseStatus();
       }
     });
     const unsubscribeConnectionError = ws.onConnectionError((error) => {
@@ -518,7 +522,7 @@ function AccountDeck({ reset }: { reset: () => void }) {
       if (error.url !== agentUrl || manualAgentUrls.current.has(agentUrl)) return;
 
       rejectedUrls.current.add(agentUrl);
-      void AsyncStorage.removeItem(AGENT_URL_STORAGE_KEY).finally(() => {
+      void AsyncStorage.removeItem(agentStorageKey).finally(() => {
         if (!connectionActive) return;
         setStatus('connecting');
         setAgentUrl(null);
@@ -526,6 +530,11 @@ function AccountDeck({ reset }: { reset: () => void }) {
       });
     });
     ws.onResult((result) => {
+      if (!connectionActive) return;
+      if (local) {
+        setFeedback(result.success ? 'Command sent' : 'Could not run that control. Check permissions on the desktop.');
+        return;
+      }
       setLoadingId(null);
       if (result.output) setViewerText(result.output);
     });
@@ -614,7 +623,7 @@ function AccountDeck({ reset }: { reset: () => void }) {
       wsRef.current = null;
       setWsService(null);
     };
-  }, [agentUrl]);
+  }, [agentUrl, local]);
 
   const handleRefresh = () => {
     setLoadingId(null);
@@ -645,7 +654,7 @@ function AccountDeck({ reset }: { reset: () => void }) {
     manualAgentUrls.current.clear();
     wsRef.current?.disconnect();
     setAgentUrl(null);
-    void AsyncStorage.removeItem(AGENT_URL_STORAGE_KEY).finally(() => {
+    void AsyncStorage.removeItem(agentStorageKey).finally(() => {
       setDiscoveryAttempt((attempt) => attempt + 1);
     });
   };
@@ -666,8 +675,17 @@ function AccountDeck({ reset }: { reset: () => void }) {
     setCreditsRemaining(0);
     setCreditQuota(0);
     setTiles(null);
-    void signOut().catch(() => Alert.alert('Could not remove saved session.'));
-    void AsyncStorage.removeItem(AGENT_URL_STORAGE_KEY);
+    if (local) {
+      reset();
+      return;
+    }
+    setEntry('start');
+    setAuthenticated(null);
+    void signOut().then(reset).catch(() => {
+      setAuthenticated(false);
+      Alert.alert('Could not remove saved session.');
+    });
+    void AsyncStorage.removeItem(agentStorageKey);
   };
 
   const handleConnectManual = () => {
@@ -682,7 +700,8 @@ function AccountDeck({ reset }: { reset: () => void }) {
     setConnectionError(null);
     setStatus('connecting');
     manualAgentUrls.current.add(url);
-    setAgentUrl(url);
+    if (agentUrl === url && wsService) wsService.reconnect();
+    else setAgentUrl(url);
   };
 
   const handleTap = (tile: TileConfig) => {
@@ -915,12 +934,15 @@ function AccountDeck({ reset }: { reset: () => void }) {
     );
   }
 
-  if (!authenticated) {
-    return withAccount(<AuthScreen onAuthenticated={() => setAuthenticated(true)} />);
+  if (!authenticated && !local) {
+    if (entry === 'practice') return withAccount(<LocalDeck onExit={() => setEntry('start')} onPair={() => setEntry('local')} />);
+    if (entry === 'signin') return withAccount(<AuthScreen onAuthenticated={() => setAuthenticated(true)}
+      onBack={handleSwitchAccount} />);
+    return withAccount(<StartScreen onSelect={setEntry} />);
   }
 
   if (pairing && wsService) {
-    return withAccount(<PairPhoneScreen {...pairing}
+    return withAccount(<PairPhoneScreen {...pairing} local={local}
       onPair={invite => {
         setPairing(null);
         wsService.reconnect(invite);
@@ -929,21 +951,27 @@ function AccountDeck({ reset }: { reset: () => void }) {
     />);
   }
 
-  if (!agentUrl || discoveryError) {
+  if (!agentUrl || discoveryError || (status === 'disconnected' && licensed === null) ||
+      (local && (!wsService || status !== 'connected'))) {
     return withAccount(
       <PairingScreen
-        error={discoveryError}
+        local={local}
+        error={discoveryError || (status === 'disconnected' ? connectionError?.message || 'Connection lost. Check the agent and try again.' : null)}
         address={manualIpInput}
         onAddress={setManualIpInput}
         onConnect={handleConnectManual}
         onSwitchAccount={handleSwitchAccount}
-        onRetry={() => {
-          retryCancelRef.current?.();
-          setDiscoveryError(null);
-          setDiscoveryAttempt((attempt) => attempt + 1);
-        }}
+        onRetry={() => { rejectedUrls.current.clear(); handleRefresh(); }}
       />
     );
+  }
+
+  if (local && wsService) {
+    return withAccount(<>
+      <LocalDeck socket={wsService} feedback={feedback} onExit={handleSwitchAccount}
+        onTrackpad={() => setShowTrackpad(true)} onChange={chooseAnotherDesktop} />
+      {showTrackpad && <TrackpadScreen local ws={wsService} reducedMotion={reducedMotion} onDismiss={() => setShowTrackpad(false)} />}
+    </>);
   }
 
   if (licensed === null && status === 'connected') {

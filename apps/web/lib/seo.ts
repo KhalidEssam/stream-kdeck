@@ -16,7 +16,7 @@ export const pages = {
   },
   '/setup': {
     title: 'KDeck Setup Guide – Downloads and Phone Pairing',
-    description: 'Check KDeck downloads for Windows, macOS, iPhone and Android. Activate the desktop agent, pair your phone over Wi-Fi and add your first shortcut.',
+    description: 'Pair your phone with KDeck Agent over Wi-Fi, try local controls, manage permissions and stop screen sharing.',
     image: '/kdeck-setup.png',
     alt: 'KDeck setup guide with a connected phone showing an editing control deck',
   },

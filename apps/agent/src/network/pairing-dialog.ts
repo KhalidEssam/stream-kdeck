@@ -6,6 +6,7 @@ export interface PairingOptions {
   pairing: PairingService;
   stopLive: () => void;
   showCode: boolean;
+  local?: boolean;
 }
 
 // Keep the one-time credential out of the window URL and navigation history.

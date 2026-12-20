@@ -75,7 +75,7 @@ export function discoverAgent(
   // Surface a clear error so the user can type the IP manually.
   if (!NativeModules.RNZeroconf) {
     const timer = setTimeout(() => onTimeout(
-      'mDNS discovery is not available in this build. Type your desktop IP in the field below.',
+      'Automatic search is unavailable. Enter the address shown in KDeck Agent.',
     ), 0);
     return () => clearTimeout(timer);
   }

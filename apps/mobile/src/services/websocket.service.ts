@@ -1,3 +1,4 @@
+import { allowsLocalMessage, type LocalControl } from '../../../../packages/shared/src/schema';
 import type { Invite, LiveCommand, LiveEvent } from '../../../../packages/shared/src/paired-channel';
 import { PhonePairing } from './phone-pairing';
 import { isActionEnabled, isPluginEnabled, releaseFeatures, visiblePacks } from '../../../../packages/shared/src/release-policy';
@@ -127,14 +128,14 @@ export class WebSocketService {
   private localObsStorage = false;
   private handshakeTimeout?: ReturnType<typeof setTimeout>;
 
-  constructor(private readonly url: string, private readonly requestPairing: (desktop: string, error?: string) => void) {
+  constructor(private readonly url: string, private readonly requestPairing: (desktop: string, error?: string) => void, private readonly local = false) {
     this.connect();
   }
 
   private connect(invite?: Invite): void {
     this.localObsStorage = false;
     const socket = this.ws = new WebSocket(this.url);
-    const pairing = this.pairing = new PhonePairing();
+    const pairing = this.pairing = new PhonePairing(this.local);
     const enrolling = !!invite;
     const fail = (message: string) => {
       this.disconnect();
@@ -164,6 +165,7 @@ export class WebSocketService {
         return fail(error instanceof MissingNativeFeature ? error.message :
           'Could not verify this desktop. Check storage and update KDeck Agent.');
       }
+      if (this.local && msg.type !== 'CONNECTED' && msg.type !== 'ACTION_RESULT') return;
       if (msg.type === 'LIVE_OFFER' || msg.type === 'LIVE_ENDED') {
         this.liveListeners.forEach(cb => cb(msg));
         return;
@@ -227,7 +229,8 @@ export class WebSocketService {
       if (event.code === 4001 && pairing.desktop) {
         this.requestPairing(pairing.desktop, enrolling ? 'Code expired. Open a new code on your PC.' : undefined);
       } else if (event.code === 4002) {
-        return fail('Sign in to the same KDeck account on both devices.');
+        return fail(this.local ? 'This desktop needs account access. Choose a free desktop or sign in.'
+          : 'Activate your license in the KDeck Agent tray and sign in to the same account.');
       } else if (!pairing.verified) {
         return fail('Pairing failed. Check KDeck Agent and retry.');
       }
@@ -621,7 +624,12 @@ export class WebSocketService {
     this.connectionErrorCallbacks.forEach((cb) => cb(error));
   }
 
-  private send(msg: MobileMessage | LiveCommand): void {
+  localControl(control: LocalControl) {
+    if (this.local) this.send({ type: 'LOCAL_CONTROL', control });
+  }
+
+  private send(msg: MobileMessage | LiveCommand | { type: 'LOCAL_CONTROL'; control: LocalControl }): void {
+    if (this.local && !allowsLocalMessage(msg)) return;
     if (this.ws?.readyState !== WebSocket.OPEN) return;
     if (msg.type === 'BUTTON_TAP' && !isActionEnabled(msg.action)) return;
     if (msg.type === 'ADD_TILE' && !isActionEnabled(msg.tile.action)) return;

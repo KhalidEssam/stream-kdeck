@@ -20,12 +20,11 @@ role, `KDECK_AUTH_SECRET`, `CRON_SECRET`, `RESEND_API_KEY`, `LICENSE_KEY_SECRET`
 `OAUTH_TOKEN_ENCRYPTION_KEY` and the GitHub and Spotify client IDs and secrets.
 The Worker queries Neon over HTTP and sends real mail through Resend.
 
-The Phase 1B candidate remains on hold. In this source tree, `KDECK_PAYMENTS_PAUSED=true`
+Phase 1B web commit `0b919d4` is deployed. Android production remains on hold. In this source tree, `KDECK_PAYMENTS_PAUSED=true`
 blocks new purchase sessions and checkout. Cancellation and signed Paymob callbacks
-remain reachable. Supply the server-side Paymob API key and HMAC secret before rollout.
+remain reachable. The deployed Worker lacks the Paymob API key and HMAC secret. Supply and verify both before relying on provider reconciliation.
 The [deletion runbook](../../docs/google-play-phase-1b.md) covers migration, secrets,
-support escalation and verification. Deploying this version would register a five-minute
-Cloudflare trigger via `worker.mjs`. Keep it off the staged snapshot.
+support escalation and verification. The deployed five-minute trigger calls deletion maintenance through `worker.mjs`. It leaves credit resets and general session expiry separate.
 
 ## Local setup
 

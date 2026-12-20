@@ -1,3 +1,4 @@
+import { releaseFeatures } from '@control-surface/shared';
 import { ConsentStoreService } from './context/consent-store.service';
 import { app, Tray, Menu, dialog, nativeImage, powerMonitor, screen } from 'electron';
 import { PairingService } from './websocket/pairing.service';
@@ -26,21 +27,25 @@ async function startAgent(): Promise<void> {
   const pairing = nestApp.get(PairingService);
   const gateway = nestApp.get(WsGateway);
   const lock = () => {
-    pairing.cancelInvite();
+    gateway.setLocked(true);
     live.setLocked(true);
   };
-  const unlock = () => live.setLocked(powerMonitor.getSystemIdleState(1) === 'locked');
+  const unlock = () => {
+    const locked = powerMonitor.getSystemIdleState(1) === 'locked';
+    gateway.setLocked(locked);
+    live.setLocked(locked);
+  };
   unlock();
   powerMonitor.on('lock-screen', lock);
   powerMonitor.on('suspend', lock);
-  powerMonitor.on('unlock-screen', () => live.setLocked(false));
+  powerMonitor.on('unlock-screen', unlock);
   powerMonitor.on('resume', unlock);
   screen.on('display-added', () => live.stop('Display added. Restart Live to choose a screen.'));
   screen.on('display-removed', () => live.stop('Display disconnected'));
   screen.on('display-metrics-changed', () => live.stop('Display changed'));
   app.on('before-quit', () => live.stop());
   const showConnection = (showCode: boolean) =>
-    openConnectionInfoDialog(port, { pairing, showCode, stopLive: () => live.stop() })
+    openConnectionInfoDialog(port, { pairing, showCode, local: gateway.localMode, stopLive: () => live.stop() })
       .catch(() => dialog.showErrorBox('KDeck', 'Could not open the pairing window. Restart KDeck Agent.'));
 
   const consentStore = nestApp.get(ConsentStoreService);
@@ -62,7 +67,7 @@ async function startAgent(): Promise<void> {
       { label: `KDeck Agent v${app.getVersion()}`, enabled: false },
       { label: 'Pair a phone…', enabled: pairing.available, click: () => void showConnection(true) },
       { label: 'Show address…', click: () => void showConnection(false) },
-      { label: 'Review AI permissions…', click: async () => {
+      { label: 'Review AI permissions…', visible: !gateway.localMode && releaseFeatures.ai, click: async () => {
         const grants = consentStore.getAll().filter(p => p.accountId === licenseService.getUserId());
         const detail = grants.map(p => [
           'Phone …' + p.phoneId.slice(-6), p.providerId, p.packId, p.toolId, p.scope,
@@ -135,9 +140,7 @@ async function startAgent(): Promise<void> {
   const requestedPairing = !app.isPackaged && process.argv.includes(`--pair-phone=${port}`);
   await showConnection((requestedPairing || !pairing.hasPhones) && powerMonitor.getSystemIdleState(1) !== 'locked');
 
-  if (!licenseService.hasRefreshToken()) {
-    activationDialog.open();
-  }
+  // Existing customers can activate from the tray. New desktops start in local mode.
 }
 
 function reportStartupFailure(): void {

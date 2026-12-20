@@ -1,8 +1,14 @@
 # KDeck · Phase 1B account deletion
 
-**Egypt · Local implementation · Production on hold**
+**Egypt · Web checkpoint deployed · Android production on hold**
 
-Phase 1A is committed at `e78676f`. The [fix plan](google-play-fix-plan.md) tracks the release gates. The proposed Play deletion URL is `https://kdeck.rwaq.app/delete-account`. Verify it externally before entering it in Play Console. The operator confirmed `support@kdeck.rwaq.app` and 90 days for deletion receipts and billing reconciliation. Backup lifetime and legal operator still need confirmation.
+Phase 1A is committed at `e78676f`. The [fix plan](google-play-fix-plan.md) tracks the release gates. The [public deletion page](https://kdeck.rwaq.app/delete-account) is live. Verify delivery and end-to-end deletion with a controlled test identity before entering the URL in Play Console. The operator confirmed `support@kdeck.rwaq.app` and 90 days for deletion receipts and billing reconciliation. Backup lifetime and legal operator still need confirmation.
+
+## Cloudflare checkpoint
+
+Commit `0b919d4` was built with OpenNext and deployed to `kdeck-web` as version `b1cfdb71-74ba-485c-94b2-262cc80af6ed`. The previous version was `e8f97832-763d-4e20-8cb1-44f0bf111d49`. Wrangler confirmed the domain route and five-minute deletion trigger. The schema owner rehearsed the additive migration and rolled it back before applying it. The runtime role then confirmed that the deletion schema exists. No manual account deletion was performed.
+
+External smoke tests returned HTTP 200 for login and deletion, 401 for unauthenticated maintenance, 503 for paused checkout and 404 for a synthetic unknown receipt. The deployment lacks `PAYMOB_API_KEY` and `PAYMOB_HMAC_SECRET`. Cancellation cannot be confirmed for subscribers until configured and reconciled. Keep sales paused. Verify scheduled execution, controlled mail delivery, provider responses and alert handling before release.
 
 ## What users can do
 
@@ -63,6 +69,6 @@ For rollback, stop intake and scheduling, preserve pending jobs and revocations,
 - Disposable PostgreSQL 16 and mocked providers covered signed-out unlicensed, licensed non-subscriber, active and past-due accounts, scope and origin restrictions, rate limits, expired proofs, duplicate requests, token rejection, OAuth and payment failures, retry leases, support alert retry, retention, re-registration and a separate control account. A transaction with a temporary restricted role proved the grants, wrong-lease denial, final purge and rollback.
 - Run `node --test neon/migrate.test.mjs` and `npm run test:neon -w apps/web` only with `KDECK_TEST_URL` pointing at disposable loopback PostgreSQL. Run `node --test apps/web/tests/maintenance.test.mjs release/validate.test.cjs` for the mocked scheduler and release gates.
 - With local Next running at localhost port 3000, `node apps/web/scripts/test-deletion-ui.mjs` passed in Chrome at 320 and 1024 pixels. It intercepts API calls and checks explicit confirmation, private receipt reload, pending charges, completion, overflow and automated accessibility.
-- On staging repeat the full flow with test mail, signed provider callbacks, OAuth grants, a paired phone and desktop during Live, an offline desktop and a restored backup. Confirm retries after provider failure, old credentials rejected, no inherited data after registration, support delivery and eventual expiry. Compare row counts for the test account and a control before confirmation, after disabling and after completion. Save only redacted results. No live rollout, real billing or physical-device validation is claimed.
+- On staging repeat the full flow with test mail, signed provider callbacks, OAuth grants, a paired phone and desktop during Live, an offline desktop and a restored backup. Confirm retries after provider failure, old credentials rejected, no inherited data after registration, support delivery and eventual expiry. Compare row counts for the test account and a control before confirmation, after disabling and after completion. Save only redacted results. The web deployment smoke tests above do not verify real billing or physical devices.
 
 See [Google Play account deletion](https://support.google.com/googleplay/android-developer/answer/13327111?hl=en), Paymob [authentication](https://developers.paymob.com/paymob-docs/developers/authentication-request-generate-auth-token-1), [intentions](https://developers.paymob.com/paymob-docs/intention-apis/create-intention), [subscription details](https://developers.paymob.com/paymob-docs/developers/subscription/subscription-actions/list-subscription-details) and [cancellation](https://developers.paymob.com/paymob-docs/developers/subscription/subscription-actions/cancel-subscription), [Kick OAuth](https://docs.kick.com/getting-started/generating-tokens-oauth2-flow) and [Cloudflare Cron Triggers](https://developers.cloudflare.com/workers/configuration/cron-triggers/).

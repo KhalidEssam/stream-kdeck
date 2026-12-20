@@ -1,10 +1,13 @@
 import { WebSocketGateway, OnGatewayConnection } from '@nestjs/websockets';
+import { runLocalControl } from '../command/local-controls';
 import { PairingService } from './pairing.service';
 import { PairedClient } from './paired-client';
 import { ScreenStreamService } from '../streaming/screen-stream.service';
 import { WebSocket } from 'ws';
 import { platform } from 'os';
 import {
+  allowsLocalMessage,
+  deckAccess,
   isActionEnabled,
   isPluginEnabled,
   releaseFeatures,
@@ -115,8 +118,10 @@ export class WsGateway implements OnGatewayConnection {
     });
     let account = this.licenseService.getUserId();
     this.licenseService.onClaimsChanged?.(() => {
+      this.credentials = undefined;
       const current = this.licenseService.getUserId();
-      const switched = account !== null && current !== account;
+      const switched = current !== account;
+      if (switched) this.pairing.cancelInvite();
       account = current;
       if (switched || !this.licenseService.canControl() ||
           [...this.clients].some(client => client.identity.accountId !== current)) {
@@ -157,9 +162,42 @@ export class WsGateway implements OnGatewayConnection {
     client.send(JSON.stringify(this.deckConfig()));
   }
 
+  private locked = false;
+
+  setLocked(locked: boolean) {
+    this.locked = locked;
+    if (locked) {
+      this.pairing.cancelInvite();
+      this.stopControls();
+    }
+  }
+
+  // Avoid decrypting the credential file for each trackpad movement.
+  private credentials?: { account: string | null; stored: boolean };
+  private hasCredentials() {
+    const account = this.licenseService.getUserId();
+    if (this.credentials?.account !== account) {
+      this.credentials = { account, stored: this.licenseService.hasRefreshToken() };
+    }
+    return this.credentials.stored;
+  }
+
+  get localMode() {
+    return !this.licenseService.getUserId() && !this.hasCredentials() && !this.licenseService.isLicensed();
+  }
+
+  private pairingIdentity() {
+    if (this.locked) return null;
+    return this.localMode ? this.pairing.localId : this.licenseService.getUserId();
+  }
+
+  private access(client: PairedClient) {
+    return this.locked ? 'blocked' : deckAccess(client.identity.accountId, this.pairing.localId,
+      this.licenseService.getUserId(), this.hasCredentials(), this.licenseService.canControl());
+  }
+
   private canSendData(client: PairedClient) {
-    return client.readyState === WebSocket.OPEN && this.licenseService.canControl() &&
-      client.identity.accountId === this.licenseService.getUserId();
+    return client.readyState === WebSocket.OPEN && this.access(client) === 'licensed';
   }
 
   private broadcastDeckConfig(): void {
@@ -172,7 +210,7 @@ export class WsGateway implements OnGatewayConnection {
   private broadcastLicenseStatus(): void {
     const payload = JSON.stringify(this.buildLicenseStatusMsg());
     this.clients.forEach((client) => {
-      if (client.readyState === WebSocket.OPEN) {
+      if (client.readyState === WebSocket.OPEN && client.identity.accountId === this.licenseService.getUserId()) {
         client.send(payload);
       }
     });
@@ -182,7 +220,7 @@ export class WsGateway implements OnGatewayConnection {
     const claims = this.licenseService.getClaims();
     return {
       type:             'LICENSE_STATUS',
-      licensed:         this.licenseService.canControl(),
+      licensed:         this.hasCredentials() && this.licenseService.canControl(),
       aiPro:            claims.ai_pro,
       creditsRemaining: claims.credits_remaining,
       creditQuota:      claims.credit_quota,
@@ -291,7 +329,7 @@ export class WsGateway implements OnGatewayConnection {
   }
 
   handleConnection(socket: WebSocket): void {
-    this.pairing.connect(socket, this.licenseService.getUserId(),
+    this.pairing.connect(socket, () => this.pairingIdentity(),
       client => this.connected(client),
       (client, raw) => this.receive(client, raw),
       client => {
@@ -333,18 +371,21 @@ export class WsGateway implements OnGatewayConnection {
   }
 
   private connected(client: PairedClient) {
-    if (client.identity.accountId !== this.licenseService.getUserId()) return client.close();
+    if (client.identity.accountId !== this.pairingIdentity()) return client.close();
+    const access = this.access(client);
     this.clients.add(client);
     const connected: ConnectedMessage = {
       type:         'CONNECTED',
       agentVersion: '0.1.0',
-      localObsStorage: releaseFeatures.obs,
+      access,
+      localObsStorage: access === 'licensed' && releaseFeatures.obs,
       platform:     platform() as 'darwin' | 'win32' | 'linux',
       userId:       this.licenseService.getUserId(),
     };
     client.send(JSON.stringify(connected));
+    if (access === 'local') return;
     this.sendLicenseStatus(client);
-    if (!this.licenseService.canControl()) return;
+    if (access !== 'licensed') return;
     this.sendDeckConfig(client);
     this.sendContextShortcuts(client);
     this.sendPackRegistry(client);
@@ -363,11 +404,33 @@ export class WsGateway implements OnGatewayConnection {
     console.log('[Agent] Mobile client connected');
   }
 
+  private async mouseInput(data: Extract<MobileMessage, { type: 'MOUSE_MOVE' | 'MOUSE_CLICK' | 'MOUSE_SCROLL' }>, client: PairedClient) {
+    try {
+      if (data.type === 'MOUSE_MOVE') await this.mouseService.moveMouse(data.dx, data.dy);
+      else if (data.type === 'MOUSE_CLICK') {
+        await this.mouseService.clickMouse(data.button, data.action);
+        if (data.button === 'left') this.dragOwner = data.action === 'down' ? client : undefined;
+      } else await this.mouseService.scrollMouse(data.dx, data.dy);
+    } catch { console.warn('[agent] Mouse input failed'); }
+  }
+
   private async receive(client: PairedClient, raw: string) {
     try {
-      if (client.identity.accountId !== this.licenseService.getUserId()) return client.close();
+      if (client.identity.accountId !== this.pairingIdentity()) return client.close();
       const data = JSON.parse(raw) as MobileMessage | LiveCommand;
-      if (!this.licenseService.canControl() && !['OPEN_ACTIVATION_DIALOG','REVALIDATE_LICENSE','GET_LICENSE_STATUS'].includes(data.type)) {
+      const access = this.access(client);
+      if (access === 'local') {
+        // The local protocol cannot dispatch paid actions, workflows, Live or cloud requests.
+        if (!allowsLocalMessage(data)) return;
+        if (data.type === 'LOCAL_CONTROL') {
+          let success = false;
+          try { await runLocalControl(data.control); success = true; } catch { /* report without leaking paths */ }
+          client.send(JSON.stringify({ type: 'ACTION_RESULT', buttonId: data.control, success }));
+          return;
+        }
+        return this.mouseInput(data, client);
+      }
+      if (access !== 'licensed' && !['OPEN_ACTIVATION_DIALOG','REVALIDATE_LICENSE','GET_LICENSE_STATUS'].includes(data.type)) {
         this.sendLicenseStatus(client);
         return;
       }
@@ -688,16 +751,7 @@ export class WsGateway implements OnGatewayConnection {
       }
 
       if (data.type === 'MOUSE_MOVE' || data.type === 'MOUSE_CLICK' || data.type === 'MOUSE_SCROLL') {
-        try {
-          if (data.type === 'MOUSE_MOVE') await this.mouseService.moveMouse(data.dx, data.dy);
-          else if (data.type === 'MOUSE_CLICK') {
-            await this.mouseService.clickMouse(data.button, data.action);
-            if (data.button === 'left') this.dragOwner = data.action === 'down' ? client : undefined;
-          } else await this.mouseService.scrollMouse(data.dx, data.dy);
-        } catch (error) {
-          console.warn('[agent] Mouse input failed');
-        }
-        return;
+        return this.mouseInput(data, client);
       }
 
       if (data.type === 'CONTEXT_PERMISSION_RESPONSE') {

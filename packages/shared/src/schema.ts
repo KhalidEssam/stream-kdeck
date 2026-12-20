@@ -235,7 +235,38 @@ export interface ActionResultMessage {
   error?: string;
 }
 
+// Local pairing is scoped to the desktop key. It never creates a cloud account or a license.
+export const localIdentity = (desktop: string) => 'local-' + desktop;
+export type DeckAccess = 'local' | 'licensed' | 'blocked';
+
+export function deckAccess(identity: string | null, desktopIdentity: string | null,
+  account: string | null, hasCredentials: boolean, verifiedLicense: boolean): DeckAccess {
+  if (!identity) return 'blocked';
+  if (identity === desktopIdentity) return !account && !hasCredentials && !verifiedLicense ? 'local' : 'blocked';
+  return identity === account && hasCredentials && verifiedLicense ? 'licensed' : 'blocked';
+}
+
+export const localControls = ['files', 'calculator', 'audio_prev', 'audio_play', 'audio_next',
+  'audio_vol_down', 'audio_mute', 'audio_vol_up'] as const;
+export type LocalControl = typeof localControls[number];
+export interface LocalControlMessage { type: 'LOCAL_CONTROL'; control: LocalControl }
+
+export function allowsLocalMessage(message: unknown): message is
+  LocalControlMessage | MouseMoveMessage | MouseClickMessage | MouseScrollMessage {
+  if (!message || typeof message !== 'object') return false;
+  const data = message as Record<string, unknown>;
+  switch (data.type) {
+    case 'LOCAL_CONTROL': return localControls.some(control => control === data.control);
+    case 'MOUSE_CLICK': return (data.button === 'left' || data.button === 'right' || data.button === 'middle')
+      && (data.action === 'click' || data.action === 'down' || data.action === 'up');
+    case 'MOUSE_MOVE':
+    case 'MOUSE_SCROLL': return [data.dx, data.dy].every(n => typeof n === 'number' && Number.isFinite(n) && Math.abs(n) <= 4096);
+    default: return false;
+  }
+}
+
 export interface ConnectedMessage {
+  access?: DeckAccess;
   type: 'CONNECTED';
   localObsStorage?: boolean;
   agentVersion: string;
@@ -573,6 +604,7 @@ export type AgentMessage =
   | UserContextCancelMessage;
 
 export type MobileMessage =
+  | LocalControlMessage
   | ButtonTapMessage
   | AddTileMessage
   | RemoveTileMessage

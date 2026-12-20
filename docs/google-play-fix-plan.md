@@ -1,12 +1,12 @@
 # KDeck · Google Play implementation plan
 
-**20 December 2026 · Phase 0 sign-offs pending, Phase 1A in progress, production on hold.** Finding IDs refer to the [submission audit](google-play-submission-audit.md). Check off work only after attaching evidence to the release record. Owners below are roles.
+**20 December 2026 · Phase 1B web deployed, Phase 2 in local testing, Google Play production on hold.** Finding IDs refer to the [submission audit](google-play-submission-audit.md). Check off work only after attaching evidence to the release record. Owners below are roles.
 
 ## Launch choice
 
-Recommend a **free download with usable local controls**. Give new users a small deck with app launch, media controls and trackpad on a paired desktop. Offer a clearly labeled interactive practice deck without a computer. Keep license sign-in for existing paid features. Leave new sales out of the Android flow. No card, countdown or fabricated license should be needed for free use.
+The approved launch model is a **free download with usable local controls**. Give new users a small deck with app launch, media controls and trackpad on a paired desktop. Offer a clearly labeled interactive practice deck without a computer. Keep license sign-in for existing paid features. Leave new sales out of the Android flow. No card, countdown or fabricated license should be needed for free use.
 
-This is a proposal. Play permits a licensed-only companion. If that is the business choice, skip the free entitlement work in Phase 2, state the account and license requirement before install and provide working access for reviewers. If the goal is to sell AI or digital unlocks inside Android, schedule a separate billing project before showing purchase controls. [Payments FAQ](https://support.google.com/googleplay/android-developer/answer/10281818?hl=en)
+If the goal is to sell AI or digital unlocks inside Android, schedule a separate billing project before showing purchase controls. [Payments FAQ](https://support.google.com/googleplay/android-developer/answer/10281818?hl=en)
 
 **Order** — start Phase 0 immediately. Run privacy remediation and access work in parallel against a shared feature list. Stabilize data flows before signing off policy copy. Complete hardening and a release build before closed testing. Begin developer verification and tester recruitment at the start.
 
@@ -52,7 +52,7 @@ Original acceptance criteria follow. Keep each open until the relevant release e
 
 ### 1B · One deletion service for every account
 
-See the [Phase 1B implementation and operations record](google-play-phase-1b.md). Phase 1A is checkpointed at `e78676f`. Egypt remains the intended market. Production is on hold.
+See the [Phase 1B implementation and operations record](google-play-phase-1b.md). Phase 1A is checkpointed at `e78676f`. Egypt remains the intended market. The web checkpoint is live on Cloudflare. Android production remains on hold.
 
 - [x] Implement shared public, dashboard and Android deletion entry points with fresh email proof, explicit confirmation and a private receipt.
 - [x] Implement immediate access revocation, retryable billing and OAuth cleanup, transactional purge and 90-day receipt retention. Rehearse on disposable PostgreSQL.
@@ -73,6 +73,15 @@ The original acceptance criteria remain open until the staging evidence is avail
 ## Phase 2 — Make first use and review repeatable
 
 **Product, desktop and mobile · A1, A3, R1**
+
+The [Phase 2 implementation and reviewer guide](google-play-phase-2.md) records the chosen access model, tests and remaining release work.
+
+- [x] Separate desktop-local and licensed identities. Limit local execution to fixed app launches, media keys and trackpad input. Exercise the boundary over a paired socket.
+- [x] Add free controls, optional practice, existing-account login, camera recovery and a purchase-free setup page locally.
+- [x] Rehearse ordinary password login and desktop activation for a non-staff review account on disposable PostgreSQL.
+- [ ] Verify signed compatible installers, publish the updated guide, provision isolated reviewer access and complete the independent walkthrough.
+
+The original acceptance criteria remain open until the release evidence is attached.
 
 - [ ] Define shared capabilities in `packages/shared/src/schema.ts`. Treat pairing identity, account status and paid rights as separate checks. Introduce an explicit device-local free identity if launching accountless. Preserve QR approval, account matching for paid mode and isolated free/paid storage. Never let missing or stale claims silently unlock a paid deck.
 - [ ] Apply capabilities in `apps/agent/src/main.ts`, `src/websocket/ws.gateway.ts`, `src/websocket/pairing.service.ts`, command handlers and cloud APIs. Stop forcing activation for a free desktop. Filter outgoing configuration and reject disallowed actions at execution, including nested workflows. Preserve existing paid licenses and test expiration and account switching.

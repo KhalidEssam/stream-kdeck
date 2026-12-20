@@ -47,7 +47,7 @@ it('persists the phone after desktop proof, renews nonces and rejects replay and
     const auth = JSON.parse(channel.open(proof));
     expect(auth.token).toBe(code?.token);
     expect(device.verified).toBe(false);
-    const connected = channel.seal('{"type":"CONNECTED"}');
+    const connected = channel.seal('{"type":"CONNECTED","userId":"user-abc"}');
     expect(device.receive(connected, send)).toContain('CONNECTED');
     expect(device.verified).toBe(true);
     expect(() => device.receive(connected, send)).toThrow();
@@ -72,4 +72,24 @@ it('removes indexed current-account desktop keys without removing another accoun
   await forgetDesktops('a');
   expect(storage.getItem('kdeck.phone.a.' + desktop)).toBeUndefined();
   expect(storage.getItem('kdeck.phone.b.' + desktop)).toBe('synthetic');
+});
+
+it('uses separate local credentials and rejects a paid response before saving a local key', () => {
+  const storage = require('expo-secure-store');
+  const key = 'kdeck.phone.local.' + desktop;
+  const pair = (response: object) => {
+    const client = new PhonePairing(true);
+    const send = jest.fn();
+    const challenge = randomBytes(16).toString('hex');
+    client.receive(hello(challenge), send, invite);
+    const { prefix, phone, proof } = JSON.parse(send.mock.calls[0][0]);
+    const channel = new PairedChannel(true, secret, phone, challenge, prefix);
+    expect(JSON.parse(channel.open(proof)).account).toBe('local-' + desktop);
+    client.receive(channel.seal(JSON.stringify({ type: 'CONNECTED', ...response })),send);
+  };
+  expect(() => pair({ userId: 'user-abc', access: 'licensed' })).toThrow();
+  expect(storage.getItem(key)).toBeUndefined();
+  pair({ userId: null, access: 'local' });
+  expect(storage.getItem(key)).toBeTruthy();
+  expect(storage.getItem(key)).not.toEqual(storage.getItem('kdeck.phone.user-abc.' + desktop));
 });

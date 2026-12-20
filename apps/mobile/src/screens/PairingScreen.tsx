@@ -10,6 +10,7 @@ import { ink } from '../theme';
 
 interface Props {
   error: string | null;
+  local?: boolean;
   address: string;
   onAddress: (address: string) => void;
   onConnect: () => void;
@@ -17,7 +18,7 @@ interface Props {
   onSwitchAccount: () => void;
 }
 
-export function PairingScreen({ error, address, onAddress, onConnect, onRetry, onSwitchAccount }: Props) {
+export function PairingScreen({ error, local, address, onAddress, onConnect, onRetry, onSwitchAccount }: Props) {
   return (
     <SafeAreaView style={styles.canvas}>
       <StatusBar style="light" />
@@ -47,9 +48,9 @@ export function PairingScreen({ error, address, onAddress, onConnect, onRetry, o
           <TouchableOpacity accessibilityRole="button" style={styles.primary} onPress={onConnect}>
             <Text style={styles.action}>Connect</Text>
           </TouchableOpacity>
-          {error && <TouchableOpacity accessibilityRole="button" onPress={onSwitchAccount} style={styles.secondary}>
-            <Text style={styles.action}>Switch account</Text>
-          </TouchableOpacity>}
+          <TouchableOpacity accessibilityRole="button" onPress={onSwitchAccount} style={styles.secondary}>
+            <Text style={styles.action}>{local ? 'Back to start' : 'Switch account'}</Text>
+          </TouchableOpacity>
           <AccountHelp />
         </ScrollView>
       </KeyboardAvoidingView>

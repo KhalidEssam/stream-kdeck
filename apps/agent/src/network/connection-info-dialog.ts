@@ -58,7 +58,7 @@ export function openConnectionInfoDialog(port: number, options: PairingOptions):
   });
 }
 
-function buildHtml(urls: string[], port: number, { pairing, showCode }: PairingOptions): string {
+function buildHtml(urls: string[], port: number, { pairing, showCode, local }: PairingOptions): string {
   const list = urls.length
     ? urls.map((url, index) => `
       <div class="url-row">
@@ -90,7 +90,7 @@ function buildHtml(urls: string[], port: number, { pairing, showCode }: PairingO
 <body>
   ${dialogBrand(port)}
   <h1>Connect your phone</h1>
-  <p>Open KDeck on the same Wi-Fi. Scan the code in the app to allow remote control and Live screen viewing.</p>
+  <p>Open KDeck on the same Wi-Fi. ${local ? 'Choose Free controls and scan to allow app launch, media keys and mouse control. For an existing license, first select Activate License from the tray.' : 'Sign in to the same account. Scan to allow remote control and Live screen viewing.'} Only pair a phone you trust.</p>
   <div class="pair">
     <img hidden id="qr" alt="One-time KDeck pairing code">
     <div>
