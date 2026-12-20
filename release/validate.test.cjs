@@ -13,7 +13,7 @@ const agent = { KDECK_API_URL: release.origin, KDECK_AGENT_UPDATE_CHANNEL: 'prev
 test('the candidate matches the web deployment, EAS identity and native Android package', () => {
   const worker = JSON.parse(readFileSync(join(__dirname, '../apps/web/wrangler.jsonc'), 'utf8'));
   assert.equal(worker.vars.NEXT_PUBLIC_SITE_URL, release.origin);
-  assert.equal(worker.routes[0].pattern, new URL(release.origin).hostname + '/*');
+  assert.deepEqual(worker.routes, [{ pattern: new URL(release.origin).hostname, custom_domain: true }]);
   const gradle = readFileSync(join(__dirname, '../apps/mobile/android/app/build.gradle'), 'utf8');
   assert.ok(gradle.includes("applicationId '" + release.androidPackage + "'"));
   assert.ok(gradle.includes('versionCode ' + config.android.versionCode));
