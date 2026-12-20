@@ -1,0 +1,15 @@
+import { requireSession } from '@/lib/auth/session';
+import { PasswordSetupForm } from '../dashboard/dashboard-actions';
+
+export default async function SetupPassword() {
+  const session = await requireSession();
+  return (
+    <main className="status-page">
+      <section className="status-card">
+        <h1>Set your password</h1>
+        <p>{session.user.email}</p>
+        <PasswordSetupForm required />
+      </section>
+    </main>
+  );
+}

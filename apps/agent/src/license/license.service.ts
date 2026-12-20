@@ -1,9 +1,11 @@
+import { apiUrl, agentRequest, BackendError } from '../backend';
 import { Injectable, OnApplicationBootstrap } from '@nestjs/common';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import WebSocket from 'ws';
 import { DeviceFingerprintService } from './device-fingerprint.service';
 import { SecureStorageService } from './secure-storage.service';
 
+const DEVICE_TOKEN = 'kdeck_device_session';
 const REFRESH_TOKEN_KEY = 'refresh_token';
 const CACHED_CLAIMS_KEY = 'cached_claims';
 const LICENSE_KEY_KEY = 'license_key';
@@ -43,7 +45,7 @@ export class LicenseActivationError extends Error {
 @Injectable()
 export class LicenseService implements OnApplicationBootstrap {
   private claims: LicenseClaims = { ...DEFAULT_CLAIMS };
-  private readonly supabase: SupabaseClient;
+  private readonly supabase?: SupabaseClient;
   private readonly claimsChangedCallbacks: Array<() => void> = [];
   private initialRefresh: Promise<void> | null = null;
 
@@ -51,7 +53,7 @@ export class LicenseService implements OnApplicationBootstrap {
     private readonly storage: SecureStorageService,
     private readonly fingerprint: DeviceFingerprintService,
   ) {
-    this.supabase = createClient(
+    if (!apiUrl()) this.supabase = createClient(
       process.env.SUPABASE_URL ?? '',
       process.env.SUPABASE_ANON_KEY ?? '',
       {
@@ -83,6 +85,24 @@ export class LicenseService implements OnApplicationBootstrap {
   }
 
   async refreshSession(): Promise<void> {
+    if (!this.supabase) {
+      const token = this.storage.get(DEVICE_TOKEN);
+      if (!token) {
+        if (!this.storage.get(LICENSE_KEY_KEY)) return;
+        await this.handleRefreshFailure('Device activation required');
+        return;
+      }
+      try {
+        const { claims } = await agentRequest<{claims:LicenseClaims}>('session',token);
+        this.cacheClaims(claims);
+      } catch (error) {
+        if (error instanceof BackendError && error.status === 401) {
+          this.storage.delete(DEVICE_TOKEN);
+          await this.handleRefreshFailure(error.message);
+        }
+      }
+      return;
+    }
     const refreshToken = this.storage.get(REFRESH_TOKEN_KEY);
     if (!refreshToken) {
       await this.reactivateWithStoredLicenseKey();
@@ -109,11 +129,26 @@ export class LicenseService implements OnApplicationBootstrap {
   }
 
   async activateWithLicenseKey(licenseKey: string): Promise<void> {
+    if (!this.supabase) {
+      try {
+        const {token, claims} = await agentRequest<{token:string; claims:LicenseClaims}>('activate', null, {
+          key:licenseKey.trim(),deviceFingerprint:this.fingerprint.getFingerprint(),deviceName:this.fingerprint.getDeviceName(),
+        });
+        this.storage.set(DEVICE_TOKEN,token);
+        this.storage.set(LICENSE_KEY_KEY,licenseKey.trim());
+        this.cacheClaims(claims);
+        return;
+      } catch (error) {
+        if (error instanceof BackendError) throw new LicenseActivationError(error.message as LicenseActivationErrorCode,error.status);
+        throw new LicenseActivationError('NETWORK_ERROR');
+      }
+    }
     const hashedToken = await this.requestActivationToken(licenseKey);
     await this.activateWithHashedToken(hashedToken, licenseKey);
   }
 
   async activateWithHashedToken(hashedToken: string, licenseKey?: string): Promise<void> {
+    if (!this.supabase) throw new LicenseActivationError('INVALID_KEY');
     const { data, error } = await this.supabase.auth.verifyOtp({
       token_hash: hashedToken,
       type: 'magiclink',
@@ -131,7 +166,7 @@ export class LicenseService implements OnApplicationBootstrap {
   }
 
   decrementCredit(): void {
-    // The ai-proxy Edge Function handles the authoritative DB write.
+    // The backend handles the authoritative DB write.
     // This only updates the local in-memory counter so the mobile gets
     // real-time feedback without waiting for a token refresh.
     if (this.claims.credits_remaining > 0) {
@@ -141,6 +176,11 @@ export class LicenseService implements OnApplicationBootstrap {
   }
 
   async clearTokens(): Promise<void> {
+    if (!this.supabase) {
+      const token = this.storage.get(DEVICE_TOKEN);
+      this.storage.delete(DEVICE_TOKEN);
+      if (token) void agentRequest('logout',token).catch(() => undefined);
+    }
     this.storage.delete(REFRESH_TOKEN_KEY);
     this.storage.delete(CACHED_CLAIMS_KEY);
     this.storage.delete(LICENSE_KEY_KEY);
@@ -149,10 +189,14 @@ export class LicenseService implements OnApplicationBootstrap {
   }
 
   hasRefreshToken(): boolean {
-    return !!this.storage.get(REFRESH_TOKEN_KEY) || !!this.storage.get(LICENSE_KEY_KEY);
+    return !!this.storage.get(this.supabase ? REFRESH_TOKEN_KEY : DEVICE_TOKEN) || !!this.storage.get(LICENSE_KEY_KEY);
   }
 
   async getAccessToken(): Promise<string | null> {
+    if (!this.supabase) {
+      if (!this.storage.get(DEVICE_TOKEN)) await this.refreshSession();
+      return this.storage.get(DEVICE_TOKEN);
+    }
     let { data } = await this.supabase.auth.getSession();
     if (!data.session) {
       await this.refreshSession();
@@ -166,6 +210,12 @@ export class LicenseService implements OnApplicationBootstrap {
   creditsRemaining(): number     { return this.claims.credits_remaining; }
   getClaims(): LicenseClaims     { return { ...this.claims }; }
   getUserId(): string | null     { return this.claims.sub.trim() || null; }
+
+  private cacheClaims(claims: LicenseClaims) {
+    this.claims = claims;
+    this.storage.set(CACHED_CLAIMS_KEY,JSON.stringify(claims));
+    this.notifyClaimsChanged();
+  }
 
   private loadCachedClaims(): void {
     const cached = this.storage.get(CACHED_CLAIMS_KEY);

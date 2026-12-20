@@ -48,7 +48,7 @@ export function RearrangeGrid({
   const [isDragging, setIsDragging] = useState(false);
 
   const flatListRef = useRef<FlatList<TileConfig[]>>(null);
-  const containerRef = useRef<View>(null);
+  const containerRef = useRef<React.ComponentRef<typeof View>>(null);
 
   // JS-thread refs accessed from gesture callbacks
   const localTilesRef = useRef<TileConfig[]>(tiles);

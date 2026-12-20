@@ -1,3 +1,4 @@
+import { ink } from '../theme';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   FlatList,
@@ -80,7 +81,7 @@ export function ContextStrip({
   const appTabLabel = msg?.appLabel ?? 'App';
 
   const renderGlobalTile = ({ item }: { item: TileConfig }) => (
-    <TouchableOpacity style={styles.tile} onPress={() => onTapGlobalTile(item)} activeOpacity={0.7}>
+    <TouchableOpacity accessibilityRole="button" style={styles.tile} onPress={() => onTapGlobalTile(item)} activeOpacity={0.7}>
       <Text style={styles.tileKeys} numberOfLines={1}>
         {item.action.kind === 'KEYSTROKE'
           ? item.action.keys.map(k => k.charAt(0).toUpperCase() + k.slice(1)).join('+')
@@ -91,7 +92,7 @@ export function ContextStrip({
   );
 
   const renderAppShortcut = ({ item }: { item: ContextShortcut }) => (
-    <TouchableOpacity style={styles.tile} onPress={() => onTapShortcut(item)} activeOpacity={0.7}>
+    <TouchableOpacity accessibilityRole="button" style={styles.tile} onPress={() => onTapShortcut(item)} activeOpacity={0.7}>
       <Text style={styles.tileKeys}>{item.keys.join('+')}</Text>
       <Text style={styles.tileLabel} numberOfLines={2}>{item.label}</Text>
     </TouchableOpacity>
@@ -117,6 +118,7 @@ export function ContextStrip({
         {/* Tab row */}
         <View style={styles.tabRow}>
           <TouchableOpacity
+            accessibilityRole="tab" accessibilityState={{ selected: activeTab === 'global' }}
             style={[styles.tab, activeTab === 'global' && styles.tabActive]}
             onPress={() => setActiveTab('global')}
             activeOpacity={0.75}
@@ -128,6 +130,7 @@ export function ContextStrip({
           </TouchableOpacity>
 
           <TouchableOpacity
+            accessibilityRole="tab" accessibilityState={{ selected: activeTab === 'app', disabled: !hasAppShortcuts }}
             style={[styles.tab, activeTab === 'app' && styles.tabActive, !hasAppShortcuts && styles.tabDisabled]}
             onPress={() => hasAppShortcuts && setActiveTab('app')}
             activeOpacity={hasAppShortcuts ? 0.75 : 1}
@@ -181,7 +184,7 @@ export function ContextStrip({
               value={addLabel}
               onChangeText={setAddLabel}
               placeholder="e.g. Push to Talk"
-              placeholderTextColor="#555"
+              placeholderTextColor={ink.muted}
             />
 
             <Text style={styles.formLabel}>Modifiers</Text>
@@ -206,7 +209,7 @@ export function ContextStrip({
               onChangeText={setAddKeyInput}
               onSubmitEditing={handleKeyInputSubmit}
               placeholder="e.g. M  then press return"
-              placeholderTextColor="#555"
+              placeholderTextColor={ink.muted}
               autoCapitalize="none"
             />
             {addKeys.length > 0 && (
@@ -228,12 +231,8 @@ export function ContextStrip({
 
 const styles = StyleSheet.create({
   strip: {
-    position:        'absolute',
-    bottom:          0,
-    left:            0,
-    right:           0,
-    height:          STRIP_HEIGHT,
-    backgroundColor: '#13132A',
+    height: STRIP_HEIGHT,
+    backgroundColor: ink.panel,
     borderTopWidth:  1,
     borderTopColor:  'rgba(91,79,232,0.4)',
     paddingBottom:   8,
@@ -249,18 +248,18 @@ const styles = StyleSheet.create({
   },
   tab: {
     paddingHorizontal: 10,
-    paddingVertical:   4,
+    minHeight: 40, justifyContent: 'center',
     position:          'relative',
   },
   tabActive: {},
   tabDisabled: { opacity: 0.35 },
   tabText: {
-    color:      '#6B6B8A',
-    fontSize:   11,
+    color: ink.muted,
+    fontSize:   13,
     fontWeight: '700',
   },
-  tabTextActive:   { color: '#FFFFFF' },
-  tabTextDisabled: { color: '#6B6B8A' },
+  tabTextActive:   { color: ink.text },
+  tabTextDisabled: { color: ink.muted },
   tabIndicator: {
     position:        'absolute',
     bottom:          0,
@@ -268,68 +267,68 @@ const styles = StyleSheet.create({
     right:           10,
     height:          2,
     borderRadius:    1,
-    backgroundColor: '#5B4FE8',
+    backgroundColor: ink.violet,
   },
 
   // Tiles
   list:  { paddingHorizontal: 10, gap: 6 },
   tile: {
     width:           72,
-    backgroundColor: '#1E1E35',
+    backgroundColor: ink.key,
     borderRadius:    10,
     alignItems:      'center',
     justifyContent:  'center',
     paddingHorizontal: 4,
-    paddingVertical: 8,
-    gap:             4,
+    paddingVertical: 4,
+    gap:             2,
     minHeight:       62,
   },
-  addTile:     { borderWidth: 1, borderColor: '#2A2A4A', borderStyle: 'dashed' },
-  addTileIcon: { color: '#4A4A7A', fontSize: 20 },
-  tileKeys:    { color: '#5B4FE8', fontSize: 9, fontWeight: '700', textAlign: 'center' },
-  tileLabel:   { color: '#CCCCEE', fontSize: 10, textAlign: 'center' },
+  addTile:     { borderWidth: 1, borderColor: ink.line, borderStyle: 'dashed' },
+  addTileIcon: { color: ink.muted, fontSize: 20 },
+  tileKeys:    { color: ink.lavender, fontSize: 11, fontWeight: '700', textAlign: 'center' },
+  tileLabel:   { color: ink.body, fontSize: 11, textAlign: 'center' },
 
   // Add-shortcut form
   formBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.7)', justifyContent: 'flex-end' },
   formSheet: {
-    backgroundColor:     '#1A1A2E',
+    backgroundColor: ink.panel,
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
     padding:             24,
     paddingBottom:       40,
   },
-  formTitle:    { color: '#FFFFFF', fontSize: 16, fontWeight: '700', marginBottom: 16 },
-  formLabel:    { color: '#8888AA', fontSize: 12, fontWeight: '600', marginBottom: 6, marginTop: 12 },
+  formTitle:    { color: ink.text, fontSize: 16, fontWeight: '700', marginBottom: 16 },
+  formLabel:    { color: ink.muted, fontSize: 12, fontWeight: '600', marginBottom: 6, marginTop: 12 },
   formInput: {
-    backgroundColor: '#0F0F1E',
+    backgroundColor: ink.canvas,
     borderRadius:    8,
     padding:         12,
-    color:           '#FFFFFF',
+    color: ink.text,
     fontSize:        14,
     borderWidth:     1,
-    borderColor:     '#2A2A4A',
+    borderColor: ink.line,
   },
   modifierRow:        { flexDirection: 'row', gap: 8 },
   modifierChip: {
     paddingHorizontal: 12,
     paddingVertical:   8,
     borderRadius:      8,
-    backgroundColor:   '#0F0F1E',
+    backgroundColor: ink.canvas,
     borderWidth:       1,
-    borderColor:       '#2A2A4A',
+    borderColor: ink.line,
   },
-  modifierChipActive: { backgroundColor: '#5B4FE8', borderColor: '#5B4FE8' },
-  modifierText:       { color: '#8888AA', fontSize: 13, fontWeight: '600' },
-  modifierTextActive: { color: '#FFFFFF' },
-  keysPreview:  { color: '#5B4FE8', fontSize: 12, marginTop: 6 },
+  modifierChipActive: { backgroundColor: ink.violet, borderColor: ink.lavender },
+  modifierText:       { color: ink.muted, fontSize: 13, fontWeight: '600' },
+  modifierTextActive: { color: ink.text },
+  keysPreview:  { color: ink.lavender, fontSize: 12, marginTop: 6 },
   saveButton: {
-    backgroundColor: '#5B4FE8',
+    backgroundColor: ink.violet,
     borderRadius:    10,
     paddingVertical: 14,
     alignItems:      'center',
     marginTop:       20,
   },
-  saveButtonText:   { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
+  saveButtonText:   { color: ink.text, fontSize: 15, fontWeight: '700' },
   cancelButton:     { alignItems: 'center', paddingVertical: 12 },
-  cancelButtonText: { color: '#6B6B8A', fontSize: 14 },
+  cancelButtonText: { color: ink.muted, fontSize: 14 },
 });

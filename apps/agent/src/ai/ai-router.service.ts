@@ -1,3 +1,4 @@
+import { apiUrl, agentRequest, BackendError } from '../backend';
 import { Injectable } from '@nestjs/common';
 import { LicenseService } from '../license/license.service';
 
@@ -15,6 +16,14 @@ export class AiRouterService {
       throw new Error('Not authenticated. Activate your license first.');
     }
 
+    if (apiUrl()) {
+      try {
+        return (await agentRequest<{text:string}>('ai',accessToken,{prompt,context})).text;
+      } catch (error) {
+        if (error instanceof BackendError && error.status === 402) throw new AiQuotaError();
+        throw error;
+      }
+    }
     const supabaseUrl = process.env.SUPABASE_URL ?? '';
     if (!supabaseUrl) {
       throw new Error('SUPABASE_URL not configured.');

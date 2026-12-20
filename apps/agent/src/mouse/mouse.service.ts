@@ -1,42 +1,53 @@
 import { Injectable } from '@nestjs/common';
-import { mouse, Button, Point } from '@nut-tree-fork/nut-js';
+import * as robot from '@jitsi/robotjs';
+import { requireInputAccess } from '../input/accessibility';
 
 const MAX_DELTA = 200;
-const clamp = (v: number) => Math.max(-MAX_DELTA, Math.min(MAX_DELTA, v));
+function clamp(value: number): number {
+  if (!Number.isFinite(value)) throw new Error('Invalid mouse delta');
+  return Math.max(-MAX_DELTA, Math.min(MAX_DELTA, Math.round(value)));
+}
 
 @Injectable()
 export class MouseService {
+  private leftHeld = false;
+
+  constructor() {
+    // Avoid RobotJS's synchronous sleep on every trackpad motion.
+    robot.setMouseDelay(0);
+  }
+
   async moveMouse(dx: number, dy: number): Promise<void> {
-    const cdx = clamp(Math.round(dx));
-    const cdy = clamp(Math.round(dy));
-    if (cdx === 0 && cdy === 0) return;
-    const pos = await mouse.getPosition();
-    await mouse.setPosition(new Point(pos.x + cdx, pos.y + cdy));
+    const x = clamp(dx);
+    const y = clamp(dy);
+    if (!x && !y) return;
+    requireInputAccess();
+    const pos = robot.getMousePos();
+    // macOS distinguishes a drag from ordinary movement while the button is down.
+    if (this.leftHeld) robot.dragMouse(pos.x + x, pos.y + y);
+    else robot.moveMouse(pos.x + x, pos.y + y);
   }
 
   async clickMouse(
     button: 'left' | 'right' | 'middle',
     action: 'click' | 'down' | 'up',
   ): Promise<void> {
-    const btn =
-      button === 'left'   ? Button.LEFT  :
-      button === 'right'  ? Button.RIGHT :
-                            Button.MIDDLE;
-
-    if (action === 'click')        await mouse.click(btn);
-    else if (action === 'down')    await mouse.pressButton(btn);
-    else if (action === 'up')      await mouse.releaseButton(btn);
+    if (button !== 'left' && button !== 'right' && button !== 'middle') {
+      throw new Error('Unknown mouse button');
+    }
+    requireInputAccess();
+    if (action === 'click') robot.mouseClick(button);
+    else if (action === 'down' || action === 'up') robot.mouseToggle(action, button);
     else throw new Error(`Unknown mouse action: "${action as string}"`);
+    if (button === 'left') this.leftHeld = action === 'down';
   }
 
   async scrollMouse(dx: number, dy: number): Promise<void> {
-    const cdx = clamp(Math.round(dx));
-    const cdy = clamp(Math.round(dy));
-
-    if (cdy < 0) await mouse.scrollUp(Math.abs(cdy));
-    else if (cdy > 0) await mouse.scrollDown(cdy);
-
-    if (cdx < 0) await mouse.scrollLeft(Math.abs(cdx));
-    else if (cdx > 0) await mouse.scrollRight(cdx);
+    const x = clamp(dx);
+    const y = clamp(dy);
+    // The trackpad sends positive Y for down. RobotJS uses positive Y for up.
+    if (!x && !y) return;
+    requireInputAccess();
+    robot.scrollMouse(x, y ? -y : 0);
   }
 }

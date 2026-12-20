@@ -1,3 +1,4 @@
+import { ink } from '../theme';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
@@ -21,7 +22,7 @@ interface Props {
 
 export function UserContextSheet({ visible, title, prompt, onSubmit, onCancel }: Props) {
   const [text, setText] = useState('');
-  const inputRef = useRef<TextInput>(null);
+  const inputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
 
   useEffect(() => {
     if (!visible) return;
@@ -90,11 +91,11 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   backdrop: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(0,0,0,0.55)',
   },
   sheet: {
-    backgroundColor: '#1A1A2E',
+    backgroundColor: ink.panel,
     borderTopLeftRadius: 18,
     borderTopRightRadius: 18,
     padding: 20,
@@ -111,7 +112,7 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   title: {
-    color: '#FFFFFF',
+    color: ink.text,
     fontSize: 16,
     fontWeight: '700',
     marginBottom: 6,
@@ -124,7 +125,7 @@ const styles = StyleSheet.create({
   },
   input: {
     backgroundColor: '#0D0D1E',
-    color: '#FFFFFF',
+    color: ink.text,
     borderRadius: 8,
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.12)',
@@ -145,7 +146,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   cancelText: {
-    color: '#AAAACC',
+    color: ink.body,
     fontSize: 15,
     fontWeight: '600',
   },
@@ -153,14 +154,14 @@ const styles = StyleSheet.create({
     flex: 2,
     paddingVertical: 14,
     borderRadius: 8,
-    backgroundColor: '#5B4FE8',
+    backgroundColor: ink.violet,
     alignItems: 'center',
   },
   submitDisabled: {
     backgroundColor: 'rgba(91,79,232,0.3)',
   },
   submitText: {
-    color: '#FFFFFF',
+    color: ink.text,
     fontSize: 15,
     fontWeight: '700',
   },

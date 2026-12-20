@@ -1,3 +1,4 @@
+import { apiUrl, agentRequest } from '../backend';
 import { Injectable } from '@nestjs/common';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { Pack, PackTool, PackCategory, ToolContextRequirement } from '@control-surface/shared';
@@ -35,12 +36,12 @@ interface RawPack {
 
 @Injectable()
 export class PackRegistryService {
-  private readonly supabase: SupabaseClient;
+  private readonly supabase?: SupabaseClient;
   private packs: Pack[] = [];
   private toolsById = new Map<string, PackTool>();
 
   constructor() {
-    this.supabase = createClient(
+    if (!apiUrl()) this.supabase = createClient(
       process.env.SUPABASE_URL ?? '',
       process.env.SUPABASE_ANON_KEY ?? '',
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -50,7 +51,9 @@ export class PackRegistryService {
 
   async load(): Promise<void> {
     try {
-      const { data, error } = await this.supabase
+      const { data, error } = !this.supabase
+        ? { data: await agentRequest<RawPack[]>('packs'), error: null }
+        : await this.supabase
         .from('packs')
         .select('*, pack_tools(*)')
         .lte('pack_tools.phase', AGENT_CAPABILITY);

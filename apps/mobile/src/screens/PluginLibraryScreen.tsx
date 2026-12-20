@@ -1,3 +1,4 @@
+import { ink } from '../theme';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -137,6 +138,9 @@ export function PluginLibraryScreen({ visible, wsService, onDismiss, onOpenDetai
           <Text style={styles.cardMeta} numberOfLines={1}>{item.category} / {item.publisher}</Text>
         </View>
         <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel={`${installed ? 'Open' : 'Install'} ${item.name}`}
+          accessibilityState={{ busy: pending }}
           style={[styles.ctaBtn, installed ? styles.ctaBtnInstalled : styles.ctaBtnAvailable]}
           onPress={(event) => {
             event.stopPropagation();
@@ -147,7 +151,7 @@ export function PluginLibraryScreen({ visible, wsService, onDismiss, onOpenDetai
           activeOpacity={0.78}
         >
           {pending ? (
-            <ActivityIndicator size="small" color="#FFFFFF" />
+            <ActivityIndicator size="small" color={ink.text} />
           ) : (
             <Text style={styles.ctaBtnText}>{installed ? 'Open' : 'Install'}</Text>
           )}
@@ -168,8 +172,9 @@ export function PluginLibraryScreen({ visible, wsService, onDismiss, onOpenDetai
 
         <TextInput
           style={styles.search}
+          accessibilityLabel="Search plugins"
           placeholder="Search plugins"
-          placeholderTextColor="#6B6B8A"
+          placeholderTextColor={ink.muted}
           value={query}
           onChangeText={setQuery}
           autoCapitalize="none"
@@ -178,6 +183,7 @@ export function PluginLibraryScreen({ visible, wsService, onDismiss, onOpenDetai
 
         <View style={styles.chips}>
           <TouchableOpacity
+            accessibilityRole="button" accessibilityState={{ selected: !category }}
             style={[styles.chip, !category && styles.chipActive]}
             onPress={() => setCategory(null)}
             activeOpacity={0.78}
@@ -187,6 +193,7 @@ export function PluginLibraryScreen({ visible, wsService, onDismiss, onOpenDetai
           {categories.map((item) => (
             <TouchableOpacity
               key={item}
+              accessibilityRole="button" accessibilityState={{ selected: category === item }}
               style={[styles.chip, category === item && styles.chipActive]}
               onPress={() => setCategory(category === item ? null : item)}
               activeOpacity={0.78}
@@ -217,33 +224,34 @@ export function PluginLibraryScreen({ visible, wsService, onDismiss, onOpenDetai
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#0F0F14' },
+  container: { flex: 1, backgroundColor: ink.canvas },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 16,
     paddingVertical: 12,
   },
-  title: { color: '#FFFFFF', fontSize: 20, fontWeight: '800', flex: 1 },
-  doneBtn: { backgroundColor: '#2A2A4A', borderRadius: 8, paddingHorizontal: 14, paddingVertical: 7 },
-  doneBtnText: { color: '#FFFFFF', fontWeight: '700', fontSize: 14 },
+  title: { color: ink.text, fontSize: 20, fontWeight: '800', flex: 1 },
+  doneBtn: { minHeight: 44, justifyContent: 'center', backgroundColor: ink.key, borderRadius: 8, paddingHorizontal: 14, paddingVertical: 7 },
+  doneBtnText: { color: ink.text, fontWeight: '700', fontSize: 14 },
   search: {
+    minHeight: 48,
     marginHorizontal: 12,
     marginBottom: 10,
     borderRadius: 10,
-    backgroundColor: '#1A1A2E',
+    backgroundColor: ink.panel,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
-    color: '#FFFFFF',
+    borderColor: ink.field,
+    color: ink.text,
     fontSize: 14,
     paddingHorizontal: 14,
     paddingVertical: 10,
   },
   chips: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: 12, gap: 8, marginBottom: 10 },
-  chip: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 8, backgroundColor: '#1A1A2E' },
-  chipActive: { backgroundColor: '#5B4FE8' },
-  chipText: { color: '#8A8AAA', fontSize: 12, fontWeight: '700' },
-  chipTextActive: { color: '#FFFFFF' },
+  chip: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 12, paddingVertical: 7, borderRadius: 8, backgroundColor: ink.panel },
+  chipActive: { backgroundColor: ink.violet },
+  chipText: { color: ink.muted, fontSize: 12, fontWeight: '700' },
+  chipTextActive: { color: ink.text },
   errorBanner: {
     marginHorizontal: 12,
     marginBottom: 10,
@@ -254,12 +262,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 9,
   },
-  errorText: { color: '#FF8A9A', fontSize: 12, fontWeight: '700', lineHeight: 17 },
+  errorText: { color: ink.danger, fontSize: 12, fontWeight: '700', lineHeight: 17 },
   list: { paddingHorizontal: 12, paddingBottom: 32 },
   card: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#1A1A2E',
+    backgroundColor: ink.panel,
     borderRadius: 8,
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.07)',
@@ -268,14 +276,14 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   iconBox: { width: 44, height: 44, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
-  iconText: { color: '#FFFFFF', fontWeight: '800', fontSize: 14 },
+  iconText: { color: ink.text, fontWeight: '800', fontSize: 14 },
   cardBody: { flex: 1 },
-  cardName: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
-  cardDesc: { color: '#8A8AAA', fontSize: 12, lineHeight: 17, marginTop: 2 },
-  cardMeta: { color: '#5E5E78', fontSize: 11, fontWeight: '700', marginTop: 4 },
-  ctaBtn: { minWidth: 72, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 8, alignItems: 'center' },
-  ctaBtnAvailable: { backgroundColor: '#5B4FE8' },
-  ctaBtnInstalled: { backgroundColor: '#2A2A4A' },
-  ctaBtnText: { color: '#FFFFFF', fontWeight: '800', fontSize: 12 },
-  empty: { color: '#6B6B8A', textAlign: 'center', marginTop: 42, fontSize: 14 },
+  cardName: { color: ink.text, fontSize: 15, fontWeight: '700' },
+  cardDesc: { color: ink.muted, fontSize: 12, lineHeight: 17, marginTop: 2 },
+  cardMeta: { color: ink.muted, fontSize: 11, fontWeight: '700', marginTop: 4 },
+  ctaBtn: { minHeight: 44, justifyContent: 'center', minWidth: 72, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 8, alignItems: 'center' },
+  ctaBtnAvailable: { backgroundColor: ink.violet },
+  ctaBtnInstalled: { backgroundColor: ink.key },
+  ctaBtnText: { color: ink.text, fontWeight: '800', fontSize: 12 },
+  empty: { color: ink.muted, textAlign: 'center', marginTop: 42, fontSize: 14 },
 });

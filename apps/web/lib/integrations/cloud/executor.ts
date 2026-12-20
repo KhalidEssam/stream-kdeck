@@ -1,4 +1,4 @@
-import { getSupabaseAdmin } from '../../supabase-admin';
+import { sql } from '../../db';
 import {
   CatalogPlugin,
   CatalogTool,
@@ -123,22 +123,11 @@ async function recordCloudActionRun(
   actionId: string,
   result: CloudActionResult & { providerRequestId?: string; safeResult?: Record<string, unknown> },
 ): Promise<void> {
-  const supabase = getSupabaseAdmin();
-  const { error } = await supabase.from('integration_action_runs').insert({
-    user_id: userId,
-    plugin_id: pluginId,
-    tool_id: toolId,
-    action_id: actionId,
-    execution_mode: 'cloud',
-    status: result.success ? 'success' : 'error',
-    provider_request_id: result.providerRequestId ?? null,
-    safe_result: result.safeResult ?? {},
-    error_code: result.success ? null : result.error ?? 'CLOUD_ACTION_FAILED',
-  });
-
-  if (error) {
-    console.warn('[web] Failed to record cloud action run', error.message);
-  }
+  await sql`INSERT INTO kdeck.integration_action_runs (user_id,plugin_id,tool_id,action_id,status,
+    provider_request_id,safe_result,error_code) VALUES (${userId},${pluginId},${toolId},${actionId},
+    ${result.success ? 'success' : 'error'},${result.providerRequestId},${result.safeResult ?? {}},
+    ${result.success ? null : result.error ?? 'CLOUD_ACTION_FAILED'})`
+    .catch(() => console.warn('[web] Failed to record cloud action run'));
 }
 
 function validateParams(params: Record<string, unknown>, schema: Record<string, unknown>): string | null {

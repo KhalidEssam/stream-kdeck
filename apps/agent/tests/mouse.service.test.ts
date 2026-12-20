@@ -1,107 +1,81 @@
-import { Test } from '@nestjs/testing';
+import * as robot from '@jitsi/robotjs';
 import { MouseService } from '../src/mouse/mouse.service';
 
-jest.mock('@nut-tree-fork/nut-js', () => ({
-  mouse: {
-    getPosition: jest.fn().mockResolvedValue({ x: 100, y: 200 }),
-    setPosition: jest.fn().mockResolvedValue(undefined),
-    click:         jest.fn().mockResolvedValue(undefined),
-    pressButton:   jest.fn().mockResolvedValue(undefined),
-    releaseButton: jest.fn().mockResolvedValue(undefined),
-    scrollUp:    jest.fn().mockResolvedValue(undefined),
-    scrollDown:  jest.fn().mockResolvedValue(undefined),
-    scrollLeft:  jest.fn().mockResolvedValue(undefined),
-    scrollRight: jest.fn().mockResolvedValue(undefined),
-  },
-  Button: { LEFT: 'LEFT', RIGHT: 'RIGHT', MIDDLE: 'MIDDLE' },
-  Point:  jest.fn().mockImplementation((x: number, y: number) => ({ x, y })),
+jest.mock('@jitsi/robotjs', () => ({
+  setMouseDelay: jest.fn(),
+  getMousePos: jest.fn(() => ({ x: 100, y: 200 })),
+  moveMouse: jest.fn(),
+  dragMouse: jest.fn(),
+  mouseClick: jest.fn(),
+  mouseToggle: jest.fn(),
+  scrollMouse: jest.fn(),
 }));
-
-import { mouse, Button, Point } from '@nut-tree-fork/nut-js';
-const mockedMouse = mouse as jest.Mocked<typeof mouse>;
-const MockedPoint = Point as jest.MockedClass<typeof Point>;
 
 describe('MouseService', () => {
   let service: MouseService;
 
-  beforeEach(async () => {
+  beforeEach(() => {
     jest.clearAllMocks();
-    const module = await Test.createTestingModule({
-      providers: [MouseService],
-    }).compile();
-    service = module.get(MouseService);
+    service = new MouseService();
   });
 
-  describe('moveMouse', () => {
-    it('applies delta to current position and calls setPosition', async () => {
-      await service.moveMouse(10, -5);
-      expect(mockedMouse.getPosition).toHaveBeenCalled();
-      expect(MockedPoint).toHaveBeenCalledWith(110, 195);
-      expect(mockedMouse.setPosition).toHaveBeenCalledWith({ x: 110, y: 195 });
-    });
-
-    it('does nothing when both deltas are zero', async () => {
-      await service.moveMouse(0, 0);
-      expect(mockedMouse.setPosition).not.toHaveBeenCalled();
-    });
+  it('moves relative to the current position without a blocking mouse delay', async () => {
+    await service.moveMouse(10, -5);
+    expect(robot.setMouseDelay).toHaveBeenCalledWith(0);
+    expect(robot.getMousePos).toHaveBeenCalled();
+    expect(robot.moveMouse).toHaveBeenCalledWith(110, 195);
   });
 
-  describe('clickMouse', () => {
-    it('calls mouse.click with Button.LEFT for left click action', async () => {
-      await service.clickMouse('left', 'click');
-      expect(mockedMouse.click).toHaveBeenCalledWith(Button.LEFT);
-    });
-
-    it('calls mouse.pressButton with Button.RIGHT for right down action', async () => {
-      await service.clickMouse('right', 'down');
-      expect(mockedMouse.pressButton).toHaveBeenCalledWith(Button.RIGHT);
-    });
-
-    it('calls mouse.releaseButton with Button.LEFT for left up action', async () => {
-      await service.clickMouse('left', 'up');
-      expect(mockedMouse.releaseButton).toHaveBeenCalledWith(Button.LEFT);
-    });
-
-    it('calls mouse.click with Button.MIDDLE for middle click action', async () => {
-      await service.clickMouse('middle', 'click');
-      expect(mockedMouse.click).toHaveBeenCalledWith(Button.MIDDLE);
-    });
+  it('drags during a left hold and resumes ordinary movement on release', async () => {
+    await service.clickMouse('left', 'down');
+    await service.moveMouse(3, -2);
+    expect(robot.dragMouse).toHaveBeenCalledWith(103, 198);
+    expect(robot.moveMouse).not.toHaveBeenCalled();
+    await service.clickMouse('left', 'up');
+    await service.moveMouse(6, 4);
+    expect(robot.moveMouse).toHaveBeenCalledWith(106, 204);
   });
 
-  describe('scrollMouse', () => {
-    it('scrolls up when dy is negative', async () => {
-      await service.scrollMouse(0, -3);
-      expect(mockedMouse.scrollUp).toHaveBeenCalledWith(3);
-      expect(mockedMouse.scrollDown).not.toHaveBeenCalled();
-    });
+  it('clamps motion and supports negative display coordinates', async () => {
+    await service.moveMouse(-800, 300);
+    expect(robot.moveMouse).toHaveBeenCalledWith(-100, 400);
+  });
 
-    it('scrolls down when dy is positive', async () => {
-      await service.scrollMouse(0, 4);
-      expect(mockedMouse.scrollDown).toHaveBeenCalledWith(4);
-    });
+  it('ignores zero deltas after rounding', async () => {
+    await service.moveMouse(0, 0);
+    await service.scrollMouse(0.2, -0.1);
+    expect(robot.getMousePos).not.toHaveBeenCalled();
+    expect(robot.moveMouse).not.toHaveBeenCalled();
+    expect(robot.scrollMouse).not.toHaveBeenCalled();
+  });
 
-    it('scrolls left when dx is negative', async () => {
-      await service.scrollMouse(-2, 0);
-      expect(mockedMouse.scrollLeft).toHaveBeenCalledWith(2);
-    });
+  it.each(['left', 'middle', 'right'] as const)('clicks and holds the %s button', async button => {
+    await service.clickMouse(button, 'click');
+    expect(robot.mouseClick).toHaveBeenCalledWith(button);
+    await service.clickMouse(button, 'down');
+    await service.clickMouse(button, 'up');
+    expect(robot.mouseToggle).toHaveBeenNthCalledWith(1, 'down', button);
+    expect(robot.mouseToggle).toHaveBeenNthCalledWith(2, 'up', button);
+  });
 
-    it('scrolls right when dx is positive', async () => {
-      await service.scrollMouse(5, 0);
-      expect(mockedMouse.scrollRight).toHaveBeenCalledWith(5);
-    });
+  it.each([
+    [0, -3, 0, 3],
+    [0, 4, 0, -4],
+    [-2, 0, -2, 0],
+    [5, 0, 5, 0],
+    [3, -2, 3, 2],
+    [-300, 500, -200, -200],
+  ])('scrolls by (%i, %i) with the trackpad axis conventions', async (dx, dy, x, y) => {
+    await service.scrollMouse(dx, dy);
+    expect(robot.scrollMouse).toHaveBeenCalledWith(x, y);
+  });
 
-    it('scrolls both axes when both deltas are non-zero', async () => {
-      await service.scrollMouse(3, -2);
-      expect(mockedMouse.scrollRight).toHaveBeenCalledWith(3);
-      expect(mockedMouse.scrollUp).toHaveBeenCalledWith(2);
-    });
-
-    it('does nothing when both deltas are zero', async () => {
-      await service.scrollMouse(0, 0);
-      expect(mockedMouse.scrollUp).not.toHaveBeenCalled();
-      expect(mockedMouse.scrollDown).not.toHaveBeenCalled();
-      expect(mockedMouse.scrollLeft).not.toHaveBeenCalled();
-      expect(mockedMouse.scrollRight).not.toHaveBeenCalled();
-    });
+  it('keeps invalid input away from native calls', async () => {
+    await expect(service.moveMouse(NaN, 0)).rejects.toThrow();
+    await expect(service.scrollMouse(0, Infinity)).rejects.toThrow();
+    await expect(service.clickMouse('invalid' as 'left', 'down')).rejects.toThrow();
+    expect(robot.moveMouse).not.toHaveBeenCalled();
+    expect(robot.scrollMouse).not.toHaveBeenCalled();
+    expect(robot.mouseToggle).not.toHaveBeenCalled();
   });
 });

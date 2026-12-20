@@ -2,8 +2,7 @@ import crypto from 'crypto';
 import { getEnv } from './env';
 import { sendLicenseEmail } from './mail';
 import { getPlanConfig, PlanId } from './plans';
-import { getSupabaseAdmin } from './supabase-admin';
-import { findAuthUserByEmail } from './supabase-users';
+import { sql, ensureAccount, findAuthUserByEmail } from './db';
 
 interface ProvisionInput {
   email: string;
@@ -30,15 +29,8 @@ export async function getUserLicenseByEmail(
 export async function getUserLicenseByUserId(
   userId: string,
 ): Promise<UserLicenseSummary | null> {
-  const supabase = getSupabaseAdmin();
-  const { data } = await supabase
-    .from('licenses')
-    .select('paymob_order_id, plan_id')
-    .eq('user_id', userId)
-    .neq('status', 'revoked')
-    .order('created_at', { ascending: true })
-    .limit(1)
-    .maybeSingle();
+  const [data] = await sql`SELECT paymob_order_id, plan_id FROM kdeck.licenses
+    WHERE user_id = ${userId} AND status <> 'revoked' ORDER BY created_at LIMIT 1`;
 
   if (!data) return null;
   return {
@@ -48,16 +40,10 @@ export async function getUserLicenseByUserId(
 }
 
 export async function provisionPaidOrder(input: ProvisionInput): Promise<{ status: 'created' | 'already_processed' }> {
-  const supabase = getSupabaseAdmin();
   const plan = await getPlanConfig(input.plan);
 
   // Idempotency: order already produced a license row
-  const { data: existingByOrder, error: existingError } = await supabase
-    .from('licenses')
-    .select('id, user_id')
-    .eq('paymob_order_id', input.paymobOrderId)
-    .maybeSingle();
-  if (existingError) throw existingError;
+  const [existingByOrder] = await sql`SELECT id, user_id FROM kdeck.licenses WHERE paymob_order_id = ${input.paymobOrderId}`;
 
   if (existingByOrder) {
     if (plan.includesAiPro) {
@@ -75,25 +61,12 @@ export async function provisionPaidOrder(input: ProvisionInput): Promise<{ statu
 
   // Idempotency for upgrade orders (no license row expected): check subscriptions table
   if (plan.includesAiPro) {
-    const { data: existingSub } = await supabase
-      .from('subscriptions')
-      .select('id')
-      .eq('paymob_order_id', input.paymobOrderId)
-      .maybeSingle();
+    const [existingSub] = await sql`SELECT id FROM kdeck.subscriptions WHERE paymob_order_id = ${input.paymobOrderId}`;
     if (existingSub) return { status: 'already_processed' };
   }
 
-  const userId = await ensureUser(input.email, input.plan);
-
-  // Check if user already has a license — if so this is an upgrade, not a first purchase
-  const { data: existingLicenseRow } = await supabase
-    .from('licenses')
-    .select('paymob_order_id, plan_id')
-    .eq('user_id', userId)
-    .neq('status', 'revoked')
-    .order('created_at', { ascending: true })
-    .limit(1)
-    .maybeSingle();
+  const userId = await ensureAccount(input.email);
+  const existingLicenseRow = await getUserLicenseByUserId(userId);
 
   const isUpgrade = plan.includesAiPro && !!existingLicenseRow;
 
@@ -108,8 +81,8 @@ export async function provisionPaidOrder(input: ProvisionInput): Promise<{ statu
     // Email the user their original key so they know it still works
     const originalKey = deriveLicenseKey({
       email: input.email,
-      plan: existingLicenseRow.plan_id as PlanId,
-      paymobOrderId: existingLicenseRow.paymob_order_id as string,
+      plan: existingLicenseRow.planId,
+      paymobOrderId: existingLicenseRow.paymobOrderId as string,
     });
     await sendLicenseEmail({ to: input.email, licenseKey: originalKey, planName: plan.name });
     return { status: 'created' };
@@ -120,17 +93,9 @@ export async function provisionPaidOrder(input: ProvisionInput): Promise<{ statu
   const keyHash = hashLicenseKey(licenseKey);
   const nextReset = nextMonthlyReset();
 
-  const { error: licenseError } = await supabase.from('licenses').insert({
-    user_id: userId,
-    key_hash: keyHash,
-    status: 'unused',
-    monthly_ai_credits: plan.desktopMonthlyAiCredits,
-    plan_id: input.plan,
-    credits_used: 0,
-    credits_reset_at: nextReset.toISOString(),
-    paymob_order_id: input.paymobOrderId,
-  });
-  if (licenseError) throw licenseError;
+  await sql`INSERT INTO kdeck.licenses
+    (user_id,key_hash,monthly_ai_credits,plan_id,credits_reset_at,paymob_order_id)
+    VALUES (${userId},${keyHash},${plan.desktopMonthlyAiCredits},${input.plan},${nextReset},${input.paymobOrderId})`;
 
   if (plan.includesAiPro) {
     await ensureSubscription({
@@ -151,47 +116,15 @@ async function ensureSubscription(input: {
   paymobOrderId: string;
   paymobSubscriptionId?: string | null;
 }): Promise<void> {
-  const supabase = getSupabaseAdmin();
   const plan = await getPlanConfig(input.plan);
   if (!plan.includesAiPro) return;
 
   const currentPeriodEnd = addMonths(new Date(), plan.subscriptionPeriodMonths ?? 1);
-  const { error } = await supabase.from('subscriptions').upsert(
-    {
-      user_id: input.userId,
-      paymob_subscription_id: input.paymobSubscriptionId,
-      paymob_order_id: input.paymobOrderId,
-      plan: 'ai_pro',
-      status: 'active',
-      credits_remaining: plan.monthlyAiCredits,
-      credits_reset_at: nextMonthlyReset().toISOString(),
-      current_period_end: currentPeriodEnd.toISOString(),
-    },
-    { onConflict: 'paymob_order_id' },
-  );
-  if (error) throw error;
-}
-
-async function ensureUser(email: string, plan: PlanId): Promise<string> {
-  const supabase = getSupabaseAdmin();
-  const password = `${crypto.randomUUID()}${crypto.randomUUID()}`;
-  const { data, error } = await supabase.auth.admin.createUser({
-    email,
-    password,
-    email_confirm: true,
-    user_metadata: {
-      source: 'paymob',
-      initial_plan: plan,
-      password_set: false,
-    },
-  });
-
-  if (!error && data.user) return data.user.id;
-
-  const existing = await findAuthUserByEmail(email);
-  if (existing) return existing.id;
-
-  throw error ?? new Error(`Could not create Supabase user for ${email}.`);
+  await sql`INSERT INTO kdeck.subscriptions
+    (user_id,paymob_subscription_id,paymob_order_id,credits_remaining,credits_reset_at,current_period_end)
+    VALUES (${input.userId},${input.paymobSubscriptionId ?? null},${input.paymobOrderId},
+      ${plan.monthlyAiCredits},${nextMonthlyReset()},${currentPeriodEnd})
+    ON CONFLICT (paymob_order_id) DO NOTHING`;
 }
 
 export function deriveLicenseKey(input: Pick<ProvisionInput, 'email' | 'plan' | 'paymobOrderId'>): string {
@@ -210,11 +143,7 @@ function hashLicenseKey(licenseKey: string): string {
 
 function nextMonthlyReset(): Date {
   const now = new Date();
-  const next = new Date(now);
-  next.setUTCMonth(next.getUTCMonth() + 1);
-  next.setUTCDate(1);
-  next.setUTCHours(0, 0, 0, 0);
-  return next;
+  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
 }
 
 function addMonths(date: Date, months: number): Date {

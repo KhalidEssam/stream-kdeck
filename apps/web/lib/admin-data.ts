@@ -1,5 +1,5 @@
 import { getPlatformConfigInt } from './platform-config';
-import { getSupabaseAdmin } from './supabase-admin';
+import { sql } from './db';
 
 export interface AdminStats {
   totalLicenses: number;
@@ -64,16 +64,9 @@ export async function getAdminStats(): Promise<AdminStats> {
 }
 
 export async function listLicenses(): Promise<AdminLicenseRow[]> {
-  const supabase = getSupabaseAdmin();
-  const [{ data, error }, users] = await Promise.all([
-    supabase
-      .from('licenses')
-      .select('id, user_id, status, plan_id, monthly_ai_credits, credits_used, device_name, paymob_order_id, created_at')
-      .order('created_at', { ascending: false })
-      .limit(200),
-    listAuthUsersMap(),
+  const [data, users] = await Promise.all([
+    sql`SELECT * FROM kdeck.licenses ORDER BY created_at DESC LIMIT 200`, listAuthUsersMap(),
   ]);
-  if (error) throw error;
 
   return (data ?? []).map((row) => ({
     id: String(row.id),
@@ -95,16 +88,9 @@ export async function getLicense(id: string): Promise<AdminLicenseRow | null> {
 }
 
 export async function listSubscriptions(): Promise<AdminSubscriptionRow[]> {
-  const supabase = getSupabaseAdmin();
-  const [{ data, error }, users] = await Promise.all([
-    supabase
-      .from('subscriptions')
-      .select('id, user_id, status, plan, credits_remaining, paymob_subscription_id, paymob_order_id, current_period_end, created_at')
-      .order('created_at', { ascending: false })
-      .limit(200),
-    listAuthUsersMap(),
+  const [data, users] = await Promise.all([
+    sql`SELECT * FROM kdeck.subscriptions ORDER BY created_at DESC LIMIT 200`, listAuthUsersMap(),
   ]);
-  if (error) throw error;
 
   return (data ?? []).map((row) => ({
     id: String(row.id),
@@ -130,26 +116,7 @@ export async function getUser(id: string): Promise<AdminUserRow | null> {
 }
 
 async function listAuthUsersMap(): Promise<Map<string, AdminUserRow>> {
-  const supabase = getSupabaseAdmin();
-  const { data, error } = await supabase.auth.admin.listUsers({ page: 1, perPage: 1000 });
-  if (error) throw error;
-
-  return new Map(
-    data.users.map((user) => [
-      user.id,
-      {
-        id: user.id,
-        email: user.email ?? null,
-        role: readRole(user.app_metadata),
-        createdAt: user.created_at ?? null,
-        lastSignInAt: user.last_sign_in_at ?? null,
-      },
-    ]),
-  );
-}
-
-function readRole(value: unknown): string | null {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;
-  const role = (value as Record<string, unknown>).role;
-  return typeof role === 'string' ? role : null;
+  const users = await sql<AdminUserRow>`SELECT id,email,role,created_at AS "createdAt",
+    last_sign_in_at AS "lastSignInAt" FROM kdeck.identities WHERE deleted_at IS NULL`;
+  return new Map(users.map(user => [user.id, user]));
 }

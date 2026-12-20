@@ -1,4 +1,5 @@
-import Link from 'next/link';
+import { WorkspaceTabs } from '../components/workspace-tabs';
+import { Brand } from '../components/brand';
 import { requireStaff } from '@/lib/auth/session';
 import { LogoutButton } from '../dashboard/dashboard-actions';
 
@@ -17,20 +18,13 @@ export default async function AdminLayout({ children }: { children: React.ReactN
       <div className="workspace-shell">
         <header className="workspace-header">
           <div>
-            <p className="eyebrow">Staff console</p>
-            <h1>Admin</h1>
+            <Brand />
+            <h1>Staff console</h1>
             <p>{session.user.email}</p>
           </div>
           <LogoutButton />
         </header>
-        <nav className="workspace-tabs" aria-label="Admin">
-          {navItems.map((item) => (
-            <Link key={item.href} href={item.href}>
-              {item.label}
-            </Link>
-          ))}
-          {session.user.role === 'owner' && <Link href="/admin/platform">Platform</Link>}
-        </nav>
+        <WorkspaceTabs label="Admin" items={session.user.role === 'owner' ? [...navItems, { href: '/admin/platform', label: 'Platform' }] : navItems} />
         {children}
       </div>
     </main>

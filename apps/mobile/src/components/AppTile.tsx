@@ -1,3 +1,5 @@
+import { useReducedMotion } from 'react-native-reanimated';
+import { ink } from '../theme';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Animated,
@@ -84,18 +86,10 @@ const ICON_FALLBACKS: Record<string, string> = {
   workflow: '⛓',
   integration: '⚡',
   url: '↗',
+  spam: 'SPM',
   custom: '◇',
 };
 
-const TILE_BG: Record<string, string> = {
-  ai: '#1A1A2E',
-  app: '#1E1E2E',
-  url: '#0D2B45',
-  shortcut: '#0F2A1A',
-  custom: '#0A2010',
-  workflow: '#1E1A3A',
-  integration: '#1A1A2E',
-};
 
 interface Props {
   tile: TileConfig;
@@ -124,6 +118,7 @@ export function AppTile({
   onTap,
   onLongPress,
 }: Props) {
+  const reducedMotion = useReducedMotion();
   const scale = useRef(new Animated.Value(1)).current;
   const wobble = useRef(new Animated.Value(0)).current;
   const wobbleLoop = useRef<Animated.CompositeAnimation | null>(null);
@@ -132,13 +127,13 @@ export function AppTile({
   const [customImageError, setCustomImageError] = useState(false);
 
   useEffect(() => {
-    if (isRearranging) {
+    if (isRearranging && !reducedMotion) {
       wobbleLoop.current = Animated.loop(
         Animated.sequence([
           Animated.timing(wobble, { toValue: 1, duration: 90, useNativeDriver: true }),
           Animated.timing(wobble, { toValue: -1, duration: 90, useNativeDriver: true }),
           Animated.timing(wobble, { toValue: 0, duration: 90, useNativeDriver: true }),
-        ]),
+        ]), { iterations: 2 },
       );
       wobbleLoop.current.start();
     } else {
@@ -146,7 +141,7 @@ export function AppTile({
       wobble.setValue(0);
     }
     return () => { wobbleLoop.current?.stop(); };
-  }, [isRearranging, wobble]);
+  }, [isRearranging, reducedMotion, wobble]);
 
   const wobbleRotate = wobble.interpolate({
     inputRange: [-1, 1],
@@ -155,11 +150,13 @@ export function AppTile({
 
   const handlePressIn = () => {
     didLongPress.current = false;
-    Animated.spring(scale, { toValue: 0.92, useNativeDriver: true, speed: 50 }).start();
+    if (reducedMotion) return;
+    Animated.spring(scale, { toValue: 0.96, bounciness: 0, useNativeDriver: true, speed: 50 }).start();
   };
 
   const handlePressOut = () => {
-    Animated.spring(scale, { toValue: 1, useNativeDriver: true, speed: 20 }).start();
+    if (reducedMotion) return;
+    Animated.spring(scale, { toValue: 1, bounciness: 0, useNativeDriver: true, speed: 20 }).start();
   };
 
   const handlePress = () => {
@@ -176,17 +173,19 @@ export function AppTile({
     onLongPress(tile);
   };
 
-  const tileBg = tile.color ?? TILE_BG[tile.kind] ?? '#1E1E2E';
+  const tileBg = tile.color ?? ink.key;
   // AI tiles use the tile's own color as the badge background
   const brandColor =
     tile.kind === 'ai'
       ? (tile.color ?? '#2D1B69')
       : tile.kind === 'shortcut'
         ? '#1A3A1A'
+        : tile.kind === 'spam'
+          ? '#5A1E35'
         : (BRAND_COLORS[tile.iconId] ?? BRAND_COLORS[tile.kind] ?? '#3A3A5C');
   const showBase64 = !!tile.iconBase64;
   const logoDomain =
-    !showBase64 && tile.kind !== 'ai' && tile.kind !== 'shortcut' && tile.kind !== 'custom'
+    !showBase64 && tile.kind !== 'ai' && tile.kind !== 'shortcut' && tile.kind !== 'spam' && tile.kind !== 'custom'
       ? LOGO_DOMAINS[tile.iconId]
       : undefined;
   const logoUri = logoDomain ? `https://logo.clearbit.com/${logoDomain}` : undefined;
@@ -225,11 +224,16 @@ export function AppTile({
       { transform: [{ scale }, { rotate: wobbleRotate }] },
     ]}>
       <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={[displayLabel ?? tile.label, stateBadge, tile.pinned ? 'Pinned' : null, tile.kind === 'ai' && creditsRemaining !== undefined ? `${creditsRemaining} credits left` : null].filter(Boolean).join(', ')}
+        accessibilityState={{ busy: isLoading, selected: isSelected, disabled: isLoading }}
+        accessibilityHint={onLongPress ? 'Hold for tile options' : undefined}
         style={[
           styles.tile,
           isCompact && styles.tileCompact,
           isDense && styles.tileDense,
           { backgroundColor: tileBg },
+          isRearranging && { borderColor: ink.lavender },
         ]}
         onPressIn={handlePressIn}
         onPressOut={handlePressOut}
@@ -353,7 +357,7 @@ export function AppTile({
         {/* Loading overlay */}
         {isLoading && (
           <View style={styles.loadingOverlay}>
-            <ActivityIndicator size="small" color="#FFFFFF" />
+            <ActivityIndicator size="small" color={ink.text} />
           </View>
         )}
       </Pressable>
@@ -369,7 +373,10 @@ const styles = StyleSheet.create({
     flex: 1,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
+    borderColor: ink.line,
+    borderTopColor: '#555364',
+    borderBottomWidth: 3,
+    borderBottomColor: ink.canvas,
     alignItems: 'center',
     justifyContent: 'center',
     padding: 8,
@@ -391,27 +398,27 @@ const styles = StyleSheet.create({
   logoOverlay: { position: 'absolute' },
   logoCompact: { width: 28, height: 28 },
   logoDense: { width: 21, height: 21 },
-  fallbackLetter: { color: '#FFFFFF', fontSize: 22, fontWeight: '700' },
+  fallbackLetter: { color: ink.text, fontSize: 22, fontWeight: '700' },
   fallbackLetterCompact: { fontSize: 18 },
   fallbackLetterDense: { fontSize: 14 },
-  customIconText: { color: '#FFFFFF', fontSize: 25, fontWeight: '800' },
+  customIconText: { color: ink.text, fontSize: 25, fontWeight: '800' },
   customIconTextCompact: { fontSize: 21 },
   customIconTextDense: { fontSize: 16 },
-  aiIcon: { color: '#FFFFFF', fontSize: 26, opacity: 0.9 },
+  aiIcon: { color: ink.text, fontSize: 26, opacity: 0.9 },
   aiIconCompact: { fontSize: 21 },
   aiIconDense: { fontSize: 16 },
-  shortcutIcon: { color: '#FFFFFF', fontSize: 24, opacity: 0.9 },
+  shortcutIcon: { color: ink.text, fontSize: 24, opacity: 0.9 },
   shortcutIconCompact: { fontSize: 20 },
   shortcutIconDense: { fontSize: 15 },
   label: {
-    color: '#CCCCCC',
-    fontSize: 11,
+    color: ink.text,
+    fontSize: 12,
     fontWeight: '600',
     textAlign: 'center',
     marginTop: 6,
   },
   labelCompact: { fontSize: 10, marginTop: 4 },
-  labelDense: { fontSize: 8, marginTop: 2, fontWeight: '700' },
+  labelDense: { fontSize: 9, marginTop: 2, fontWeight: '700' },
   aiBadge: { position: 'absolute', top: 6, right: 6 },
   aiBadgeText: { color: 'rgba(255,255,255,0.6)', fontSize: 10 },
   creditBadge: {
@@ -432,9 +439,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 4,
     paddingVertical: 1,
   },
-  creditBadgeText: { color: '#AAAACC', fontSize: 9, fontWeight: '800' },
+  creditBadgeText: { color: ink.body, fontSize: 9, fontWeight: '800' },
   creditBadgeTextDense: { fontSize: 8 },
-  creditBadgeEmpty: { color: '#FF6B6B' },
+  creditBadgeEmpty: { color: ink.danger },
   pinBadge: {
     position: 'absolute',
     top: 6,
@@ -451,7 +458,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 4,
     paddingVertical: 1,
   },
-  pinBadgeText: { color: '#FFFFFF', fontSize: 9, fontWeight: '800' },
+  pinBadgeText: { color: ink.text, fontSize: 9, fontWeight: '800' },
   pinBadgeTextDense: { fontSize: 7 },
   workflowBadge: {
     position: 'absolute',
@@ -460,7 +467,7 @@ const styles = StyleSheet.create({
     width: 18,
     height: 18,
     borderRadius: 5,
-    backgroundColor: '#1A1A2E',
+    backgroundColor: ink.panel,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
@@ -484,7 +491,7 @@ const styles = StyleSheet.create({
     borderRadius: 6,
     backgroundColor: '#FF3B30',
     borderWidth: 2,
-    borderColor: '#1A1A2E',
+    borderColor: ink.line,
   },
   stateBadge: {
     position: 'absolute',
@@ -505,20 +512,20 @@ const styles = StyleSheet.create({
     paddingHorizontal: 3,
     paddingVertical: 2,
   },
-  stateBadgeText: { color: '#FFFFFF', fontSize: 9, fontWeight: '800' },
+  stateBadgeText: { color: ink.text, fontSize: 9, fontWeight: '800' },
   stateBadgeTextDense: { fontSize: 7 },
   selectedOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(91,79,232,0.35)',
     borderRadius: 14,
     borderWidth: 2,
-    borderColor: '#5B4FE8',
+    borderColor: ink.lavender,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  checkmark: { color: '#FFFFFF', fontSize: 28, fontWeight: '700' },
+  checkmark: { color: ink.text, fontSize: 28, fontWeight: '700' },
   loadingOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(0,0,0,0.5)',
     borderRadius: 14,
     alignItems: 'center',

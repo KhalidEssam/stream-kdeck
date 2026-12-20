@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { ACCESS_TOKEN_COOKIE, REFRESH_TOKEN_COOKIE } from "./lib/auth/cookies";
-import { verifyAccessToken } from "./lib/auth/jwt";
+import { ACCESS_TOKEN_COOKIE } from "./lib/auth/cookies";
+import { readSession } from "./lib/auth/store";
 
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
@@ -14,28 +14,22 @@ export async function proxy(request: NextRequest) {
     return redirectToLogin(request);
   }
 
-  try {
-    const session = await verifyAccessToken(token);
+  const session = await readSession(token);
+  if (!session || session.scope === "device") return redirectToLogin(request);
 
-    if (pathname.startsWith("/admin/platform") && session.role !== "owner") {
-      return NextResponse.redirect(new URL("/forbidden", request.url));
-    }
-
-    if (
-      pathname.startsWith("/admin") &&
-      session.role !== "admin" &&
-      session.role !== "owner"
-    ) {
-      return NextResponse.redirect(new URL("/forbidden", request.url));
-    }
-
-    return NextResponse.next();
-  } catch {
-    const response = redirectToLogin(request);
-    response.cookies.set(ACCESS_TOKEN_COOKIE, "", { path: "/", maxAge: 0 });
-    response.cookies.set(REFRESH_TOKEN_COOKIE, "", { path: "/", maxAge: 0 });
-    return response;
+  if (pathname.startsWith("/admin/platform") && session.role !== "owner") {
+    return NextResponse.redirect(new URL("/forbidden", request.url));
   }
+
+  if (
+    pathname.startsWith("/admin") &&
+    session.role !== "admin" &&
+    session.role !== "owner"
+  ) {
+    return NextResponse.redirect(new URL("/forbidden", request.url));
+  }
+
+  return NextResponse.next();
 }
 
 export const config = {

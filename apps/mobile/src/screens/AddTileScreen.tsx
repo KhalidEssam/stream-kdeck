@@ -1,3 +1,5 @@
+import { PickerTabs } from '../components/PickerTabs';
+import { ink } from '../theme';
 import React, { useEffect, useState, useMemo } from 'react';
 import {
   ActivityIndicator,
@@ -7,13 +9,13 @@ import {
   Image,
   TouchableOpacity,
   StyleSheet,
-  StatusBar,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
   Modal,
   Alert,
 } from 'react-native';
+import { StatusBar } from 'expo-status-bar';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AppTile } from '../components/AppTile';
 import { AppSearchResult, ButtonAction, IntegrationPlugin, TileConfig, Pack } from '../types/schema';
@@ -53,7 +55,9 @@ const CURATED_APPS: Omit<TileConfig, 'id'>[] = [
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
-type Tab = 'apps' | 'shortcut' | 'ai' | 'workflow' | 'plugins';
+const tabLabels = {apps: 'Apps', shortcut: 'Shortcut', spam: 'Repeat key', ai: 'AI Tools', workflow: 'Workflow', plugins: 'Plugins'};
+type Tab = keyof typeof tabLabels;
+const tabKeys = Object.keys(tabLabels) as Tab[];
 
 type Modifier = 'ctrl' | 'alt' | 'win' | 'shift';
 
@@ -100,34 +104,17 @@ export function AddTileScreen({ currentTiles, onAdd, onRemove, onDismiss, ws, pa
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor="#0F0F14" />
+      <StatusBar style="light" />
 
       {/* Header */}
       <View style={styles.header}>
-        <Text style={styles.title}>Add Tiles</Text>
+        <Text style={styles.title}>Add tiles</Text>
         <TouchableOpacity onPress={onDismiss} style={styles.doneBtn}>
           <Text style={styles.doneBtnText}>Done</Text>
         </TouchableOpacity>
       </View>
 
-      {/* Tab bar */}
-      <View style={styles.tabBar}>
-        {(['apps', 'shortcut', 'ai', 'workflow', 'plugins'] as Tab[]).map((tab) => (
-          <TouchableOpacity
-            key={tab}
-            style={[styles.tab, activeTab === tab && styles.tabActive]}
-            onPress={() => setActiveTab(tab)}
-          >
-            <Text style={[styles.tabText, activeTab === tab && styles.tabTextActive]}>
-              {tab === 'apps' ? 'Apps'
-                : tab === 'shortcut' ? 'Shortcut'
-                : tab === 'ai' ? 'AI Tools'
-                : tab === 'workflow' ? 'Workflow'
-                : 'Plugins'}
-            </Text>
-          </TouchableOpacity>
-        ))}
-      </View>
+      <PickerTabs items={tabKeys} active={activeTab} label={key => tabLabels[key]} onSelect={setActiveTab} />
 
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         {activeTab === 'apps' && (
@@ -135,6 +122,9 @@ export function AddTileScreen({ currentTiles, onAdd, onRemove, onDismiss, ws, pa
         )}
         {activeTab === 'shortcut' && (
           <ShortcutTab currentTiles={currentTiles} onAdd={onAdd} onRemove={onRemove} />
+        )}
+        {activeTab === 'spam' && (
+          <SpamTab currentTiles={currentTiles} onAdd={onAdd} onRemove={onRemove} />
         )}
         {activeTab === 'ai' && (
           <AiToolsTab
@@ -360,7 +350,7 @@ function AppsTab({ ws, currentTiles, onAdd, onRemove }: Pick<Props, 'ws' | 'curr
           <TextInput
             style={styles.appSearchInput}
             placeholder={pathMode ? 'C:\\Games\\MyGame\\game.exe' : 'Search apps and games...'}
-            placeholderTextColor="#6B6B8A"
+            placeholderTextColor={ink.muted}
             value={search}
             onChangeText={(value) => {
               setSearch(value);
@@ -372,7 +362,7 @@ function AppsTab({ ws, currentTiles, onAdd, onRemove }: Pick<Props, 'ws' | 'curr
             onSubmitEditing={handleSearchSubmit}
           />
           {(searchingDesktop || validatingPath) && (
-            <ActivityIndicator size="small" color="#B9B5FF" style={styles.searchSpinner} />
+            <ActivityIndicator size="small" color={ink.lavender} style={styles.searchSpinner} />
           )}
           <TouchableOpacity
             style={[styles.searchModeButton, pathMode && styles.searchModeButtonActive]}
@@ -439,7 +429,7 @@ function AppsTab({ ws, currentTiles, onAdd, onRemove }: Pick<Props, 'ws' | 'curr
               <View style={styles.appSection}>
                 <View style={styles.appSectionHeader}>
                   <Text style={styles.appSectionTitle}>Discovered on this PC</Text>
-                  {searchingDesktop ? <ActivityIndicator size="small" color="#6B6B8A" /> : null}
+                  {searchingDesktop ? <ActivityIndicator size="small" color={ink.muted} /> : null}
                 </View>
                 {desktopResults.length > 0 ? (
                   desktopResults.map((item, index) => {
@@ -510,7 +500,7 @@ function AppsTab({ ws, currentTiles, onAdd, onRemove }: Pick<Props, 'ws' | 'curr
         <TextInput
           style={styles.inlineInput}
           placeholder="https://custom-url.com"
-          placeholderTextColor="#6B6B8A"
+          placeholderTextColor={ink.muted}
           value={customUrl}
           onChangeText={setCustomUrl}
           autoCapitalize="none"
@@ -564,6 +554,11 @@ function parseShortcutKeys(keys: string[]): { mods: Set<Modifier>; key: string }
     else mainKey = k;
   }
   return { mods, key: mainKey };
+}
+
+function formatKeyLabel(key: string): string {
+  const trimmed = key.trim();
+  return trimmed ? trimmed.charAt(0).toUpperCase() + trimmed.slice(1) : '';
 }
 
 function ShortcutTab({ currentTiles, onAdd, onRemove }: Pick<Props, 'currentTiles' | 'onAdd' | 'onRemove'>) {
@@ -718,7 +713,7 @@ function ShortcutTab({ currentTiles, onAdd, onRemove }: Pick<Props, 'currentTile
       <TextInput
         style={styles.input}
         placeholder="e.g. c, d, F5, Tab, Enter"
-        placeholderTextColor="#6B6B8A"
+        placeholderTextColor={ink.muted}
         value={key}
         onChangeText={(v) => setKey(v.slice(-8))}
         autoCapitalize="none"
@@ -736,7 +731,164 @@ function ShortcutTab({ currentTiles, onAdd, onRemove }: Pick<Props, 'currentTile
       <TextInput
         style={styles.input}
         placeholder={autoLabel || 'e.g. Mute Mic'}
-        placeholderTextColor="#6B6B8A"
+        placeholderTextColor={ink.muted}
+        value={label}
+        onChangeText={setLabel}
+      />
+
+      <TouchableOpacity
+        style={[submitStyle, !canAdd && styles.addBtnDisabled, { marginTop: 16, alignSelf: 'stretch' }]}
+        onPress={handleSubmit}
+        disabled={!canAdd}
+      >
+        <Text style={styles.addBtnText}>{submitLabel}</Text>
+      </TouchableOpacity>
+    </ScrollView>
+  );
+}
+
+function SpamTab({ currentTiles, onAdd, onRemove }: Pick<Props, 'currentTiles' | 'onAdd' | 'onRemove'>) {
+  const [editingTile, setEditingTile] = useState<TileConfig | null>(null);
+  const [key, setKey] = useState('');
+  const [label, setLabel] = useState('');
+
+  const spamTiles = useMemo(
+    () => currentTiles.filter((tile) => tile.action.kind === 'SPAM_KEY'),
+    [currentTiles],
+  );
+
+  const selectedBySpamKey = useMemo<Map<string, string>>(() => {
+    const map = new Map<string, string>();
+    for (const tile of currentTiles) {
+      if (tile.action.kind === 'SPAM_KEY' && tile.id !== editingTile?.id) {
+        map.set(tile.action.key.toLowerCase().trim(), tile.id);
+      }
+    }
+    return map;
+  }, [currentTiles, editingTile?.id]);
+
+  const startEdit = (tile: TileConfig) => {
+    if (tile.action.kind !== 'SPAM_KEY') return;
+    setEditingTile(tile);
+    setKey(tile.action.key);
+    setLabel(tile.label);
+  };
+
+  const cancelEdit = () => {
+    setEditingTile(null);
+    setKey('');
+    setLabel('');
+  };
+
+  const confirmRemove = (tile: TileConfig) => {
+    Alert.alert('Remove Repeat Key', `Remove "${tile.label}"?`, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Remove', style: 'destructive', onPress: () => {
+        if (editingTile?.id === tile.id) cancelEdit();
+        onRemove(tile.id);
+      }},
+    ]);
+  };
+
+  const normalizedKey = key.toLowerCase().trim();
+  const autoLabel = normalizedKey ? `Repeat ${formatKeyLabel(normalizedKey)}` : '';
+  const canAdd = normalizedKey.length > 0;
+  const existingId = canAdd ? selectedBySpamKey.get(normalizedKey) : undefined;
+
+  const handleSubmit = () => {
+    if (!canAdd) return;
+    const tileLabel = label.trim() || autoLabel;
+    const tile: Omit<TileConfig, 'id'> = {
+      kind: 'spam',
+      label: tileLabel,
+      iconId: 'spam',
+      color: '#2A101A',
+      action: { kind: 'SPAM_KEY', key: normalizedKey },
+    };
+
+    if (editingTile) {
+      onRemove(editingTile.id);
+      onAdd(tile);
+      cancelEdit();
+      return;
+    }
+
+    if (existingId) {
+      onRemove(existingId);
+      return;
+    }
+
+    onAdd(tile);
+    setKey('');
+    setLabel('');
+  };
+
+  const submitLabel = editingTile ? 'Update Repeat Key' : existingId ? 'Remove Repeat Key' : 'Add Repeat Key';
+  const submitStyle = editingTile ? styles.addBtn : existingId ? styles.removeBtn : styles.addBtn;
+
+  return (
+    <ScrollView contentContainerStyle={styles.shortcutContainer} keyboardShouldPersistTaps="handled">
+      {spamTiles.length > 0 && (
+        <>
+          <Text style={styles.sectionLabel}>Your Repeat Keys</Text>
+          {spamTiles.map((tile) => {
+            const keyDisplay = tile.action.kind === 'SPAM_KEY' ? formatKeyLabel(tile.action.key) : '';
+            const isEditing = editingTile?.id === tile.id;
+            return (
+              <View key={tile.id} style={[shortcutListStyles.row, isEditing && shortcutListStyles.rowEditing]}>
+                <View style={shortcutListStyles.info}>
+                  <Text style={shortcutListStyles.tileLabel} numberOfLines={1}>{tile.label}</Text>
+                  <Text style={shortcutListStyles.keys}>{keyDisplay}</Text>
+                </View>
+                <TouchableOpacity
+                  style={[shortcutListStyles.editBtn, isEditing && shortcutListStyles.editBtnActive]}
+                  onPress={() => isEditing ? cancelEdit() : startEdit(tile)}
+                  activeOpacity={0.75}
+                >
+                  <Text style={[shortcutListStyles.editBtnText, isEditing && shortcutListStyles.editBtnTextActive]}>
+                    {isEditing ? 'Cancel' : 'Edit'}
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={shortcutListStyles.deleteBtn}
+                  onPress={() => confirmRemove(tile)}
+                  activeOpacity={0.75}
+                >
+                  <Text style={shortcutListStyles.deleteBtnText}>x</Text>
+                </TouchableOpacity>
+              </View>
+            );
+          })}
+        </>
+      )}
+
+      <Text style={[styles.sectionLabel, spamTiles.length > 0 && { marginTop: 20 }]}>
+        {editingTile ? `Editing "${editingTile.label}"` : 'New Repeat Key'}
+      </Text>
+
+      <Text style={styles.sectionLabel}>Key</Text>
+      <TextInput
+        style={styles.input}
+        placeholder="e.g. e, Space, F5"
+        placeholderTextColor={ink.muted}
+        value={key}
+        onChangeText={(value) => setKey(value.slice(-8))}
+        autoCapitalize="none"
+        autoCorrect={false}
+      />
+
+      {autoLabel.length > 0 && (
+        <View style={styles.previewRow}>
+          <Text style={styles.previewLabel}>Preview: </Text>
+          <Text style={styles.previewValue}>{autoLabel}</Text>
+        </View>
+      )}
+
+      <Text style={styles.sectionLabel}>Tile label <Text style={styles.optional}>(optional)</Text></Text>
+      <TextInput
+        style={styles.input}
+        placeholder={autoLabel || 'e.g. Rapid Fire'}
+        placeholderTextColor={ink.muted}
         value={label}
         onChangeText={setLabel}
       />
@@ -756,7 +908,7 @@ const shortcutListStyles = StyleSheet.create({
   row: {
     flexDirection:  'row',
     alignItems:     'center',
-    backgroundColor: '#1A1A2E',
+    backgroundColor: ink.panel,
     borderRadius:   12,
     padding:        12,
     gap:            8,
@@ -764,26 +916,26 @@ const shortcutListStyles = StyleSheet.create({
     borderColor:    'rgba(255,255,255,0.07)',
     marginBottom:   6,
   },
-  rowEditing: { borderColor: '#5B4FE8' },
+  rowEditing: { borderColor: ink.lavender },
   info:       { flex: 1 },
-  tileLabel:  { color: '#FFFFFF', fontSize: 14, fontWeight: '600' },
-  keys:       { color: '#5B4FE8', fontSize: 11, fontWeight: '700', marginTop: 2 },
+  tileLabel:  { color: ink.text, fontSize: 14, fontWeight: '600' },
+  keys:       { color: ink.lavender, fontSize: 11, fontWeight: '700', marginTop: 2 },
   editBtn: {
-    backgroundColor: '#2A2A4A',
+    backgroundColor: ink.key,
     borderRadius:    8,
     paddingHorizontal: 12,
     paddingVertical: 7,
   },
   editBtnActive:    { backgroundColor: '#3A2A5A' },
-  editBtnText:      { color: '#AAAACC', fontSize: 13, fontWeight: '600' },
-  editBtnTextActive: { color: '#FFFFFF' },
+  editBtnText:      { color: ink.body, fontSize: 13, fontWeight: '600' },
+  editBtnTextActive: { color: ink.text },
   deleteBtn: {
     backgroundColor: '#2A1A1A',
     borderRadius:    8,
     paddingHorizontal: 10,
     paddingVertical: 7,
   },
-  deleteBtnText: { color: '#FF6B6B', fontSize: 13, fontWeight: '700' },
+  deleteBtnText: { color: ink.danger, fontSize: 13, fontWeight: '700' },
 });
 
 // ─── Workflow Tab ─────────────────────────────────────────────────────────────
@@ -843,7 +995,7 @@ function WorkflowTab({ workflowTiles, onCreateWorkflow, onEditWorkflow, onRemove
 const workflowTabStyles = StyleSheet.create({
   container: { padding: 16, gap: 10 },
   description: {
-    color: '#6B6B8A',
+    color: ink.muted,
     fontSize: 14,
     textAlign: 'center',
     lineHeight: 22,
@@ -852,7 +1004,7 @@ const workflowTabStyles = StyleSheet.create({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#1A1A2E',
+    backgroundColor: ink.panel,
     borderRadius: 12,
     padding: 12,
     gap: 10,
@@ -863,36 +1015,36 @@ const workflowTabStyles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 8,
-    backgroundColor: '#1E1A3A',
+    backgroundColor: ink.selected,
     alignItems: 'center',
     justifyContent: 'center',
   },
   rowIconText: { fontSize: 18 },
   rowInfo: { flex: 1 },
-  rowLabel: { color: '#FFFFFF', fontSize: 14, fontWeight: '600' },
-  rowMeta: { color: '#6B6B8A', fontSize: 12, marginTop: 2 },
+  rowLabel: { color: ink.text, fontSize: 14, fontWeight: '600' },
+  rowMeta: { color: ink.muted, fontSize: 12, marginTop: 2 },
   editBtn: {
-    backgroundColor: '#2A2A4A',
+    backgroundColor: ink.key,
     borderRadius: 8,
     paddingHorizontal: 12,
     paddingVertical: 7,
   },
-  editBtnText: { color: '#AAAACC', fontSize: 13, fontWeight: '600' },
+  editBtnText: { color: ink.body, fontSize: 13, fontWeight: '600' },
   deleteBtn: {
     backgroundColor: '#2A1A1A',
     borderRadius: 8,
     paddingHorizontal: 10,
     paddingVertical: 7,
   },
-  deleteBtnText: { color: '#FF6B6B', fontSize: 13, fontWeight: '700' },
+  deleteBtnText: { color: ink.danger, fontSize: 13, fontWeight: '700' },
   createBtn: {
-    backgroundColor: '#5B4FE8',
+    backgroundColor: ink.violet,
     borderRadius: 12,
     paddingVertical: 14,
     alignItems: 'center',
     marginTop: 4,
   },
-  createBtnText: { color: '#FFFFFF', fontWeight: '700', fontSize: 15 },
+  createBtnText: { color: ink.text, fontWeight: '700', fontSize: 15 },
 });
 
 // ─── Styles ───────────────────────────────────────────────────────────────────
@@ -1064,7 +1216,7 @@ function PluginsTabContent({
                 value={params[key]}
                 onChangeText={(value) => setParams((prev) => ({ ...prev, [key]: value }))}
                 placeholder={key}
-                placeholderTextColor="#6B6B8A"
+                placeholderTextColor={ink.muted}
                 autoCapitalize="none"
                 autoCorrect={false}
               />
@@ -1085,8 +1237,8 @@ function PluginsTabContent({
 const pluginTabStyles = StyleSheet.create({
   container: { padding: 12, paddingBottom: 28, gap: 8 },
   emptyState: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 28, gap: 8 },
-  emptyTitle: { color: '#FFFFFF', fontSize: 16, fontWeight: '800', textAlign: 'center' },
-  emptyBody: { color: '#6B6B8A', fontSize: 13, lineHeight: 19, textAlign: 'center' },
+  emptyTitle: { color: ink.text, fontSize: 16, fontWeight: '800', textAlign: 'center' },
+  emptyBody: { color: ink.muted, fontSize: 13, lineHeight: 19, textAlign: 'center' },
   pluginGroup: {
     borderRadius: 8,
     overflow: 'hidden',
@@ -1097,16 +1249,16 @@ const pluginTabStyles = StyleSheet.create({
   pluginHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#1A1A2E',
+    backgroundColor: ink.panel,
     padding: 12,
     gap: 10,
   },
   pluginIcon: { width: 34, height: 34, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
-  pluginIconText: { color: '#FFFFFF', fontSize: 11, fontWeight: '800' },
+  pluginIconText: { color: ink.text, fontSize: 11, fontWeight: '800' },
   pluginInfo: { flex: 1 },
-  pluginName: { color: '#FFFFFF', fontSize: 15, fontWeight: '800' },
-  pluginMeta: { color: '#6B6B8A', fontSize: 11, marginTop: 2, fontWeight: '700' },
-  expandText: { color: '#AAAACC', fontSize: 18, fontWeight: '800', width: 24, textAlign: 'center' },
+  pluginName: { color: ink.text, fontSize: 15, fontWeight: '800' },
+  pluginMeta: { color: ink.muted, fontSize: 11, marginTop: 2, fontWeight: '700' },
+  expandText: { color: ink.body, fontSize: 18, fontWeight: '800', width: 24, textAlign: 'center' },
   toolRow: {
     paddingHorizontal: 14,
     paddingVertical: 12,
@@ -1115,9 +1267,9 @@ const pluginTabStyles = StyleSheet.create({
     backgroundColor: '#11111A',
   },
   toolRowSelected: {
-    backgroundColor: '#191936',
+    backgroundColor: ink.selected,
     borderWidth: 1,
-    borderColor: '#5B4FE8',
+    borderColor: ink.lavender,
   },
   toolRowDisabled: { opacity: 0.82 },
   toolTitleRow: {
@@ -1125,8 +1277,8 @@ const pluginTabStyles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
   },
-  toolName: { color: '#FFFFFF', fontSize: 14, fontWeight: '700' },
-  toolDesc: { color: '#8A8AAA', fontSize: 12, lineHeight: 17, marginTop: 3 },
+  toolName: { color: ink.text, fontSize: 14, fontWeight: '700' },
+  toolDesc: { color: ink.muted, fontSize: 12, lineHeight: 17, marginTop: 3 },
   selectedToolBadge: {
     marginLeft: 'auto',
     backgroundColor: '#263A2F',
@@ -1142,8 +1294,8 @@ const pluginTabStyles = StyleSheet.create({
   toolBadge: {
     alignSelf: 'flex-start',
     marginTop: 7,
-    backgroundColor: '#252548',
-    color: '#B9B5FF',
+    backgroundColor: ink.selected,
+    color: ink.lavender,
     fontSize: 11,
     fontWeight: '800',
     paddingHorizontal: 7,
@@ -1153,52 +1305,38 @@ const pluginTabStyles = StyleSheet.create({
   paramSheet: {
     marginTop: 8,
     padding: 14,
-    backgroundColor: '#1A1A2E',
+    backgroundColor: ink.panel,
     borderRadius: 8,
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.08)',
   },
-  paramTitle: { color: '#FFFFFF', fontWeight: '800', fontSize: 15, marginBottom: 10 },
-  paramLabel: { color: '#AAAACC', fontSize: 12, fontWeight: '700', marginBottom: 5, marginTop: 8 },
+  paramTitle: { color: ink.text, fontWeight: '800', fontSize: 15, marginBottom: 10 },
+  paramLabel: { color: ink.body, fontSize: 12, fontWeight: '700', marginBottom: 5, marginTop: 8 },
   paramInput: {
-    backgroundColor: '#0F0F14',
+    backgroundColor: ink.canvas,
     borderRadius: 8,
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.08)',
     paddingHorizontal: 12,
     paddingVertical: 10,
-    color: '#FFFFFF',
+    color: ink.text,
   },
-  confirmBtn: { backgroundColor: '#5B4FE8', borderRadius: 10, padding: 13, alignItems: 'center', marginTop: 16 },
-  confirmBtnText: { color: '#FFFFFF', fontWeight: '800' },
-  cancelText: { color: '#6B6B8A', textAlign: 'center', marginTop: 12, padding: 8, fontWeight: '700' },
+  confirmBtn: { backgroundColor: ink.violet, borderRadius: 10, padding: 13, alignItems: 'center', marginTop: 16 },
+  confirmBtnText: { color: ink.text, fontWeight: '800' },
+  cancelText: { color: ink.muted, textAlign: 'center', marginTop: 12, padding: 8, fontWeight: '700' },
 });
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#0F0F14' },
+  container: { flex: 1, backgroundColor: ink.canvas },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 16,
     paddingVertical: 12,
   },
-  title: { color: '#FFFFFF', fontSize: 18, fontWeight: '700', flex: 1 },
-  doneBtn: { backgroundColor: '#5B4FE8', borderRadius: 8, paddingHorizontal: 16, paddingVertical: 7 },
-  doneBtnText: { color: '#FFFFFF', fontWeight: '700', fontSize: 14 },
-
-  // Tab bar
-  tabBar: { flexDirection: 'row', paddingHorizontal: 10, gap: 5, marginBottom: 8 },
-  tab: {
-    flex: 1,
-    paddingVertical: 8,
-    paddingHorizontal: 2,
-    borderRadius: 8,
-    backgroundColor: '#1A1A2E',
-    alignItems: 'center',
-  },
-  tabActive: { backgroundColor: '#5B4FE8' },
-  tabText: { color: '#6B6B8A', fontSize: 11, fontWeight: '700', textAlign: 'center' },
-  tabTextActive: { color: '#FFFFFF' },
+  title: { color: ink.text, fontSize: 18, fontWeight: '700', flex: 1 },
+  doneBtn: { minHeight: 44, justifyContent: 'center', backgroundColor: ink.violet, borderRadius: 8, paddingHorizontal: 16, paddingVertical: 7 },
+  doneBtnText: { color: ink.text, fontWeight: '700', fontSize: 14 },
 
   // Shared inputs
   searchRow: { paddingHorizontal: 12, paddingBottom: 8 },
@@ -1208,20 +1346,20 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.08)',
-    backgroundColor: '#1A1A2E',
+    backgroundColor: ink.panel,
     flexDirection: 'row',
     alignItems: 'center',
     paddingLeft: 12,
     paddingRight: 5,
   },
   appSearchShellPath: {
-    borderColor: '#5B4FE8',
+    borderColor: ink.lavender,
     backgroundColor: '#17172A',
   },
   appSearchInput: {
     flex: 1,
     minHeight: 44,
-    color: '#FFFFFF',
+    color: ink.text,
     fontSize: 14,
     paddingVertical: 9,
     paddingRight: 8,
@@ -1231,14 +1369,14 @@ const styles = StyleSheet.create({
     height: 34,
     minWidth: 44,
     borderRadius: 8,
-    backgroundColor: '#252548',
+    backgroundColor: ink.selected,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 9,
   },
-  searchModeButtonActive: { backgroundColor: '#5B4FE8' },
-  searchModeButtonText: { color: '#B9B5FF', fontSize: 11, fontWeight: '900' },
-  searchModeButtonTextActive: { color: '#FFFFFF' },
+  searchModeButtonActive: { backgroundColor: ink.violet },
+  searchModeButtonText: { color: ink.lavender, fontSize: 11, fontWeight: '900' },
+  searchModeButtonTextActive: { color: ink.text },
   appsScrollContent: { paddingHorizontal: 12, paddingBottom: 28 },
   appSection: {
     paddingVertical: 10,
@@ -1252,7 +1390,7 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   appSectionTitle: {
-    color: '#AAAACC',
+    color: ink.body,
     fontSize: 12,
     fontWeight: '800',
     marginBottom: 8,
@@ -1273,7 +1411,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#11111A',
     marginBottom: 7,
   },
-  resultRowSelected: { borderColor: '#5B4FE8', backgroundColor: '#191936' },
+  resultRowSelected: { borderColor: ink.lavender, backgroundColor: ink.selected },
   resultIcon: {
     width: 38,
     height: 38,
@@ -1284,50 +1422,50 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   iconImage: { width: 31, height: 31, resizeMode: 'contain' },
-  iconLetter: { color: '#FFFFFF', fontSize: 16, fontWeight: '800' },
+  iconLetter: { color: ink.text, fontSize: 16, fontWeight: '800' },
   resultText: { flex: 1, minWidth: 0, gap: 4 },
-  resultName: { color: '#FFFFFF', fontSize: 14, fontWeight: '700' },
-  resultPath: { color: '#6B6B8A', fontSize: 11 },
+  resultName: { color: ink.text, fontSize: 14, fontWeight: '700' },
+  resultPath: { color: ink.muted, fontSize: 11 },
   sourceBadge: {
     alignSelf: 'flex-start',
     borderRadius: 6,
     paddingHorizontal: 6,
     paddingVertical: 2,
   },
-  sourceBadgeText: { color: '#FFFFFF', fontSize: 10, fontWeight: '800' },
+  sourceBadgeText: { color: ink.text, fontSize: 10, fontWeight: '800' },
   resultButton: {
-    backgroundColor: '#5B4FE8',
+    backgroundColor: ink.violet,
     borderRadius: 8,
     paddingHorizontal: 12,
     paddingVertical: 7,
   },
   removeButton: { backgroundColor: '#5A2731' },
-  resultButtonText: { color: '#FFFFFF', fontWeight: '800', fontSize: 12 },
-  validationError: { color: '#FF6B6B' },
+  resultButtonText: { color: ink.text, fontWeight: '800', fontSize: 12 },
+  validationError: { color: ink.danger },
   inlineInput: {
     flex: 1,
-    backgroundColor: '#1A1A2E',
+    backgroundColor: ink.panel,
     borderRadius: 10,
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.08)',
     paddingHorizontal: 12,
     paddingVertical: 10,
-    color: '#FFFFFF',
+    color: ink.text,
     fontSize: 14,
   },
   input: {
-    backgroundColor: '#1A1A2E',
+    backgroundColor: ink.panel,
     borderRadius: 10,
     paddingHorizontal: 14,
     paddingVertical: 10,
-    color: '#FFFFFF',
+    color: ink.text,
     fontSize: 14,
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.08)',
     marginHorizontal: 12,
     marginBottom: 8,
   },
-  noResults: { color: '#6B6B8A', textAlign: 'center', marginTop: 32, fontSize: 14 },
+  noResults: { color: ink.muted, textAlign: 'center', marginTop: 32, fontSize: 14 },
   urlRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1337,29 +1475,29 @@ const styles = StyleSheet.create({
     borderTopColor: 'rgba(255,255,255,0.06)',
     gap: 8,
   },
-  addBtn: { backgroundColor: '#5B4FE8', borderRadius: 10, paddingHorizontal: 18, paddingVertical: 10 },
+  addBtn: { backgroundColor: ink.violet, borderRadius: 10, paddingHorizontal: 18, paddingVertical: 10 },
   removeBtn: { backgroundColor: '#5A2731' },
   addBtnDisabled: { opacity: 0.4 },
-  addBtnText: { color: '#FFFFFF', fontWeight: '700', fontSize: 14, textAlign: 'center' },
+  addBtnText: { color: ink.text, fontWeight: '700', fontSize: 14, textAlign: 'center' },
 
   // Shortcut tab
   shortcutContainer: { padding: 16, gap: 4 },
-  sectionLabel: { color: '#AAAACC', fontSize: 12, fontWeight: '600', marginBottom: 6, marginTop: 12 },
-  optional: { color: '#6B6B8A', fontWeight: '400' },
+  sectionLabel: { color: ink.body, fontSize: 12, fontWeight: '600', marginBottom: 6, marginTop: 12 },
+  optional: { color: ink.muted, fontWeight: '400' },
   modRow: { flexDirection: 'row', gap: 8 },
   modChip: {
     flex: 1,
     paddingVertical: 10,
     borderRadius: 8,
-    backgroundColor: '#1A1A2E',
+    backgroundColor: ink.panel,
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.08)',
     alignItems: 'center',
   },
-  modChipActive: { backgroundColor: '#3A3A6A', borderColor: '#5B4FE8' },
-  modChipText: { color: '#6B6B8A', fontWeight: '600', fontSize: 13 },
-  modChipTextActive: { color: '#FFFFFF' },
+  modChipActive: { backgroundColor: '#3A3A6A', borderColor: ink.lavender },
+  modChipText: { color: ink.muted, fontWeight: '600', fontSize: 13 },
+  modChipTextActive: { color: ink.text },
   previewRow: { flexDirection: 'row', alignItems: 'center', marginTop: 4 },
-  previewLabel: { color: '#6B6B8A', fontSize: 13 },
-  previewValue: { color: '#FFFFFF', fontSize: 13, fontWeight: '700' },
+  previewLabel: { color: ink.muted, fontSize: 13 },
+  previewValue: { color: ink.text, fontSize: 13, fontWeight: '700' },
 });

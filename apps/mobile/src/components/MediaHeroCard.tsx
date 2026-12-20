@@ -1,3 +1,4 @@
+import { ink } from '../theme';
 import React, { useMemo, useRef, useState } from 'react';
 import {
   View,
@@ -44,7 +45,7 @@ function AppIcon({ session, size }: { session: MediaSession; size: number }) {
         justifyContent: 'center',
       }}
     >
-      <Text style={{ color: '#fff', fontSize: size * 0.45, fontWeight: '700' }}>
+      <Text style={{ color: ink.text, fontSize: size * 0.45, fontWeight: '700' }}>
         {session.label.charAt(0).toUpperCase()}
       </Text>
     </View>
@@ -99,7 +100,7 @@ export function MediaHeroCard({ session, platform, onVolumeChange, onMuteToggle 
             {session.label}
           </Text>
           <Text style={[styles.status, isMuted && styles.statusMuted]}>
-            {isPinnedOffline ? 'pinned idle - controls wake when audio starts' : isMuted ? 'muted - tap to unmute' : 'tap card below to switch'}
+            {isPinnedOffline ? 'Waiting for audio' : isMuted ? 'Muted' : 'Audio playing'}
           </Text>
           {platform === 'darwin' && session.processName === 'system' && (
             <Text style={styles.macNote}>Per-app volume: Windows only</Text>
@@ -107,11 +108,13 @@ export function MediaHeroCard({ session, platform, onVolumeChange, onMuteToggle 
         </View>
         <TouchableOpacity
           style={[styles.muteBtn, isMuted && styles.muteBtnActive, isPinnedOffline && styles.muteBtnDisabled]}
+          accessibilityRole="button"
+          accessibilityLabel={`${isMuted ? 'Unmute' : 'Mute'} ${session.label}`}
           onPress={onMuteToggle}
           disabled={isPinnedOffline}
           activeOpacity={0.75}
         >
-          <Text style={styles.muteIcon}>{isMuted ? '🔇' : '🔊'}</Text>
+          <Text style={styles.muteIcon}>{isMuted ? 'Unmute' : 'Mute'}</Text>
         </TouchableOpacity>
       </View>
 
@@ -119,6 +122,16 @@ export function MediaHeroCard({ session, platform, onVolumeChange, onMuteToggle 
       <View style={[styles.sliderRow, (isMuted || isPinnedOffline) && styles.sliderRowMuted]}>
         <Text style={styles.sliderEdge}>0</Text>
         <View
+          accessible
+          accessibilityRole="adjustable"
+          accessibilityLabel={`${session.label} volume`}
+          accessibilityValue={{ min: 0, max: 100, now: Math.round(vol * 100) }}
+          accessibilityState={{ disabled: controlsDisabled }}
+          accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+          onAccessibilityAction={({nativeEvent: {actionName}}) => {
+            if (controlsDisabled || !['increment','decrement'].includes(actionName)) return;
+            onVolumeChange(Math.max(0, Math.min(1, vol + (actionName === 'increment' ? 0.05 : -0.05))));
+          }}
           style={styles.sliderHitArea}
           onLayout={(e) => {
             const w = e.nativeEvent.layout.width;
@@ -150,10 +163,10 @@ export function MediaHeroCard({ session, platform, onVolumeChange, onMuteToggle 
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: '#1a1a2e',
+    backgroundColor: ink.panel,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: '#2e2e50',
+    borderColor: ink.line,
     padding: 16,
     marginHorizontal: 12,
     marginBottom: 12,
@@ -174,7 +187,7 @@ const styles = StyleSheet.create({
     marginHorizontal: 12,
     marginBottom: 12,
   },
-  emptyText: { color: '#6B6B8A', fontSize: 13 },
+  emptyText: { color: ink.muted, fontSize: 13 },
   topRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -183,20 +196,21 @@ const styles = StyleSheet.create({
   iconWrap: { flexShrink: 0 },
   iconWrapMuted: { opacity: 0.5 },
   meta: { flex: 1, gap: 2 },
-  name: { color: '#fff', fontSize: 15, fontWeight: '700' },
-  nameMuted: { color: '#ff6666' },
-  status: { color: '#555577', fontSize: 10 },
-  statusMuted: { color: '#663333' },
-  macNote: { color: '#6B6B8A', fontSize: 9, marginTop: 2 },
+  name: { color: ink.text, fontSize: 15, fontWeight: '700' },
+  nameMuted: { color: ink.danger },
+  status: { color: ink.muted, fontSize: 13 },
+  statusMuted: { color: ink.danger },
+  macNote: { color: ink.muted, fontSize: 12, marginTop: 2 },
   muteBtn: {
-    width: 34,
-    height: 34,
-    backgroundColor: '#1e1e38',
+    minWidth: 64,
+    paddingHorizontal: 8,
+    minHeight: 44,
+    backgroundColor: ink.key,
     borderRadius: 8,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
-    borderColor: '#2e2e50',
+    borderColor: ink.line,
     flexShrink: 0,
   },
   muteBtnActive: {
@@ -204,22 +218,22 @@ const styles = StyleSheet.create({
     borderColor: '#441a1a',
   },
   muteBtnDisabled: { opacity: 0.45 },
-  muteIcon: { fontSize: 15 },
+  muteIcon: { color: ink.text, fontWeight: '700', fontSize: 13 },
   sliderRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
   },
-  sliderRowMuted: { opacity: 0.45 },
-  sliderEdge: { color: '#444', fontSize: 9, minWidth: 8, textAlign: 'center' },
+  sliderRowMuted: { opacity: 0.85 },
+  sliderEdge: { color: ink.muted, fontSize: 9, minWidth: 8, textAlign: 'center' },
   sliderHitArea: {
     flex: 1,
-    height: 28,
+    height: 44,
     justifyContent: 'center',
   },
   sliderTrack: {
     height: 6,
-    backgroundColor: '#1e1e38',
+    backgroundColor: ink.key,
     borderRadius: 3,
   },
   sliderFill: {
@@ -231,17 +245,17 @@ const styles = StyleSheet.create({
   },
   sliderThumb: {
     position: 'absolute',
-    top: 7,
+    top: 15,
     width: THUMB_RADIUS * 2,
     height: THUMB_RADIUS * 2,
     borderRadius: THUMB_RADIUS,
-    backgroundColor: '#fff',
-    shadowColor: '#5B4FE8',
+    backgroundColor: ink.text,
+    shadowColor: ink.violet,
     shadowOffset: { width: 0, height: 0 },
     shadowOpacity: 0.6,
     shadowRadius: 4,
     elevation: 4,
   },
-  volPct: { color: '#5B4FE8', fontSize: 12, fontWeight: '700', minWidth: 32, textAlign: 'right' },
-  volPctMuted: { color: '#ff4444' },
+  volPct: { color: ink.lavender, fontSize: 12, fontWeight: '700', minWidth: 32, textAlign: 'right' },
+  volPctMuted: { color: ink.danger },
 });

@@ -1,3 +1,4 @@
+import { ink } from '../theme';
 import React, { useEffect, useState } from 'react';
 import {
   FlatList,
@@ -208,7 +209,7 @@ export function ContextShortcutsScreen({ ws, onDismiss }: Props) {
               <View style={styles.inlineFormBackdrop}>
                 <View style={styles.formSheet}>
                   <Text style={styles.formTitle}>Add Shortcut</Text>
-                  <TextInput style={styles.formInput} value={addLabel} onChangeText={setAddLabel} placeholder="Label" placeholderTextColor="#555" />
+                  <TextInput style={styles.formInput} value={addLabel} onChangeText={setAddLabel} placeholder="Label" placeholderTextColor={ink.muted} />
                   <View style={styles.modifierRow}>
                     {MODIFIERS.map((mod) => (
                       <TouchableOpacity key={mod} style={[styles.chip, addKeys.includes(mod) && styles.chipActive]} onPress={() => toggleModifier(mod, addKeys, setAddKeys)}>
@@ -216,7 +217,7 @@ export function ContextShortcutsScreen({ ws, onDismiss }: Props) {
                       </TouchableOpacity>
                     ))}
                   </View>
-                  <TextInput style={styles.formInput} value={addKeyInput} onChangeText={setAddKeyInput} onSubmitEditing={() => { if (addKeyInput.trim()) { setAddKeys((k) => [...k, addKeyInput.trim()]); setAddKeyInput(''); } }} placeholder="Key (press return to add)" placeholderTextColor="#555" autoCapitalize="none" />
+                  <TextInput style={styles.formInput} value={addKeyInput} onChangeText={setAddKeyInput} onSubmitEditing={() => { if (addKeyInput.trim()) { setAddKeys((k) => [...k, addKeyInput.trim()]); setAddKeyInput(''); } }} placeholder="Key (press return to add)" placeholderTextColor={ink.muted} autoCapitalize="none" />
                   {addKeys.length > 0 && <Text style={styles.preview}>{addKeys.join(' + ')}</Text>}
                   <TouchableOpacity style={styles.saveButton} onPress={handleAddShortcut}><Text style={styles.saveText}>Save</Text></TouchableOpacity>
                   <TouchableOpacity style={styles.cancelBtn} onPress={closeAddShortcutForm}><Text style={styles.cancelText}>Cancel</Text></TouchableOpacity>
@@ -232,10 +233,10 @@ export function ContextShortcutsScreen({ ws, onDismiss }: Props) {
         <View style={styles.formBackdrop}>
           <View style={styles.formSheet}>
             <Text style={styles.formTitle}>Add App Manually</Text>
-            <TextInput style={styles.formInput} value={newAppLabel} onChangeText={setNewAppLabel} placeholder="App name (e.g. Photoshop)" placeholderTextColor="#555" />
-            <TextInput style={styles.formInput} value={newProcessName} onChangeText={setNewProcessName} placeholder="Process name (e.g. Photoshop.exe)" placeholderTextColor="#555" autoCapitalize="none" />
+            <TextInput style={styles.formInput} value={newAppLabel} onChangeText={setNewAppLabel} placeholder="App name (e.g. Photoshop)" placeholderTextColor={ink.muted} />
+            <TextInput style={styles.formInput} value={newProcessName} onChangeText={setNewProcessName} placeholder="Process name (e.g. Photoshop.exe)" placeholderTextColor={ink.muted} autoCapitalize="none" />
             <Text style={styles.hint}>Find the process name in Task Manager → Details tab</Text>
-            <TextInput style={styles.formInput} value={newShortcutLabel} onChangeText={setNewShortcutLabel} placeholder="First shortcut label" placeholderTextColor="#555" />
+            <TextInput style={styles.formInput} value={newShortcutLabel} onChangeText={setNewShortcutLabel} placeholder="First shortcut label" placeholderTextColor={ink.muted} />
             <View style={styles.modifierRow}>
               {MODIFIERS.map((mod) => (
                 <TouchableOpacity key={mod} style={[styles.chip, newShortcutKeys.includes(mod) && styles.chipActive]} onPress={() => toggleModifier(mod, newShortcutKeys, setNewShortcutKeys)}>
@@ -243,7 +244,7 @@ export function ContextShortcutsScreen({ ws, onDismiss }: Props) {
                 </TouchableOpacity>
               ))}
             </View>
-            <TextInput style={styles.formInput} value={newKeyInput} onChangeText={setNewKeyInput} onSubmitEditing={() => { if (newKeyInput.trim()) { setNewShortcutKeys((k) => [...k, newKeyInput.trim()]); setNewKeyInput(''); } }} placeholder="Key" placeholderTextColor="#555" autoCapitalize="none" />
+            <TextInput style={styles.formInput} value={newKeyInput} onChangeText={setNewKeyInput} onSubmitEditing={() => { if (newKeyInput.trim()) { setNewShortcutKeys((k) => [...k, newKeyInput.trim()]); setNewKeyInput(''); } }} placeholder="Key" placeholderTextColor={ink.muted} autoCapitalize="none" />
             {newShortcutKeys.length > 0 && <Text style={styles.preview}>{newShortcutKeys.join(' + ')}</Text>}
             <TouchableOpacity style={styles.saveButton} onPress={handleAddApp}><Text style={styles.saveText}>Add App</Text></TouchableOpacity>
             <TouchableOpacity style={styles.cancelBtn} onPress={() => setShowAddApp(false)}><Text style={styles.cancelText}>Cancel</Text></TouchableOpacity>
@@ -255,15 +256,15 @@ export function ContextShortcutsScreen({ ws, onDismiss }: Props) {
 }
 
 const styles = StyleSheet.create({
-  container:    { flex: 1, backgroundColor: '#0F0F14' },
+  container:    { flex: 1, backgroundColor: ink.canvas },
   header:       { flexDirection: 'row', alignItems: 'center', padding: 16, gap: 12 },
-  back:         { color: '#5B4FE8', fontSize: 20 },
-  title:        { color: '#FFFFFF', fontSize: 18, fontWeight: '700', flex: 1 },
+  back:         { color: ink.lavender, fontSize: 20 },
+  title:        { color: ink.text, fontSize: 18, fontWeight: '700', flex: 1 },
   list:         { padding: 12 },
   row: {
     flexDirection:   'row',
     alignItems:      'center',
-    backgroundColor: '#1A1A2E',
+    backgroundColor: ink.panel,
     borderRadius:    10,
     padding:         12,
     marginBottom:    8,
@@ -273,37 +274,37 @@ const styles = StyleSheet.create({
     width:           36,
     height:          36,
     borderRadius:    8,
-    backgroundColor: '#5B4FE8',
+    backgroundColor: ink.violet,
     alignItems:      'center',
     justifyContent:  'center',
   },
-  rowIconText:  { color: '#FFFFFF', fontWeight: '700', fontSize: 16 },
+  rowIconText:  { color: ink.text, fontWeight: '700', fontSize: 16 },
   rowBody:      { flex: 1 },
-  rowLabel:     { color: '#FFFFFF', fontSize: 14, fontWeight: '600' },
-  rowSub:       { color: '#6B6B8A', fontSize: 12, marginTop: 2 },
-  rowChevron:   { color: '#4A4A6A', fontSize: 18 },
+  rowLabel:     { color: ink.text, fontSize: 14, fontWeight: '600' },
+  rowSub:       { color: ink.muted, fontSize: 12, marginTop: 2 },
+  rowChevron:   { color: ink.muted, fontSize: 18 },
   addAppRow:    { padding: 16, alignItems: 'center' },
-  addAppText:   { color: '#5B4FE8', fontSize: 14, fontWeight: '600' },
-  empty:        { color: '#6B6B8A', fontSize: 13, textAlign: 'center', padding: 24 },
-  shortcutRow:  { flexDirection: 'row', alignItems: 'center', backgroundColor: '#1A1A2E', borderRadius: 10, padding: 12, marginBottom: 8 },
+  addAppText:   { color: ink.lavender, fontSize: 14, fontWeight: '600' },
+  empty:        { color: ink.muted, fontSize: 13, textAlign: 'center', padding: 24 },
+  shortcutRow:  { flexDirection: 'row', alignItems: 'center', backgroundColor: ink.panel, borderRadius: 10, padding: 12, marginBottom: 8 },
   shortcutBody: { flex: 1 },
-  shortcutLabel: { color: '#FFFFFF', fontSize: 13, fontWeight: '600' },
-  shortcutKeys:  { color: '#5B4FE8', fontSize: 11, marginTop: 2 },
-  deleteBtn:    { color: '#6B6B8A', fontSize: 14, padding: 4 },
+  shortcutLabel: { color: ink.text, fontSize: 13, fontWeight: '600' },
+  shortcutKeys:  { color: ink.lavender, fontSize: 11, marginTop: 2 },
+  deleteBtn:    { color: ink.muted, fontSize: 14, padding: 4 },
   formBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.7)', justifyContent: 'flex-end' },
-  inlineFormBackdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.7)', justifyContent: 'flex-end', zIndex: 1, elevation: 1 },
-  formSheet:    { backgroundColor: '#1A1A2E', borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 24, paddingBottom: 40 },
-  formTitle:    { color: '#FFFFFF', fontSize: 16, fontWeight: '700', marginBottom: 16 },
-  formInput:    { backgroundColor: '#0F0F1E', borderRadius: 8, padding: 12, color: '#FFFFFF', fontSize: 14, borderWidth: 1, borderColor: '#2A2A4A', marginBottom: 10 },
-  hint:         { color: '#6B6B8A', fontSize: 11, marginBottom: 10 },
+  inlineFormBackdrop: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0,0,0,0.7)', justifyContent: 'flex-end', zIndex: 1, elevation: 1 },
+  formSheet:    { backgroundColor: ink.panel, borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 24, paddingBottom: 40 },
+  formTitle:    { color: ink.text, fontSize: 16, fontWeight: '700', marginBottom: 16 },
+  formInput:    { backgroundColor: ink.canvas, borderRadius: 8, padding: 12, color: ink.text, fontSize: 14, borderWidth: 1, borderColor: ink.line, marginBottom: 10 },
+  hint:         { color: ink.muted, fontSize: 11, marginBottom: 10 },
   modifierRow:  { flexDirection: 'row', gap: 8, marginBottom: 10 },
-  chip:         { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8, backgroundColor: '#0F0F1E', borderWidth: 1, borderColor: '#2A2A4A' },
-  chipActive:   { backgroundColor: '#5B4FE8', borderColor: '#5B4FE8' },
-  chipText:     { color: '#8888AA', fontSize: 13, fontWeight: '600' },
-  chipTextActive: { color: '#FFFFFF' },
-  preview:      { color: '#5B4FE8', fontSize: 12, marginBottom: 8 },
-  saveButton:   { backgroundColor: '#5B4FE8', borderRadius: 10, paddingVertical: 14, alignItems: 'center', marginTop: 8 },
-  saveText:     { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
+  chip:         { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8, backgroundColor: ink.canvas, borderWidth: 1, borderColor: ink.line },
+  chipActive:   { backgroundColor: ink.violet, borderColor: ink.lavender },
+  chipText:     { color: ink.muted, fontSize: 13, fontWeight: '600' },
+  chipTextActive: { color: ink.text },
+  preview:      { color: ink.lavender, fontSize: 12, marginBottom: 8 },
+  saveButton:   { backgroundColor: ink.violet, borderRadius: 10, paddingVertical: 14, alignItems: 'center', marginTop: 8 },
+  saveText:     { color: ink.text, fontSize: 15, fontWeight: '700' },
   cancelBtn:    { alignItems: 'center', paddingVertical: 12 },
-  cancelText:   { color: '#6B6B8A', fontSize: 14 },
+  cancelText:   { color: ink.muted, fontSize: 14 },
 });

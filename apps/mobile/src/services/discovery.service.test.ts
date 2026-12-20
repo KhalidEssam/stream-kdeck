@@ -85,7 +85,12 @@ describe('discovery.service', () => {
 
     discoverAgent(onFound, onTimeout);
 
-    expect(mockScan).toHaveBeenCalledWith('controlsurface', 'tcp', 'local.', 'DNSSD');
+    expect(mockScan).toHaveBeenCalledWith({
+      type: 'controlsurface',
+      protocol: 'tcp',
+      domain: 'local.',
+      implType: 'DNSSD',
+    });
 
     mockHandlers.resolved({
       host: 'KDeck-Agent.local.',

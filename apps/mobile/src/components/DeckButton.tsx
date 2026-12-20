@@ -1,3 +1,4 @@
+import { ink } from '../theme';
 import React, { useRef } from 'react';
 import { Pressable, Text, StyleSheet, Animated } from 'react-native';
 
@@ -52,7 +53,7 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(255,255,255,0.08)',
   },
   label: {
-    color: '#FFFFFF',
+    color: ink.text,
     fontSize: 13,
     fontWeight: '600',
     textAlign: 'center',

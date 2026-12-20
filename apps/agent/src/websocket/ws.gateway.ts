@@ -44,7 +44,6 @@ import { ActiveWindowService } from '../active-window/active-window.service';
 import { ContextProfileService } from '../context-profile/context-profile.service';
 import { ContextProfile } from '../context-profile/context-profile.service';
 import { MouseService } from '../mouse/mouse.service';
-import { MouseMoveMessage, MouseClickMessage, MouseScrollMessage } from '@control-surface/shared';
 import { PackRegistryService } from '../packs/pack-registry.service';
 import { ConnectorService } from '../integrations/connector.service';
 import { CloudIntegrationClientService } from '../integrations/cloud-integration-client.service';
@@ -104,7 +103,7 @@ export class WsGateway implements OnGatewayConnection {
     this.mediaService.setBroadcastFn((sessions, plt) => this.broadcastMediaState(sessions, plt));
 
     this.integrationRouter.register(this.obsService);
-    const catalogLoad = process.env.SUPABASE_URL && process.env.SUPABASE_ANON_KEY
+    const catalogLoad = process.env.KDECK_API_URL || (process.env.SUPABASE_URL && process.env.SUPABASE_ANON_KEY)
       ? this.pluginCatalog.load()
       : Promise.resolve();
     this.pluginsReady = Promise.all([
@@ -605,21 +604,14 @@ export class WsGateway implements OnGatewayConnection {
         return;
       }
 
-      if (data.type === 'MOUSE_MOVE') {
-        const d = data as MouseMoveMessage;
-        await this.mouseService.moveMouse(d.dx, d.dy);
-        return;
-      }
-
-      if (data.type === 'MOUSE_CLICK') {
-        const d = data as MouseClickMessage;
-        await this.mouseService.clickMouse(d.button, d.action);
-        return;
-      }
-
-      if (data.type === 'MOUSE_SCROLL') {
-        const d = data as MouseScrollMessage;
-        await this.mouseService.scrollMouse(d.dx, d.dy);
+      if (data.type === 'MOUSE_MOVE' || data.type === 'MOUSE_CLICK' || data.type === 'MOUSE_SCROLL') {
+        try {
+          if (data.type === 'MOUSE_MOVE') await this.mouseService.moveMouse(data.dx, data.dy);
+          else if (data.type === 'MOUSE_CLICK') await this.mouseService.clickMouse(data.button, data.action);
+          else await this.mouseService.scrollMouse(data.dx, data.dy);
+        } catch (error) {
+          console.warn('[agent] Mouse input failed', error);
+        }
         return;
       }
 
@@ -647,7 +639,7 @@ export class WsGateway implements OnGatewayConnection {
       if (data.type !== 'BUTTON_TAP') return;
 
       console.log(`[Agent] BUTTON_TAP ${data.buttonId} (${data.action.kind})`);
-      const result = await this.commandService.execute(data.action, client);
+      const result = await this.commandService.execute(data.action, client, data.buttonId);
 
       if (result.quotaExceeded) {
         const quotaMsg: AiQuotaExceededMessage = { type: 'AI_QUOTA_EXCEEDED', reason: 'credits_exhausted' };
@@ -680,6 +672,7 @@ export class WsGateway implements OnGatewayConnection {
 
     client.on('close', () => {
       this.userContextRequestService.cancelForClient(client);
+      this.commandService.stopAllSpam();
     });
   }
 

@@ -1,5 +1,7 @@
+import { ink } from '../theme';
 import React, { useState, useEffect, useRef } from 'react';
 import {
+  ScrollView,
   Modal,
   View,
   Text,
@@ -112,11 +114,12 @@ export function SettingsSheet({
         {/* Header */}
         <View style={styles.header}>
           <Text style={styles.headerTitle}>Settings</Text>
-          <TouchableOpacity onPress={onDismiss} style={styles.closeButton} activeOpacity={0.7}>
+          <TouchableOpacity accessibilityLabel="Close settings" accessibilityRole="button" hitSlop={8} onPress={onDismiss} style={styles.closeButton} activeOpacity={0.7}>
             <Text style={styles.closeButtonText}>✕</Text>
           </TouchableOpacity>
         </View>
 
+        <ScrollView contentContainerStyle={{ paddingBottom: 28 }}>
         {/* License section */}
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>LICENSE</Text>
@@ -149,10 +152,10 @@ export function SettingsSheet({
             disabled={!connected || revalidating}
           >
             {revalidating ? (
-              <ActivityIndicator size="small" color="#FFFFFF" />
+              <ActivityIndicator size="small" color={ink.text} />
             ) : (
               <Text style={styles.buttonText}>
-                {connected ? 'Revalidate License' : notConnectedLabel}
+                {connected ? 'Check license status' : notConnectedLabel}
               </Text>
             )}
           </TouchableOpacity>
@@ -165,7 +168,7 @@ export function SettingsSheet({
             disabled={!connected || activationSent}
           >
             <Text style={[styles.buttonText, styles.buttonTextSecondary]}>
-              {connected ? 'Enter New License Key' : notConnectedLabel}
+              {connected ? 'Enter a new key' : notConnectedLabel}
             </Text>
           </TouchableOpacity>
         </View>
@@ -179,6 +182,8 @@ export function SettingsSheet({
               return (
                 <TouchableOpacity
                   key={preset.id}
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: active }}
                   style={[styles.layoutOption, active && styles.layoutOptionActive]}
                   onPress={() => onTileLayoutChange(preset.id)}
                   activeOpacity={0.78}
@@ -217,10 +222,11 @@ export function SettingsSheet({
             onPress={onNavigateToShortcuts}
             activeOpacity={0.7}
           >
-            <Text style={styles.navRowText}>Context Shortcuts</Text>
+            <Text style={styles.navRowText}>Context shortcuts</Text>
             <Text style={styles.navRowArrow}>→</Text>
           </TouchableOpacity>
         </View>
+        </ScrollView>
       </SafeAreaView>
     </Modal>
   );
@@ -229,7 +235,7 @@ export function SettingsSheet({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#0F0F14',
+    backgroundColor: ink.canvas,
   },
   header: {
     flexDirection: 'row',
@@ -239,10 +245,10 @@ const styles = StyleSheet.create({
     paddingTop: 16,
     paddingBottom: 12,
     borderBottomWidth: 1,
-    borderBottomColor: '#1E1E2E',
+    borderBottomColor: ink.line,
   },
   headerTitle: {
-    color: '#FFFFFF',
+    color: ink.text,
     fontSize: 18,
     fontWeight: '600',
   },
@@ -250,7 +256,7 @@ const styles = StyleSheet.create({
     padding: 4,
   },
   closeButtonText: {
-    color: '#6B6B8A',
+    color: ink.muted,
     fontSize: 18,
   },
   section: {
@@ -259,7 +265,7 @@ const styles = StyleSheet.create({
     paddingBottom: 8,
   },
   sectionTitle: {
-    color: '#6B6B8A',
+    color: ink.muted,
     fontSize: 11,
     fontWeight: '600',
     letterSpacing: 1,
@@ -281,27 +287,27 @@ const styles = StyleSheet.create({
     backgroundColor: '#1A3A2A',
   },
   badgeGray: {
-    backgroundColor: '#2A2A3A',
+    backgroundColor: ink.key,
   },
   badgePurple: {
     backgroundColor: '#2A1A3A',
   },
   badgeText: {
-    color: '#FFFFFF',
+    color: ink.text,
     fontSize: 13,
     fontWeight: '500',
   },
   creditsText: {
-    color: '#6B6B8A',
+    color: ink.muted,
     fontSize: 13,
   },
   feedbackText: {
-    color: '#A0A0C0',
+    color: ink.body,
     fontSize: 13,
     marginBottom: 12,
   },
   button: {
-    backgroundColor: '#3B3B5C',
+    backgroundColor: ink.line,
     borderRadius: 10,
     paddingVertical: 14,
     alignItems: 'center',
@@ -310,18 +316,18 @@ const styles = StyleSheet.create({
   buttonSecondary: {
     backgroundColor: 'transparent',
     borderWidth: 1,
-    borderColor: '#3B3B5C',
+    borderColor: ink.line,
   },
   buttonDisabled: {
     opacity: 0.4,
   },
   buttonText: {
-    color: '#FFFFFF',
+    color: ink.text,
     fontSize: 15,
     fontWeight: '500',
   },
   buttonTextSecondary: {
-    color: '#A0A0C0',
+    color: ink.body,
   },
   layoutGrid: {
     flexDirection: 'row',
@@ -335,33 +341,33 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.08)',
-    backgroundColor: '#151525',
+    backgroundColor: ink.panel,
     padding: 10,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 9,
   },
   layoutOptionActive: {
-    borderColor: '#6D5DFC',
-    backgroundColor: '#211F3E',
+    borderColor: ink.lavender,
+    backgroundColor: ink.selected,
   },
   layoutPreview: {
     width: 38,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: '#343456',
-    backgroundColor: '#0F0F14',
+    borderColor: ink.line,
+    backgroundColor: ink.canvas,
     alignItems: 'center',
     justifyContent: 'center',
     gap: 4,
     padding: 5,
   },
-  layoutPreviewActive: { borderColor: '#8A80FF' },
+  layoutPreviewActive: { borderColor: ink.lavender },
   previewGlyph: {
     width: 14,
     height: 14,
     borderRadius: 4,
-    backgroundColor: '#6D5DFC',
+    backgroundColor: ink.violet,
   },
   previewLine: {
     width: '78%',
@@ -372,13 +378,13 @@ const styles = StyleSheet.create({
   previewLineDense: { width: '58%' },
   layoutOptionText: { flex: 1, minWidth: 0 },
   layoutLabel: {
-    color: '#FFFFFF',
+    color: ink.text,
     fontSize: 13,
     fontWeight: '700',
   },
-  layoutLabelActive: { color: '#FFFFFF' },
+  layoutLabelActive: { color: ink.text },
   layoutSummary: {
-    color: '#7E7E9E',
+    color: ink.muted,
     fontSize: 11,
     fontWeight: '700',
     marginTop: 3,
@@ -389,14 +395,14 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingVertical: 14,
     borderBottomWidth: 1,
-    borderBottomColor: '#1E1E2E',
+    borderBottomColor: ink.line,
   },
   navRowText: {
-    color: '#FFFFFF',
+    color: ink.text,
     fontSize: 15,
   },
   navRowArrow: {
-    color: '#6B6B8A',
+    color: ink.muted,
     fontSize: 16,
   },
 });

@@ -13,7 +13,7 @@ export class ApiAuthError extends Error {
 
 export async function requireApiSession(): Promise<CurrentSession> {
   const session = await getCurrentSession();
-  if (!session) {
+  if (!session || session.user.scope === 'support') {
     throw new ApiAuthError(401, 'UNAUTHENTICATED', 'Sign in required.');
   }
   return session;

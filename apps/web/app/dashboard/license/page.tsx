@@ -4,7 +4,8 @@ import { ResendKeyButton, RevealLicenseKey } from '../dashboard-actions';
 
 export default async function LicensePage() {
   const session = await requireSession();
-  const dashboard = await getCustomerDashboard(session.user.sub, session.user.email);
+  const support = session.user.scope === 'support';
+  const dashboard = await getCustomerDashboard(session.user.sub, support ? null : session.user.email);
 
   return (
     <section className="panel workspace-panel">
@@ -27,7 +28,7 @@ export default async function LicensePage() {
           <strong>{dashboard.license?.deviceName ?? 'not activated'}</strong>
         </div>
       </div>
-      <ResendKeyButton />
+      {!support && <ResendKeyButton />}
     </section>
   );
 }

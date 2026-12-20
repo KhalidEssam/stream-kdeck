@@ -8,6 +8,6 @@ export class ClipboardService {
   }
 
   async write(text: string): Promise<void> {
-    clipboard.writeText(text);
+    await clipboard.writeText(text);
   }
 }

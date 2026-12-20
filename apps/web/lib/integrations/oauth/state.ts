@@ -1,4 +1,4 @@
-import { getSupabaseAdmin } from '../../supabase-admin';
+import { sql } from '../../db';
 import { encryptSecret, generateRawState, hashOAuthState } from './crypto';
 
 const DEFAULT_STATE_TTL_MS = 10 * 60 * 1000;
@@ -45,36 +45,18 @@ export async function createOAuthState(input: {
 }): Promise<CreatedOAuthState> {
   const rawState = generateRawState();
   const expiresAt = new Date(Date.now() + (input.ttlMs ?? DEFAULT_STATE_TTL_MS));
-  const supabase = getSupabaseAdmin();
 
-  const { error } = await supabase.from('integration_oauth_states').insert({
-    state_hash: hashOAuthState(rawState),
-    user_id: input.userId,
-    plugin_id: input.pluginId,
-    provider: input.provider,
-    requested_scopes: input.requestedScopes,
-    code_verifier_ciphertext: input.codeVerifier ? encryptSecret(input.codeVerifier) : null,
-    redirect_uri: input.redirectUri,
-    return_url: input.returnUrl ?? null,
-    device_id: input.deviceId ?? null,
-    expires_at: expiresAt.toISOString(),
-  });
-
-  if (error) throw error;
+  await sql`INSERT INTO kdeck.integration_oauth_states (state_hash,user_id,plugin_id,provider,
+    requested_scopes,code_verifier_ciphertext,redirect_uri,return_url,device_id,expires_at)
+    VALUES (${hashOAuthState(rawState)},${input.userId},${input.pluginId},${input.provider},
+      ${input.requestedScopes},${input.codeVerifier ? encryptSecret(input.codeVerifier) : null},
+      ${input.redirectUri},${input.returnUrl},${input.deviceId},${expiresAt})`;
   return { rawState, expiresAt };
 }
 
 export async function consumeOAuthState(rawState: string): Promise<ConsumedOAuthState> {
-  const supabase = getSupabaseAdmin();
-  const { data, error } = await supabase.rpc('consume_integration_oauth_state', {
-    p_state_hash: hashOAuthState(rawState),
-  });
-
-  if (error || !data) {
-    throw new Error(error?.message ?? 'Invalid or expired OAuth state');
-  }
-
-  return mapOAuthState(data as RawOAuthState);
+  const [row] = await sql<RawOAuthState>`SELECT * FROM kdeck.consume_integration_oauth_state(${hashOAuthState(rawState)})`;
+  return mapOAuthState(row);
 }
 
 function mapOAuthState(raw: RawOAuthState): ConsumedOAuthState {

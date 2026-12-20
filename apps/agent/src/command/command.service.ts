@@ -24,8 +24,20 @@ export interface CommandResult {
   quotaExceeded?: boolean;
 }
 
+interface SpamLoop {
+  key: string;
+  active: boolean;
+  timeout: ReturnType<typeof setTimeout> | null;
+}
+
+const DEFAULT_SPAM_INTERVAL_MS = 75;
+const MIN_SPAM_INTERVAL_MS = 50;
+const MAX_SPAM_INTERVAL_MS = 1_000;
+
 @Injectable()
 export class CommandService {
+  private readonly spamLoops = new Map<string, SpamLoop>();
+
   constructor(
     private readonly clipboard: ClipboardService,
     private readonly aiRouter: AiRouterService,
@@ -42,9 +54,9 @@ export class CommandService {
     private readonly userContextRequest: UserContextRequestService,
   ) {}
 
-  async execute(action: ButtonAction, client: WebSocket): Promise<CommandResult> {
+  async execute(action: ButtonAction, client: WebSocket, buttonId?: string): Promise<CommandResult> {
     const start = Date.now();
-    const result = await this.executeAction(action, client);
+    const result = await this.executeAction(action, client, buttonId);
     this.runHistory.push({
       id: randomUUID(),
       timestamp: new Date().toISOString(),
@@ -57,7 +69,13 @@ export class CommandService {
     return result;
   }
 
-  private async executeAction(action: ButtonAction, client: WebSocket): Promise<CommandResult> {
+  stopAllSpam(): void {
+    for (const id of this.spamLoops.keys()) {
+      this.stopSpam(id);
+    }
+  }
+
+  private async executeAction(action: ButtonAction, client: WebSocket, buttonId?: string): Promise<CommandResult> {
     try {
       switch (action.kind) {
         case 'CLIPBOARD_WRITE':
@@ -153,6 +171,9 @@ export class CommandService {
           await this.keystroke.execute(action.keys);
           return { success: true };
 
+        case 'SPAM_KEY':
+          return this.toggleSpamKey(action.key, action.intervalMs, buttonId);
+
         case 'EXEC': {
           const err = await shell.openPath(action.exePath);
           if (err) return { success: false, error: `Failed to launch: ${err}` };
@@ -164,7 +185,7 @@ export class CommandService {
             if (step.delayBefore > 0) {
               await new Promise<void>(resolve => setTimeout(resolve, step.delayBefore));
             }
-            const result = await this.execute(step.action, client);
+            const result = await this.execute(step.action, client, buttonId);
             if (!result.success && action.stopOnError) {
               return { success: false, error: `Step "${step.label}" failed: ${result.error}` };
             }
@@ -219,5 +240,61 @@ export class CommandService {
       if (err instanceof AiQuotaError) return { success: false, quotaExceeded: true };
       return { success: false, error: err instanceof Error ? err.message : String(err) };
     }
+  }
+
+  private async toggleSpamKey(keyInput: string, intervalMs: number | undefined, buttonId: string | undefined): Promise<CommandResult> {
+    const key = keyInput.trim().toLowerCase();
+    if (!key) return { success: false, error: 'Spam key is required' };
+
+    const loopId = this.getSpamLoopId(buttonId, key);
+    if (this.stopSpam(loopId)) {
+      return { success: true };
+    }
+
+    const interval = this.normalizeSpamInterval(intervalMs);
+    await this.keystroke.execute([key]);
+
+    const loop: SpamLoop = { key, active: true, timeout: null };
+    const tick = async () => {
+      if (!loop.active) return;
+      try {
+        await this.keystroke.execute([loop.key]);
+      } catch (err) {
+        console.error(
+          `[CommandService] stopping spam key "${loop.key}":`,
+          err instanceof Error ? err.message : String(err),
+        );
+        this.stopSpam(loopId);
+        return;
+      }
+      if (loop.active) {
+        loop.timeout = setTimeout(tick, interval);
+      }
+    };
+
+    this.spamLoops.set(loopId, loop);
+    loop.timeout = setTimeout(tick, interval);
+    return { success: true };
+  }
+
+  private stopSpam(loopId: string): boolean {
+    const loop = this.spamLoops.get(loopId);
+    if (!loop) return false;
+
+    loop.active = false;
+    if (loop.timeout) clearTimeout(loop.timeout);
+    this.spamLoops.delete(loopId);
+    return true;
+  }
+
+  private getSpamLoopId(buttonId: string | undefined, key: string): string {
+    return `${buttonId?.trim() || 'inline'}:${key}`;
+  }
+
+  private normalizeSpamInterval(intervalMs: number | undefined): number {
+    const candidate = typeof intervalMs === 'number' && Number.isFinite(intervalMs)
+      ? intervalMs
+      : DEFAULT_SPAM_INTERVAL_MS;
+    return Math.min(MAX_SPAM_INTERVAL_MS, Math.max(MIN_SPAM_INTERVAL_MS, Math.round(candidate)));
   }
 }

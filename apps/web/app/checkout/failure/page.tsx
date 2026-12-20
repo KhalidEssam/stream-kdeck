@@ -7,7 +7,7 @@ export default function CheckoutFailurePage() {
           The transaction was cancelled or declined. You can return to checkout and
           try again with another payment method.
         </p>
-        <a className="nav-link" href="/">
+        <a className="nav-link" href="/#pricing">
           Back to checkout
         </a>
       </section>

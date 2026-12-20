@@ -6,7 +6,7 @@
     "packages/*"
   ],
   "engines": {
-    "node": ">=18"
+    "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
   },
   "scripts": {
     "agent": "npm run dev --workspace=apps/agent",
@@ -15,7 +15,29 @@
     "web:build": "npm run build --workspace=apps/web",
     "test": "npm run test --workspaces --if-present"
   },
-  "devDependencies": {
-    "@types/jest": "^30.0.0"
+  "dependencies": {
+    "expo-asset": "~58.0.21"
+  },
+  "overrides": {
+    "app-builder-lib@26": {
+      "semver": "^7.8.6",
+      "tar": "^8.1.10"
+    },
+    "glob@>=9 <15": "15.0.9",
+    "minimatch@>=9 <11": "11.0.19",
+    "css-select@5": {
+      "css-what": "8.1.0"
+    },
+    "react": "19.3.0",
+    "@electron/asar@3": "4.3.4",
+    "@electron/rebuild@4": {
+      "node-gyp": "13.2.0"
+    },
+    "electron-updater@6.8.12": {
+      "semver": "^7.8.6"
+    },
+    "electron-winstaller@5.4.0": {
+      "temp": "1.0.0-kdeck.1"
+    }
   }
 }

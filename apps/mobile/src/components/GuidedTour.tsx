@@ -1,3 +1,4 @@
+import { ink } from '../theme';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Animated,
@@ -17,13 +18,15 @@ import {
   resolveTooltipStyle,
 } from './GuidedTour.helpers';
 
+type TourTargetRef = React.RefObject<React.ComponentRef<typeof View> | null>;
+
 export interface GuidedTourRefs {
-  tileGrid: React.RefObject<View | null>;
-  tabBar: React.RefObject<View | null>;
-  fab: React.RefObject<View | null>;
-  settings: React.RefObject<View | null>;
-  plugins: React.RefObject<View | null>;
-  contextStrip: React.RefObject<View | null>;
+  tileGrid: TourTargetRef;
+  tabBar: TourTargetRef;
+  fab: TourTargetRef;
+  settings: TourTargetRef;
+  plugins: TourTargetRef;
+  contextStrip: TourTargetRef;
 }
 
 interface GuidedTourProps {
@@ -249,7 +252,7 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
   },
   skipBtnText: {
-    color: '#9898B0',
+    color: ink.body,
     fontSize: 13,
     fontWeight: '600',
   },
@@ -258,17 +261,17 @@ const styles = StyleSheet.create({
     backgroundColor: '#1E1E30',
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: '#5B4FE8',
+    borderColor: ink.lavender,
     padding: 16,
   },
   tooltipTitle: {
-    color: '#FFFFFF',
+    color: ink.text,
     fontSize: 15,
     fontWeight: '700',
     marginBottom: 6,
   },
   tooltipBody: {
-    color: '#9898B0',
+    color: ink.body,
     fontSize: 13,
     lineHeight: 19,
     marginBottom: 16,
@@ -279,7 +282,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   stepLabel: {
-    color: '#4A4A6A',
+    color: ink.muted,
     fontSize: 12,
     fontWeight: '600',
   },
@@ -288,7 +291,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   backBtn: {
-    backgroundColor: '#2A2A45',
+    backgroundColor: ink.line,
     borderRadius: 8,
     paddingHorizontal: 12,
     paddingVertical: 8,
@@ -297,18 +300,18 @@ const styles = StyleSheet.create({
     opacity: 0.3,
   },
   backBtnText: {
-    color: '#9898B0',
+    color: ink.body,
     fontSize: 13,
     fontWeight: '600',
   },
   nextBtn: {
-    backgroundColor: '#5B4FE8',
+    backgroundColor: ink.violet,
     borderRadius: 8,
     paddingHorizontal: 14,
     paddingVertical: 8,
   },
   nextBtnText: {
-    color: '#FFFFFF',
+    color: ink.text,
     fontSize: 13,
     fontWeight: '700',
   },

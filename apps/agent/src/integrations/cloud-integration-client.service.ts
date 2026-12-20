@@ -8,7 +8,7 @@ export class CloudIntegrationClientService {
   private readonly oauthReturnUrl: string;
 
   constructor(private readonly licenseService: LicenseService) {
-    this.baseUrl = (process.env.KDECK_WEB_URL ?? 'https://app.kdeck.io').replace(/\/+$/, '');
+    this.baseUrl = (process.env.KDECK_API_URL ?? process.env.KDECK_WEB_URL ?? 'https://app.kdeck.io').replace(/\/+$/, '');
     this.oauthReturnUrl = process.env.KDECK_MOBILE_OAUTH_RETURN_URL ?? 'kdeck://oauth/done';
   }
 

@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { ApiAuthError } from '../auth/guards';
 import { getCurrentSession } from '../auth/session';
-import { verifyAccessToken } from '../auth/jwt';
+import { readSession } from '../auth/store';
 import { getUserLicenseByUserId } from '../licenses';
 
 export interface IntegrationApiSession {
@@ -24,22 +24,15 @@ export class IntegrationApiError extends Error {
 export async function requireIntegrationApiSession(request: Request): Promise<IntegrationApiSession> {
   const bearer = readBearerToken(request);
   if (bearer) {
-    const verified = await verifyAccessToken(bearer);
-    const isLicensed =
-      verified.licensed ||
-      verified.role === 'admin' ||
-      verified.role === 'owner' ||
-      !!(await getUserLicenseByUserId(verified.sub));
-
-    if (!isLicensed) {
-      throw new IntegrationApiError(403, 'FORBIDDEN', 'Active KDeck license required.');
+    const verified = await readSession(bearer);
+    if (!verified || verified.scope !== 'device') {
+      throw new IntegrationApiError(401, 'UNAUTHENTICATED', 'Invalid device session.');
     }
-
     return { userId: verified.sub, accessToken: bearer, source: 'agent' };
   }
 
   const session = await getCurrentSession();
-  if (!session) {
+  if (!session || session.user.scope === 'support') {
     throw new IntegrationApiError(401, 'UNAUTHENTICATED', 'Authentication required.');
   }
 

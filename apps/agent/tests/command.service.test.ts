@@ -132,6 +132,35 @@ describe('CommandService', () => {
     expect(result.error).toMatch(/Unknown key/);
   });
 
+  it('toggles SPAM_KEY by button id and stops the repeat timer', async () => {
+    jest.useFakeTimers();
+    try {
+      const start = await commandService.execute(
+        { kind: 'SPAM_KEY', key: 'space', intervalMs: 50 },
+        client,
+        'tile-spam',
+      );
+      expect(start.success).toBe(true);
+      expect(mockKeystroke.execute).toHaveBeenCalledWith(['space']);
+
+      await jest.advanceTimersByTimeAsync(50);
+      expect(mockKeystroke.execute).toHaveBeenCalledTimes(2);
+
+      const stop = await commandService.execute(
+        { kind: 'SPAM_KEY', key: 'space', intervalMs: 50 },
+        client,
+        'tile-spam',
+      );
+      expect(stop.success).toBe(true);
+
+      await jest.advanceTimersByTimeAsync(150);
+      expect(mockKeystroke.execute).toHaveBeenCalledTimes(2);
+    } finally {
+      commandService.stopAllSpam();
+      jest.useRealTimers();
+    }
+  });
+
   it('executes APP_LAUNCH — calls appLaunch.launch with appId', async () => {
     const result = await commandService.execute({ kind: 'APP_LAUNCH', appId: 'spotify' }, client);
     expect(result.success).toBe(true);

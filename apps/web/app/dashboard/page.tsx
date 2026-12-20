@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { requireSession } from '@/lib/auth/session';
 import { getCustomerDashboard } from '@/lib/dashboard-data';
 
@@ -6,11 +7,23 @@ export default async function DashboardPage() {
   const dashboard = await getCustomerDashboard(session.user.sub, session.user.email);
   const percent =
     dashboard.credits.total > 0
-      ? Math.min(100, Math.round((dashboard.credits.used / dashboard.credits.total) * 100))
+      ? Math.min(100, Math.round((dashboard.credits.remaining / dashboard.credits.total) * 100))
       : 0;
 
   return (
     <section className="workspace-grid">
+      <div className="workspace-intro">
+        <div>
+          <h2>{dashboard.license?.deviceName ? 'Desktop linked' : 'Connect your first desktop'}</h2>
+          <p>{dashboard.license?.deviceName
+            ? `Your license is linked to ${dashboard.license.deviceName}.`
+            : 'Copy your license key, then open KDeck Agent to activate it.'}</p>
+        </div>
+        <div className="inline-actions">
+          <Link href="/dashboard/license" className="primary compact">View license key</Link>
+          <Link href="/setup" className="secondary">Pairing guide</Link>
+        </div>
+      </div>
       <article className="panel workspace-panel">
         <h2>License</h2>
         <div className="stat-row">
@@ -19,7 +32,7 @@ export default async function DashboardPage() {
         </div>
         <div className="stat-row">
           <span>Plan</span>
-          <strong>{dashboard.license?.planId ?? 'none'}</strong>
+          <strong>{dashboard.license?.planId?.replaceAll('_', ' ') ?? 'None'}</strong>
         </div>
         <div className="stat-row">
           <span>Device</span>
@@ -35,7 +48,7 @@ export default async function DashboardPage() {
             {dashboard.credits.remaining} / {dashboard.credits.total}
           </strong>
         </div>
-        <div className="meter" aria-label="AI credit usage">
+        <div className="meter" role="meter" aria-label="AI credits remaining" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}>
           <span style={{ width: `${percent}%` }} />
         </div>
       </article>
@@ -55,7 +68,7 @@ export default async function DashboardPage() {
       <article className="panel workspace-panel wide">
         <h2>Recent AI usage</h2>
         {dashboard.recentUsage.length === 0 ? (
-          <p className="fine-print">No AI usage has been logged yet.</p>
+          <p className="fine-print">Run a tool from the AI Tools tab on your phone to see usage here.</p>
         ) : (
           <table className="data-table">
             <thead>

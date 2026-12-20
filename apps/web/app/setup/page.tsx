@@ -3,9 +3,11 @@ import { NavbarWrapper } from '../components/navbar-wrapper';
 import { Footer } from '../components/footer';
 import { SetupClient } from './setup-client';
 
+export const dynamic = 'force-dynamic';
+
 export const metadata: Metadata = {
   title: 'Download & Setup',
-  description: 'Download KDeck for Windows or macOS and get set up in minutes.',
+  description: 'Check KDeck availability, activate your license and pair your phone.',
 };
 
 export default function SetupPage() {

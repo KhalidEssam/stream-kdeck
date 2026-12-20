@@ -1,3 +1,4 @@
+import { ink } from '../theme';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   FlatList,
@@ -50,22 +51,6 @@ export function TileGrid({
   rearrangeMode = false,
   onReorder,
 }: Props) {
-  if (rearrangeMode && onReorder) {
-    return (
-      <RearrangeGrid
-        tiles={tiles}
-        onReorder={onReorder}
-        loadingId={loadingId}
-        creditsRemaining={creditsRemaining}
-        onTap={onTap}
-        stateBadges={stateBadges}
-        stateActive={stateActive}
-        displayLabels={displayLabels}
-        layoutPresetId={layoutPresetId}
-      />
-    );
-  }
-
   const { width: screenWidth } = useWindowDimensions();
   const [gridHeight, setGridHeight] = useState(0);
   const flatListRef = useRef<FlatList<PageItem[]>>(null);
@@ -132,6 +117,8 @@ export function TileGrid({
           tile === null ? (
             <TouchableOpacity
               key="__add__"
+              accessibilityLabel="Add tile"
+              accessibilityRole="button"
               style={{ width: tileWidth, height: tileHeight }}
               onPress={onAddTile}
               activeOpacity={0.7}
@@ -171,6 +158,22 @@ export function TileGrid({
     ),
     [screenWidth, pageHeight, tileWidth, tileHeight, layoutPreset.density, loadingId, stateBadges, stateActive, displayLabels, creditsRemaining, onTap, onLongPress, onAddTile],
   );
+
+  if (rearrangeMode && onReorder) {
+    return (
+      <RearrangeGrid
+        tiles={tiles}
+        onReorder={onReorder}
+        loadingId={loadingId}
+        creditsRemaining={creditsRemaining}
+        onTap={onTap}
+        stateBadges={stateBadges}
+        stateActive={stateActive}
+        displayLabels={displayLabels}
+        layoutPresetId={layoutPresetId}
+      />
+    );
+  }
 
   if (tiles.length === 0) {
     return (
@@ -233,7 +236,7 @@ const styles = StyleSheet.create({
     margin: 5,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: '#2A2A4A',
+    borderColor: ink.line,
     borderStyle: 'dashed',
     alignItems: 'center',
     justifyContent: 'center',
@@ -241,9 +244,9 @@ const styles = StyleSheet.create({
   },
   addPlaceholderCompact: { margin: 4, borderRadius: 12 },
   addPlaceholderDense: { margin: 3, borderRadius: 10, gap: 1 },
-  addPlus: { color: '#4A4A7A', fontSize: 24, fontWeight: '300' },
+  addPlus: { color: ink.muted, fontSize: 24, fontWeight: '300' },
   addPlusDense: { fontSize: 18 },
-  addLabel: { color: '#4A4A7A', fontSize: 11, fontWeight: '600' },
+  addLabel: { color: ink.muted, fontSize: 11, fontWeight: '600' },
   addLabelDense: { fontSize: 9 },
   dotRow: {
     position: 'absolute',
@@ -260,23 +263,23 @@ const styles = StyleSheet.create({
     width: 6,
     height: 6,
     borderRadius: 3,
-    backgroundColor: '#2A2A4A',
+    backgroundColor: ink.key,
   },
-  dotActive: { backgroundColor: '#5B4FE8', width: 18, borderRadius: 3 },
+  dotActive: { backgroundColor: ink.violet, width: 18, borderRadius: 3 },
   emptyState: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 8 },
-  emptyText: { color: '#FFFFFF', fontSize: 16, fontWeight: '600' },
+  emptyText: { color: ink.text, fontSize: 16, fontWeight: '600' },
   emptyHint: {
-    color: '#6B6B8A',
+    color: ink.muted,
     fontSize: 13,
     textAlign: 'center',
     paddingHorizontal: 40,
   },
   addButton: {
     marginTop: 12,
-    backgroundColor: '#5B4FE8',
+    backgroundColor: ink.violet,
     borderRadius: 10,
     paddingHorizontal: 28,
     paddingVertical: 12,
   },
-  addButtonText: { color: '#FFFFFF', fontSize: 14, fontWeight: '700' },
+  addButtonText: { color: ink.text, fontSize: 14, fontWeight: '700' },
 });

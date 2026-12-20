@@ -1,58 +1,27 @@
 'use client';
 
+import { Brand } from '../components/brand';
 import Link from 'next/link';
-import { FormEvent, useEffect, useState } from 'react';
+import { FormEvent, useState } from 'react';
 
 type AuthMode = 'password' | 'magic';
 type Status = 'idle' | 'loading' | 'sent';
 
 export default function LoginPage() {
-  const [mode, setMode] = useState<AuthMode>('password');
+  const [mode, setMode] = useState<AuthMode>('magic');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [status, setStatus] = useState<Status>('idle');
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    const params = readUrlSessionParams();
-    if (!params) return;
-
-    let cancelled = false;
-    setStatus('loading');
-    setError(null);
-
-    fetch('/api/auth/session', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(params),
-    })
-      .then(async (response) => {
-        if (!response.ok) {
-          const data = (await response.json()) as { error?: string };
-          throw new Error(data.error ?? 'Could not finish sign-in.');
-        }
-        window.history.replaceState(null, '', '/login');
-        window.location.assign('/dashboard/account?password=required');
-      })
-      .catch((err) => {
-        if (cancelled) return;
-        setStatus('idle');
-        setError(err instanceof Error ? err.message : 'Could not finish sign-in.');
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (mode === 'magic') {
-      await submitMagicLink();
-      return;
+    try {
+      await (mode === 'magic' ? submitMagicLink() : submitPassword());
+    } catch {
+      setError('Sign-in failed. Check your connection and try again.');
+      setStatus('idle');
     }
-
-    await submitPassword();
   }
 
   async function submitPassword() {
@@ -102,14 +71,14 @@ export default function LoginPage() {
   return (
     <main className="status-page">
       <form className="status-card" onSubmit={submit}>
-        <p className="eyebrow">Customer sign in</p>
+        <Brand />
         <h1>Open your dashboard</h1>
         <p>
           {status === 'loading'
             ? 'Finishing secure sign-in...'
             : mode === 'password'
-              ? 'Sign in with your KDeck account password.'
-              : 'Use the email connected to your KDeck purchase.'}
+              ? 'Enter your KDeck email and password.'
+              : 'We’ll email you a sign-in link. You can set a password after signing in.'}
         </p>
         <label className="field">
           <span>Email</span>
@@ -133,16 +102,16 @@ export default function LoginPage() {
             />
           </label>
         )}
-        {error && error !== 'NO_ACCOUNT' && <div className="error">{error}</div>}
+        {error && error !== 'NO_ACCOUNT' && <div className="error" role="alert">{error}</div>}
         {error === 'NO_ACCOUNT' && (
-          <div className="error">
+          <div className="error" role="alert">
             No account found for that email.{' '}
             <Link href="/#pricing" className="error-link">Get a license</Link>{' '}
             or check the email on your purchase confirmation.
           </div>
         )}
         {status === 'sent' && (
-          <div className="fine-print">Check your inbox - the sign-in link expires in 10 minutes.</div>
+          <div className="fine-print" role="status">Check your inbox - the sign-in link expires in 10 minutes.</div>
         )}
         <button className="primary" type="submit" disabled={status === 'loading'}>
           {status === 'loading'
@@ -150,7 +119,7 @@ export default function LoginPage() {
             : mode === 'password' ? 'Sign in' : 'Send sign-in link'}
         </button>
         <button
-          className="link-btn"
+          className="link-btn" disabled={status === 'loading'}
           type="button"
           onClick={() => {
             setMode((current) => current === 'password' ? 'magic' : 'password');
@@ -158,31 +127,9 @@ export default function LoginPage() {
             setStatus('idle');
           }}
         >
-          {mode === 'password' ? 'No password yet? Use a sign-in link' : 'Use password instead'}
+          {mode === 'password' ? 'Send me a sign-in link' : 'Sign in with a password'}
         </button>
       </form>
     </main>
   );
-}
-
-function readUrlSessionParams(): {
-  access_token: string;
-  refresh_token: string;
-  expires_in?: string;
-} | null {
-  const hash = new URLSearchParams(window.location.hash.replace(/^#/, ''));
-  const search = new URLSearchParams(window.location.search);
-  const accessToken = hash.get('access_token') ?? search.get('access_token');
-  const refreshToken = hash.get('refresh_token') ?? search.get('refresh_token');
-  const expiresIn = hash.get('expires_in') ?? search.get('expires_in') ?? undefined;
-
-  if (!accessToken || !refreshToken) {
-    return null;
-  }
-
-  return {
-    access_token: accessToken,
-    refresh_token: refreshToken,
-    expires_in: expiresIn,
-  };
 }

@@ -1,49 +1,42 @@
-import { Test } from '@nestjs/testing';
+import { keyTap } from '@jitsi/robotjs';
 import { KeystrokeService } from '../src/keystroke/keystroke.service';
 
-jest.mock('@nut-tree-fork/nut-js', () => ({
-  keyboard: {
-    pressKey: jest.fn().mockResolvedValue(undefined),
-    releaseKey: jest.fn().mockResolvedValue(undefined),
-  },
-  Key: new Proxy({}, { get: (_t, prop) => prop }),
-}));
-
-import { keyboard } from '@nut-tree-fork/nut-js';
+jest.mock('@jitsi/robotjs', () => ({ keyTap: jest.fn() }));
 
 describe('KeystrokeService', () => {
-  let service: KeystrokeService;
+  const service = new KeystrokeService();
+  beforeEach(() => jest.clearAllMocks());
 
-  beforeEach(async () => {
-    jest.clearAllMocks();
-    const module = await Test.createTestingModule({
-      providers: [KeystrokeService],
-    }).compile();
-    service = module.get(KeystrokeService);
+  it.each([
+    [['ctrl', 'c'], 'c', ['control']],
+    [['Win', 'D'], 'd', ['command']],
+    [['Ctrl', 'Shift', 'S'], 's', ['control', 'shift']],
+    [['control', 'win', 't'], 't', ['control', 'command']],
+    [['cmd', '5'], '5', ['command']],
+    [['super', 'return'], 'enter', ['command']],
+    [['alt', 'tab'], 'tab', ['alt']],
+    [['esc'], 'escape', []],
+    [['f5'], 'f5', []],
+    [['F12'], 'f12', []],
+    [['Space'], 'space', []],
+    [['Backspace'], 'backspace', []],
+  ] as [string[], string, string[]][])('taps %j as one chord', async (keys, key, modifiers) => {
+    await service.execute(keys);
+    expect(keyTap).toHaveBeenCalledTimes(1);
+    expect(keyTap).toHaveBeenCalledWith(key, modifiers);
   });
 
-  it('presses and releases Ctrl+C', async () => {
-    await service.execute(['ctrl', 'c']);
-    expect(keyboard.pressKey).toHaveBeenCalledWith('LeftControl', 'C');
-    expect(keyboard.releaseKey).toHaveBeenCalledWith('LeftControl', 'C');
-  });
-
-  it('presses and releases Win+D', async () => {
-    await service.execute(['win', 'd']);
-    expect(keyboard.pressKey).toHaveBeenCalledWith('LeftSuper', 'D');
-  });
-
-  it('presses and releases Ctrl+Shift+S', async () => {
-    await service.execute(['ctrl', 'shift', 's']);
-    expect(keyboard.pressKey).toHaveBeenCalledWith('LeftControl', 'LeftShift', 'S');
-  });
-
-  it('presses F5', async () => {
-    await service.execute(['f5']);
-    expect(keyboard.pressKey).toHaveBeenCalledWith('F5');
-  });
-
-  it('throws for an unknown key name', async () => {
+  it('rejects bad keys before pressing any modifiers', async () => {
     await expect(service.execute(['ctrl', 'UNKNOWN_KEY'])).rejects.toThrow('Unknown key: "UNKNOWN_KEY"');
+    await expect(service.execute(['constructor'])).rejects.toThrow('Unknown key');
+    await expect(service.execute(['f13'])).rejects.toThrow('Unknown key');
+    await expect(service.execute([])).rejects.toThrow();
+    await expect(service.execute(['a', 'b'])).rejects.toThrow();
+    expect(keyTap).not.toHaveBeenCalled();
+  });
+
+  it('propagates native input failures', async () => {
+    jest.mocked(keyTap).mockImplementationOnce(() => { throw new Error('Access denied'); });
+    await expect(service.execute(['Enter'])).rejects.toThrow('Access denied');
   });
 });

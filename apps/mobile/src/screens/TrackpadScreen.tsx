@@ -1,3 +1,5 @@
+import { ink } from '../theme';
+import { ControlIcon } from '../components/Brand';
 import React, { useRef, useState, useEffect, useCallback } from 'react';
 import {
   View,
@@ -7,10 +9,9 @@ import {
   Animated,
   TouchableOpacity,
   TextInput,
-  StatusBar,
   GestureResponderEvent,
-  InteractionManager,
 } from 'react-native';
+import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { WebSocketService } from '../services/websocket.service';
@@ -43,7 +44,7 @@ export function TrackpadScreen({ ws, onDismiss }: Props) {
   const [showKeyboard, setShowKeyboard] = useState(false);
   // Fix 3: controlled input value
   const [keyboardText, setKeyboardText] = useState(KEYBOARD_SENTINEL);
-  const keyboardInputRef = useRef<TextInput>(null);
+  const keyboardInputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
 
   // Gesture state refs (not state — no re-render on each frame)
   const lastPosRef = useRef<{ x: number; y: number } | null>(null);
@@ -299,8 +300,7 @@ export function TrackpadScreen({ ws, onDismiss }: Props) {
   const toggleKeyboard = () => {
     setShowKeyboard((prev) => {
       if (!prev) {
-        // Fix 6: use InteractionManager instead of setTimeout for reliable focus
-        InteractionManager.runAfterInteractions(() => {
+        requestAnimationFrame(() => {
           keyboardInputRef.current?.focus();
         });
       }
@@ -323,7 +323,7 @@ export function TrackpadScreen({ ws, onDismiss }: Props) {
 
   return (
     <View style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor="#0A0A0F" />
+      <StatusBar style="light" />
 
       {/* Header */}
       <View style={[styles.header, { paddingTop: 12 + insets.top }]}>
@@ -332,20 +332,20 @@ export function TrackpadScreen({ ws, onDismiss }: Props) {
         </TouchableOpacity>
         <Text style={styles.title}>Trackpad</Text>
         <TouchableOpacity
+          accessibilityRole="button" accessibilityLabel={`Rotate trackpad, currently ${orientation}`}
           onPress={cycleOrientation}
           style={[styles.keyboardButton, orientation !== 'portrait' && styles.keyboardButtonActive]}
           activeOpacity={0.7}
         >
-          <Text style={styles.keyboardIcon}>
-            {orientation === 'portrait' ? '📱' : orientation === 'landscape' ? '⬛' : '⬛↩'}
-          </Text>
+          <ControlIcon name="rotate" />
         </TouchableOpacity>
         <TouchableOpacity
+          accessibilityRole="button" accessibilityLabel="Keyboard" accessibilityState={{selected: showKeyboard}}
           onPress={toggleKeyboard}
           style={[styles.keyboardButton, showKeyboard && styles.keyboardButtonActive]}
           activeOpacity={0.7}
         >
-          <Text style={styles.keyboardIcon}>⌨</Text>
+          <ControlIcon name="keyboard" />
         </TouchableOpacity>
       </View>
 
@@ -366,6 +366,7 @@ export function TrackpadScreen({ ws, onDismiss }: Props) {
       <View style={styles.sensitivityRow}>
         <Text style={styles.sensitivityLabel}>Sensitivity</Text>
         <TouchableOpacity
+          accessibilityRole="button" accessibilityLabel="Decrease sensitivity"
           onPress={() => updateSensitivity(-SENSITIVITY_STEP)}
           style={styles.stepButton}
           activeOpacity={0.7}
@@ -374,6 +375,7 @@ export function TrackpadScreen({ ws, onDismiss }: Props) {
         </TouchableOpacity>
         <Text style={styles.sensitivityValue}>{sensitivity.toFixed(1)}×</Text>
         <TouchableOpacity
+          accessibilityRole="button" accessibilityLabel="Increase sensitivity"
           onPress={() => updateSensitivity(SENSITIVITY_STEP)}
           style={styles.stepButton}
           activeOpacity={0.7}
@@ -406,7 +408,7 @@ export function TrackpadScreen({ ws, onDismiss }: Props) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#0A0A0F',
+    backgroundColor: ink.canvas,
   },
   header: {
     flexDirection: 'row',
@@ -414,53 +416,48 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 12,
     borderBottomWidth: 1,
-    borderBottomColor: '#1E1E2E',
+    borderBottomColor: ink.line,
   },
   backButton: {
-    paddingRight: 12,
+    minHeight: 44, justifyContent: 'center', paddingRight: 12,
   },
   backText: {
-    color: '#5B4FE8',
+    color: ink.lavender,
     fontSize: 16,
   },
   title: {
     flex: 1,
-    color: '#FFFFFF',
+    color: ink.text,
     fontSize: 18,
     fontWeight: '600',
     textAlign: 'center',
   },
   keyboardButton: {
-    paddingLeft: 12,
-    paddingVertical: 4,
-    paddingHorizontal: 8,
+    width: 44, height: 44, justifyContent: 'center', alignItems: 'center',
     borderRadius: 6,
   },
   keyboardButtonActive: {
-    backgroundColor: '#5B4FE8',
+    backgroundColor: ink.violet,
   },
-  keyboardIcon: {
-    fontSize: 20,
-    color: '#AAAACC',
-  },
+
   surface: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#0F0F18',
+    backgroundColor: ink.canvas,
     margin: 12,
     borderRadius: 16,
     overflow: 'hidden',
     borderWidth: 1,
-    borderColor: '#1E1E2E',
+    borderColor: ink.line,
   },
   hint: {
-    color: '#3A3A5C',
+    color: ink.body,
     fontSize: 13,
     textAlign: 'center',
   },
   selectionOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(59, 130, 246, 0.12)',
     borderRadius: 16,
     borderWidth: 1.5,
@@ -481,29 +478,29 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingVertical: 14,
     borderTopWidth: 1,
-    borderTopColor: '#1E1E2E',
+    borderTopColor: ink.line,
     gap: 12,
   },
   sensitivityLabel: {
     flex: 1,
-    color: '#6B6B8A',
+    color: ink.muted,
     fontSize: 14,
   },
   stepButton: {
-    width: 36,
-    height: 36,
+    width: 44,
+    height: 44,
     borderRadius: 8,
-    backgroundColor: '#1E1E2E',
+    backgroundColor: ink.key,
     justifyContent: 'center',
     alignItems: 'center',
   },
   stepButtonText: {
-    color: '#FFFFFF',
+    color: ink.text,
     fontSize: 20,
     lineHeight: 24,
   },
   sensitivityValue: {
-    color: '#FFFFFF',
+    color: ink.text,
     fontSize: 15,
     minWidth: 40,
     textAlign: 'center',

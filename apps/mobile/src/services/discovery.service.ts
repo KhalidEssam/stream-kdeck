@@ -122,7 +122,12 @@ export function discoverAgent(
     });
 
     try {
-      zc.scan(SERVICE_TYPE, SERVICE_PROTO, SERVICE_DOMAIN, IMPL_TYPE);
+      zc.scan({
+        type: SERVICE_TYPE,
+        protocol: SERVICE_PROTO,
+        domain: SERVICE_DOMAIN,
+        implType: IMPL_TYPE,
+      });
     } catch {
       cleanup();
       if (!cancelled) tryNextOrFail();

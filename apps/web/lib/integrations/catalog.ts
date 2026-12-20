@@ -1,4 +1,4 @@
-import { getSupabaseAdmin } from '../supabase-admin';
+import { sql } from '../db';
 
 export interface CatalogPlugin {
   id: string;
@@ -37,67 +37,37 @@ interface RawTool {
 }
 
 export async function getPluginBySlug(slug: string): Promise<CatalogPlugin | null> {
-  const supabase = getSupabaseAdmin();
-  const { data, error } = await supabase
-    .from('integration_plugins')
-    .select('id, slug, connector_type, requires_connector, status')
-    .eq('slug', slug)
-    .maybeSingle();
+  const [data] = await sql`SELECT * FROM kdeck.integration_plugins WHERE slug = ${slug}`;
 
-  if (error || !data) return null;
+  if (!data) return null;
   return mapPlugin(data as RawPlugin);
 }
 
 export async function getPluginById(pluginId: string): Promise<CatalogPlugin | null> {
-  const supabase = getSupabaseAdmin();
-  const { data, error } = await supabase
-    .from('integration_plugins')
-    .select('id, slug, connector_type, requires_connector, status')
-    .eq('id', pluginId)
-    .maybeSingle();
+  const [data] = await sql`SELECT * FROM kdeck.integration_plugins WHERE id = ${pluginId}`;
 
-  if (error || !data) return null;
+  if (!data) return null;
   return mapPlugin(data as RawPlugin);
 }
 
 export async function getToolByActionId(pluginId: string, actionId: string): Promise<CatalogTool | null> {
-  const supabase = getSupabaseAdmin();
-  const { data, error } = await supabase
-    .from('integration_tools')
-    .select('id, plugin_id, action_id, execution_mode, params_schema, requires_confirmation, status')
-    .eq('plugin_id', pluginId)
-    .eq('action_id', actionId)
-    .maybeSingle();
+  const [data] = await sql`SELECT * FROM kdeck.integration_tools WHERE plugin_id = ${pluginId} AND action_id = ${actionId}`;
 
-  if (error || !data) return null;
+  if (!data) return null;
   return mapTool(data as RawTool);
 }
 
 export async function getToolById(pluginId: string, toolId: string): Promise<CatalogTool | null> {
-  const supabase = getSupabaseAdmin();
-  const { data, error } = await supabase
-    .from('integration_tools')
-    .select('id, plugin_id, action_id, execution_mode, params_schema, requires_confirmation, status')
-    .eq('plugin_id', pluginId)
-    .eq('id', toolId)
-    .maybeSingle();
+  const [data] = await sql`SELECT * FROM kdeck.integration_tools WHERE plugin_id = ${pluginId} AND id = ${toolId}`;
 
-  if (error || !data) return null;
+  if (!data) return null;
   return mapTool(data as RawTool);
 }
 
 export async function isPluginInstalled(userId: string, pluginId: string): Promise<boolean> {
-  const supabase = getSupabaseAdmin();
-  const { data, error } = await supabase
-    .from('user_plugin_installs')
-    .select('plugin_id')
-    .eq('user_id', userId)
-    .eq('plugin_id', pluginId)
-    .eq('status', 'installed')
-    .is('deleted_at', null)
-    .maybeSingle();
+  const [data] = await sql`SELECT * FROM kdeck.user_plugin_installs WHERE user_id = ${userId} AND plugin_id = ${pluginId} AND status = 'installed' AND deleted_at IS NULL`;
 
-  return !error && !!data;
+  return !!data;
 }
 
 function mapPlugin(raw: RawPlugin): CatalogPlugin {

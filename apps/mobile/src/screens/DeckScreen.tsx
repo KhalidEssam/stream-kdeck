@@ -4,16 +4,13 @@ import {
   BackHandler,
   View,
   Text,
-  TextInput,
   ScrollView,
   StyleSheet,
-  StatusBar,
   TouchableOpacity,
   Modal,
-  Linking,
-  ActivityIndicator,
   Alert,
 } from 'react-native';
+import { StatusBar } from 'expo-status-bar';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { TileGrid } from '../components/TileGrid';
 import { AddTileScreen } from './AddTileScreen';
@@ -32,7 +29,7 @@ import {
   MediaSession,
   ConsentScope,
 } from '../types/schema';
-import { supabase } from '../lib/supabase';
+import { currentUserId, restoreUser, signOut } from '../lib/auth';
 import { ContextStrip } from '../components/ContextStrip';
 import { ContextShortcutsMessage, ContextShortcut } from '../types/schema';
 import { ContextShortcutsScreen } from './ContextShortcutsScreen';
@@ -55,8 +52,12 @@ import { GuidedTour, GuidedTourRefs } from '../components/GuidedTour';
 import { UserContextSheet } from '../components/UserContextSheet';
 import { useUserContextRequest } from '../hooks/useUserContextRequest';
 
-const UPGRADE_URL =
-  process.env.EXPO_PUBLIC_UPGRADE_URL ?? 'https://placeholder-website.example/upgrade';
+import { Brand, ControlIcon } from '../components/Brand';
+import { PairingScreen } from './PairingScreen';
+import { openWebPage } from '../lib/webLinks';
+import { ink } from '../theme';
+import { useReducedMotion } from 'react-native-reanimated';
+
 const AGENT_URL_STORAGE_KEY = 'kdeck.agentUrl';
 const TILE_LAYOUT_STORAGE_KEY = 'kdeck.tileLayoutPreset';
 
@@ -284,14 +285,15 @@ export function DeckScreen() {
   const [tileLayoutPresetId, setTileLayoutPresetId] = useState<TileLayoutPresetId>('standard');
   const [rearrangeMode, setRearrangeMode] = useState(false);
   const [pendingVisibleOrder, setPendingVisibleOrder] = useState<TileConfig[]>([]);
+  const reducedMotion = useReducedMotion();
   const doneBarAnim = useRef(new Animated.Value(0)).current;
 
-  const tileGridRef = useRef<View>(null);
-  const tabBarRef = useRef<View>(null);
-  const fabRef = useRef<View>(null);
-  const settingsRef = useRef<View>(null);
-  const pluginsRef = useRef<View>(null);
-  const contextStripRef = useRef<View>(null);
+  const tileGridRef = useRef<React.ComponentRef<typeof View>>(null);
+  const tabBarRef = useRef<React.ComponentRef<typeof View>>(null);
+  const fabRef = useRef<React.ComponentRef<typeof View>>(null);
+  const settingsRef = useRef<React.ComponentRef<typeof View>>(null);
+  const pluginsRef = useRef<React.ComponentRef<typeof View>>(null);
+  const contextStripRef = useRef<React.ComponentRef<typeof View>>(null);
   const [showTour, setShowTour] = useState(false);
   const guidedTourRefs = useMemo(() => ({
     tileGrid: tileGridRef,
@@ -303,21 +305,13 @@ export function DeckScreen() {
   }), []);
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      setAuthenticated(!!session);
+    let active = true;
+    void restoreUser().then(id => {
+      if (active) setAuthenticated(!!id);
+    }).catch(() => {
+      if (active) setAuthenticated(false);
     });
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-      setAuthenticated(!!session);
-      if (!session) {
-        setLicensed(null);
-        setAiPro(false);
-        setCreditsRemaining(0);
-        setCreditQuota(0);
-        setTiles(null);
-      }
-    });
-
-    return () => subscription.unsubscribe();
+    return () => { active = false; };
   }, []);
 
   useEffect(() => {
@@ -329,10 +323,10 @@ export function DeckScreen() {
   useEffect(() => {
     Animated.timing(doneBarAnim, {
       toValue: rearrangeMode ? 1 : 0,
-      duration: 220,
+      duration: reducedMotion ? 0 : 220,
       useNativeDriver: true,
     }).start();
-  }, [rearrangeMode, doneBarAnim]);
+  }, [rearrangeMode, doneBarAnim, reducedMotion]);
 
   useEffect(() => {
     if (!rearrangeMode) return;
@@ -429,16 +423,9 @@ export function DeckScreen() {
       const shouldValidateAccount = !manualAgentUrls.current.has(agentUrl);
 
       if (shouldValidateAccount && agentUserId !== null) {
-        let myId: string | undefined;
-        try {
-          const { data } = await supabase.auth.getSession();
-          myId = data.session?.user.id;
-        } catch {
-          myId = undefined;
-        }
-
+        const myId = currentUserId();
         if (!connectionActive) return;
-        if (myId && agentUserId !== myId) {
+        if (!myId || agentUserId !== myId) {
           ws.disconnect();
           rejectedUrls.current.add(agentUrl);
           manualAgentUrls.current.delete(agentUrl);
@@ -499,12 +486,10 @@ export function DeckScreen() {
     });
     const unsubscribePackRegistry = ws.onPackRegistry((msg: PackRegistryMessage) => {
       setPackRegistry(msg.packs);
-      AsyncStorage.getItem('onboarded').then((val) => {
-        if (!val && msg.packs.length > 0) setShowOnboarding(true);
-      });
-      AsyncStorage.getItem('kdeck.tourSeen').then((val) => {
-        if (!val) setShowTour(true);
-      });
+      AsyncStorage.multiGet(['onboarded', 'kdeck.tourSeen']).then(([[, onboarded], [, toured]]) => {
+        if (!onboarded && msg.packs.length > 0) setShowOnboarding(true);
+        if (!toured) setShowTour(true);
+      }).catch(() => { /* Keep the deck usable if local preferences are unavailable. */ });
     });
     const unsubscribeMedia = ws.onMediaState((msg) => {
       setMediaSessions(msg.sessions);
@@ -599,7 +584,15 @@ export function DeckScreen() {
   const handleSwitchAccount = () => {
     rejectedUrls.current.clear();
     manualAgentUrls.current.clear();
-    void supabase.auth.signOut();
+    wsRef.current?.disconnect();
+    setAgentUrl(null);
+    setAuthenticated(false);
+    setLicensed(null);
+    setAiPro(false);
+    setCreditsRemaining(0);
+    setCreditQuota(0);
+    setTiles(null);
+    void signOut().catch(() => Alert.alert('Could not remove saved session.'));
     void AsyncStorage.removeItem(AGENT_URL_STORAGE_KEY);
   };
 
@@ -756,8 +749,13 @@ export function DeckScreen() {
 
   const handleConfirmRemoveTile = () => {
     if (!actionTile || actionTile.id.startsWith('builtin-')) return;
-    handleRemoveTile(actionTile.id);
-    setActionTile(null);
+    Alert.alert(`Remove “${actionTile.label}”?`, 'This deletes the tile and its configuration from your deck.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Remove', style: 'destructive', onPress: () => {
+        handleRemoveTile(actionTile.id);
+        setActionTile(null);
+      } },
+    ]);
   };
 
   const handleConvertToWorkflow = () => {
@@ -787,7 +785,7 @@ export function DeckScreen() {
   };
 
   const statusColor =
-    status === 'connected' ? '#44FF88' : status === 'connecting' ? '#FFB800' : '#FF4444';
+    status === 'connected' ? ink.ready : status === 'connecting' ? ink.pending : ink.danger;
   const statusLabel = { connecting: 'Connecting…', connected: 'Connected', disconnected: 'Disconnected' }[status];
   const globalShortcutTiles = useMemo(
     () => (tiles ?? []).filter(t => t.kind === 'shortcut'),
@@ -833,7 +831,7 @@ export function DeckScreen() {
   if (authenticated === null) {
     return (
       <SafeAreaView style={styles.container}>
-        <StatusBar barStyle="light-content" backgroundColor="#0F0F14" />
+        <StatusBar style="light" />
         <View style={styles.centerFill}>
           <Text style={styles.loadingText}>Loading...</Text>
         </View>
@@ -845,99 +843,27 @@ export function DeckScreen() {
     return <AuthScreen onAuthenticated={() => setAuthenticated(true)} />;
   }
 
-  if (authenticated && !agentUrl && !discoveryError) {
+  if (!agentUrl || discoveryError) {
     return (
-      <SafeAreaView style={styles.container}>
-        <StatusBar barStyle="light-content" backgroundColor="#0F0F14" />
-        <View style={styles.centerFill}>
-          <ActivityIndicator size="large" color="#5B4FE8" style={{ marginBottom: 16 }} />
-          <Text style={styles.loadingText}>Looking for KDeck agent…</Text>
-          <Text style={[styles.loadingText, { fontSize: 12, marginTop: 8, color: '#6B6B8A', textAlign: 'center', paddingHorizontal: 32 }]}>
-            Make sure your desktop and phone are on the same WiFi network.
-          </Text>
-
-          <Text style={styles.manualDivider}>— or connect manually —</Text>
-          <TextInput
-            style={styles.ipInput}
-            value={manualIpInput}
-            onChangeText={setManualIpInput}
-            placeholder="192.168.x.x:3001"
-            placeholderTextColor="#555566"
-            keyboardType="numbers-and-punctuation"
-            autoCapitalize="none"
-            autoCorrect={false}
-            returnKeyType="done"
-            onSubmitEditing={handleConnectManual}
-          />
-          <TouchableOpacity
-            style={[styles.button, { marginTop: 10, paddingHorizontal: 28 }]}
-            onPress={handleConnectManual}
-            activeOpacity={0.8}
-          >
-            <Text style={styles.buttonText}>Connect</Text>
-          </TouchableOpacity>
-        </View>
-      </SafeAreaView>
-    );
-  }
-
-  if (discoveryError) {
-    return (
-      <SafeAreaView style={styles.container}>
-        <StatusBar barStyle="light-content" backgroundColor="#0F0F14" />
-        <View style={styles.centerFill}>
-          <Text style={styles.loadingText}>Agent not found</Text>
-          <Text style={[styles.loadingText, { fontSize: 13, marginTop: 8, color: '#6B6B8A', textAlign: 'center', paddingHorizontal: 32 }]}>
-            {discoveryError}
-          </Text>
-          <TouchableOpacity
-            style={[styles.button, { marginTop: 24, paddingHorizontal: 28 }]}
-            onPress={() => {
-              retryCancelRef.current?.();
-              setDiscoveryError(null);
-              setDiscoveryAttempt((attempt) => attempt + 1);
-            }}
-            activeOpacity={0.8}
-          >
-            <Text style={styles.buttonText}>Retry</Text>
-          </TouchableOpacity>
-
-          <Text style={styles.manualDivider}>— or connect manually —</Text>
-          <TextInput
-            style={styles.ipInput}
-            value={manualIpInput}
-            onChangeText={setManualIpInput}
-            placeholder="192.168.x.x:3001"
-            placeholderTextColor="#555566"
-            keyboardType="numbers-and-punctuation"
-            autoCapitalize="none"
-            autoCorrect={false}
-            returnKeyType="done"
-            onSubmitEditing={handleConnectManual}
-          />
-          <TouchableOpacity
-            style={[styles.button, { marginTop: 10, paddingHorizontal: 28 }]}
-            onPress={handleConnectManual}
-            activeOpacity={0.8}
-          >
-            <Text style={styles.buttonText}>Connect</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[styles.button, { marginTop: 12, paddingHorizontal: 28, backgroundColor: 'transparent', borderWidth: 1, borderColor: 'rgba(255,255,255,0.15)' }]}
-            onPress={handleSwitchAccount}
-            activeOpacity={0.8}
-          >
-            <Text style={[styles.buttonText, { color: '#6B6B8A' }]}>Switch Account</Text>
-          </TouchableOpacity>
-        </View>
-      </SafeAreaView>
+      <PairingScreen
+        error={discoveryError}
+        address={manualIpInput}
+        onAddress={setManualIpInput}
+        onConnect={handleConnectManual}
+        onSwitchAccount={handleSwitchAccount}
+        onRetry={() => {
+          retryCancelRef.current?.();
+          setDiscoveryError(null);
+          setDiscoveryAttempt((attempt) => attempt + 1);
+        }}
+      />
     );
   }
 
   if (licensed === null && status === 'connected') {
     return (
       <SafeAreaView style={styles.container}>
-        <StatusBar barStyle="light-content" backgroundColor="#0F0F14" />
+        <StatusBar style="light" />
         <View style={styles.centerFill}>
           <Text style={styles.loadingText}>Checking license...</Text>
         </View>
@@ -951,29 +877,29 @@ export function DeckScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor="#0F0F14" />
+      <StatusBar style="light" />
 
       <View style={styles.header}>
-        <Text style={styles.title}>KDeck</Text>
-        {status === 'connected' && (
-          <TouchableOpacity ref={pluginsRef} onPress={() => setShowPluginLibrary(true)} style={styles.pluginsBtn} activeOpacity={0.75}>
+        <View style={{ flex: 1, minWidth: 100 }}>
+          <Brand size={20} />
+        </View>
+        {status === 'connected' && <>
+          <TouchableOpacity accessibilityRole="button" ref={pluginsRef} onPress={() => setShowPluginLibrary(true)} style={styles.pluginsBtn}>
             <Text style={styles.pluginsBtnText}>Plugins</Text>
           </TouchableOpacity>
-        )}
-        {status === 'connected' && (
-          <TouchableOpacity onPress={() => setShowTrackpad(true)} style={{ paddingHorizontal: 8 }} activeOpacity={0.7}>
-            <Text style={{ fontSize: 20 }}>🖱</Text>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Trackpad" onPress={() => setShowTrackpad(true)} style={styles.tool}>
+            <ControlIcon name="trackpad" />
           </TouchableOpacity>
-        )}
+        </>}
         {wsService && !rearrangeMode && (
-          <TouchableOpacity ref={settingsRef} onPress={() => setShowSettings(true)} style={{ paddingHorizontal: 8 }} activeOpacity={0.7}>
-            <Text style={{ color: '#6B6B8A', fontSize: 18 }}>⚙</Text>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Settings" ref={settingsRef} onPress={() => setShowSettings(true)} style={styles.tool}>
+            <ControlIcon name="settings" />
           </TouchableOpacity>
         )}
-        <TouchableOpacity style={styles.statusBadge} onPress={handleRefresh} activeOpacity={0.7}>
+        <TouchableOpacity accessibilityRole="button" accessibilityHint="Refresh connection" style={styles.statusBadge} onPress={handleRefresh}>
           <View style={[styles.statusDot, { backgroundColor: statusColor }]} />
-          <Text style={[styles.statusText, { color: statusColor }]}>{statusLabel}</Text>
-          <Text style={styles.refreshIcon}>↺</Text>
+          <Text accessibilityLiveRegion="polite" style={[styles.statusText, { color: statusColor }]}>{statusLabel}</Text>
+          <Text style={styles.refreshIcon}>Refresh ↻</Text>
         </TouchableOpacity>
       </View>
 
@@ -1008,6 +934,8 @@ export function DeckScreen() {
           return (
             <TouchableOpacity
               key={tab.key}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: isActive }}
               style={[styles.tab, isActive && styles.tabActive]}
               onPress={() => setActiveTab(tab.key)}
               activeOpacity={0.75}
@@ -1084,6 +1012,8 @@ export function DeckScreen() {
             opacity: doneBarAnim,
           },
         ]}
+        accessibilityElementsHidden={!rearrangeMode}
+        importantForAccessibility={rearrangeMode ? 'auto' : 'no-hide-descendants'}
         pointerEvents={rearrangeMode ? 'auto' : 'none'}
       >
         <TouchableOpacity onPress={handleCancelRearrange} style={styles.doneBarCancel} activeOpacity={0.7}>
@@ -1108,7 +1038,7 @@ export function DeckScreen() {
       {/* AddTile modal */}
       <Modal
         visible={showAddTile}
-        animationType="slide"
+        animationType={reducedMotion ? 'none' : 'slide'}
         presentationStyle="pageSheet"
         onRequestClose={() => {
           setShowAddTile(false);
@@ -1173,7 +1103,7 @@ export function DeckScreen() {
         onRequestClose={() => setActionTile(null)}
       >
         <View style={styles.actionsBackdrop}>
-          <View style={styles.actionsDialog}>
+          <ScrollView style={styles.actionsDialog} contentContainerStyle={{ padding: 18 }}>
             <Text style={styles.actionsTitle}>Tile Options</Text>
             <Text style={styles.actionsBody} numberOfLines={2}>
               {actionTile?.label}
@@ -1232,13 +1162,13 @@ export function DeckScreen() {
                 <Text style={styles.cancelButtonText}>Cancel</Text>
               </TouchableOpacity>
             </View>
-          </View>
+          </ScrollView>
         </View>
       </Modal>
 
       <Modal
         visible={iconEditingTile !== null}
-        animationType="slide"
+        animationType={reducedMotion ? 'none' : 'slide'}
         presentationStyle="pageSheet"
         onRequestClose={() => setIconEditingTile(null)}
       >
@@ -1253,7 +1183,7 @@ export function DeckScreen() {
 
       <Modal
         visible={showUpsell}
-        animationType="slide"
+        animationType={reducedMotion ? 'none' : 'slide'}
         transparent
         onRequestClose={() => setShowUpsell(false)}
       >
@@ -1268,7 +1198,7 @@ export function DeckScreen() {
               style={styles.upsellButton}
               onPress={() => {
                 setShowUpsell(false);
-                Linking.openURL(UPGRADE_URL);
+                void openWebPage('upgrade');
               }}
               activeOpacity={0.8}
             >
@@ -1306,7 +1236,7 @@ export function DeckScreen() {
 
       <Modal
         visible={showContextSettings}
-        animationType="slide"
+        animationType={reducedMotion ? 'none' : 'slide'}
         presentationStyle="pageSheet"
         onRequestClose={() => setShowContextSettings(false)}
       >
@@ -1320,7 +1250,7 @@ export function DeckScreen() {
 
       <Modal
         visible={showTrackpad}
-        animationType="slide"
+        animationType={reducedMotion ? 'none' : 'slide'}
         presentationStyle="fullScreen"
         onRequestClose={() => setShowTrackpad(false)}
       >
@@ -1341,12 +1271,12 @@ export function DeckScreen() {
       </View>
 
       <GuidedTour
-        visible={showTour}
+        visible={showTour && !showOnboarding}
         onDismiss={handleTourDismiss}
         refs={guidedTourRefs}
       />
 
-      <Modal visible={showOnboarding} animationType="slide">
+      <Modal visible={showOnboarding} onRequestClose={handleOnboardingSkip} animationType={reducedMotion ? 'none' : 'slide'}>
         <OnboardingScreen
           packs={packRegistry ?? []}
           onComplete={handleOnboardingComplete}
@@ -1356,7 +1286,7 @@ export function DeckScreen() {
 
       <Modal
         visible={convertingTile !== null}
-        animationType="slide"
+        animationType={reducedMotion ? 'none' : 'slide'}
         presentationStyle="pageSheet"
         onRequestClose={() => setConvertingTile(null)}
       >
@@ -1397,30 +1327,24 @@ export function DeckScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#0F0F14' },
+  container: { flex: 1, backgroundColor: ink.canvas },
   centerFill: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  loadingText: { color: '#6B6B8A', fontSize: 14 },
+  loadingText: { color: ink.muted, fontSize: 14 },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 16,
-    paddingVertical: 12,
+    paddingVertical: 8,
+    flexWrap: 'wrap',
+    gap: 4,
   },
-  title: { color: '#FFFFFF', fontSize: 18, fontWeight: '700', flex: 1 },
-  pluginsBtn: {
-    backgroundColor: '#1A1A2E',
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-    marginRight: 4,
-  },
-  pluginsBtnText: { color: '#AAAACC', fontSize: 12, fontWeight: '800' },
-  statusBadge: { flexDirection: 'row', alignItems: 'center', gap: 6, padding: 6 },
+  tool: { width: 44, height: 44, justifyContent: 'center', alignItems: 'center', backgroundColor: ink.key, borderRadius: 10 },
+  pluginsBtn: { backgroundColor: ink.key, borderRadius: 10, minHeight: 44, paddingHorizontal: 14, justifyContent: 'center' },
+  pluginsBtnText: { color: ink.text, fontSize: 14, fontWeight: '700' },
+  statusBadge: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, flexBasis: 212, flexGrow: 1, paddingHorizontal: 2 },
   statusDot: { width: 8, height: 8, borderRadius: 4 },
-  statusText: { fontSize: 12, fontWeight: '600' },
-  refreshIcon: { color: '#6B6B8A', fontSize: 16, marginLeft: 2 },
+  statusText: { fontSize: 13, fontWeight: '600' },
+  refreshIcon: { color: ink.muted, fontSize: 13, marginLeft: 'auto' },
   connectionErrorBanner: {
     marginHorizontal: 12,
     marginBottom: 10,
@@ -1430,18 +1354,18 @@ const styles = StyleSheet.create({
     backgroundColor: '#24151B',
     padding: 12,
   },
-  connectionErrorTitle: { color: '#FF6B7A', fontSize: 13, fontWeight: '800', marginBottom: 4 },
+  connectionErrorTitle: { color: ink.danger, fontSize: 13, fontWeight: '800', marginBottom: 4 },
   connectionErrorBody: { color: '#C8B8BE', fontSize: 12, lineHeight: 17 },
   connectionErrorActions: { flexDirection: 'row', gap: 8, marginTop: 10 },
   connectionErrorButton: {
     flex: 1,
     borderRadius: 8,
-    backgroundColor: '#5B4FE8',
+    backgroundColor: ink.violet,
     paddingVertical: 9,
     alignItems: 'center',
   },
   connectionErrorButtonSecondary: { backgroundColor: '#3A3348' },
-  connectionErrorButtonText: { color: '#FFFFFF', fontSize: 12, fontWeight: '800' },
+  connectionErrorButtonText: { color: ink.text, fontSize: 12, fontWeight: '800' },
   tabBar: {
     flexDirection: 'row',
     paddingHorizontal: 12,
@@ -1450,21 +1374,21 @@ const styles = StyleSheet.create({
   },
   tab: {
     flex: 1,
-    minHeight: 46,
+    minHeight: 48,
     borderRadius: 8,
-    backgroundColor: '#1A1A2E',
+    backgroundColor: ink.panel,
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.07)',
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 6,
   },
-  tabActive: { backgroundColor: '#5B4FE8', borderColor: '#7A70FF' },
-  tabText: { color: '#8A8AAA', fontSize: 12, fontWeight: '700' },
-  tabTextActive: { color: '#FFFFFF' },
-  tabCount: { color: '#6B6B8A', fontSize: 11, fontWeight: '700', marginTop: 2 },
+  tabActive: { backgroundColor: ink.selected, borderColor: ink.lavender },
+  tabText: { color: ink.body, fontSize: 14, fontWeight: '700' },
+  tabTextActive: { color: ink.text },
+  tabCount: { color: ink.muted, fontSize: 11, fontWeight: '700', marginTop: 2 },
   tabCountActive: { color: 'rgba(255,255,255,0.78)' },
-  tileGridContainer: { flex: 1, paddingBottom: 120 },
+  tileGridContainer: { flex: 1 },
   skeletonGrid: { flexDirection: 'row', flexWrap: 'wrap', padding: 8 },
   skeletonTile: {
     flex: 1,
@@ -1472,28 +1396,28 @@ const styles = StyleSheet.create({
     aspectRatio: 1,
     minWidth: '30%',
     maxWidth: '32%',
-    backgroundColor: '#1E1E2E',
+    backgroundColor: ink.key,
     borderRadius: 14,
     opacity: 0.4,
   },
   viewer: {
     margin: 12,
     maxHeight: 200,
-    backgroundColor: '#1A1A2E',
+    backgroundColor: ink.panel,
     borderRadius: 14,
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.1)',
     overflow: 'hidden',
   },
   viewerScroll: { padding: 14 },
-  viewerText: { color: '#E0E0E0', fontSize: 14, lineHeight: 22 },
+  viewerText: { color: ink.text, fontSize: 14, lineHeight: 22 },
   viewerDismiss: {
     padding: 12,
     borderTopWidth: 1,
     borderTopColor: 'rgba(255,255,255,0.06)',
     alignItems: 'center',
   },
-  viewerDismissText: { color: '#6B6B8A', fontSize: 13, fontWeight: '600' },
+  viewerDismissText: { color: ink.muted, fontSize: 13, fontWeight: '600' },
   actionsBackdrop: {
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.62)',
@@ -1504,77 +1428,58 @@ const styles = StyleSheet.create({
   actionsDialog: {
     width: '100%',
     maxWidth: 340,
-    backgroundColor: '#1A1A2E',
+    flexGrow: 0,
+    backgroundColor: ink.panel,
     borderRadius: 12,
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.1)',
-    padding: 18,
   },
-  actionsTitle: { color: '#FFFFFF', fontSize: 17, fontWeight: '700' },
-  actionsBody: { color: '#AAAACC', fontSize: 14, marginTop: 8 },
-  actionsHint: { color: '#6B6B8A', fontSize: 12, marginTop: 8 },
+  actionsTitle: { color: ink.text, fontSize: 17, fontWeight: '700' },
+  actionsBody: { color: ink.body, fontSize: 14, marginTop: 8 },
+  actionsHint: { color: ink.muted, fontSize: 12, marginTop: 8 },
   actionsList: { gap: 10, marginTop: 18 },
   optionButton: {
+    minHeight: 44,
+    justifyContent: 'center',
     borderRadius: 8,
     paddingHorizontal: 14,
     paddingVertical: 11,
-    backgroundColor: '#5B4FE8',
+    backgroundColor: ink.key,
   },
   dangerOptionButton: { backgroundColor: '#5A2731' },
-  optionButtonText: { color: '#FFFFFF', fontSize: 13, fontWeight: '700', textAlign: 'center' },
+  optionButtonText: { color: ink.text, fontSize: 13, fontWeight: '700', textAlign: 'center' },
   actionsFooter: { flexDirection: 'row', justifyContent: 'flex-end', marginTop: 12 },
   cancelButton: {
     borderRadius: 8,
     paddingHorizontal: 14,
     paddingVertical: 9,
-    backgroundColor: '#2A2A3A',
+    backgroundColor: ink.key,
   },
-  cancelButtonText: { color: '#FFFFFF', fontSize: 13, fontWeight: '700' },
+  cancelButtonText: { color: ink.text, fontSize: 13, fontWeight: '700' },
   upsellBackdrop: {
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.7)',
     justifyContent: 'flex-end',
   },
   upsellSheet: {
-    backgroundColor: '#1A1A2E',
+    backgroundColor: ink.panel,
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
     padding: 28,
     paddingBottom: 40,
   },
-  upsellTitle: { color: '#FFFFFF', fontSize: 18, fontWeight: '800', marginBottom: 10 },
-  upsellBody: { color: '#888888', fontSize: 14, lineHeight: 22, marginBottom: 24 },
+  upsellTitle: { color: ink.text, fontSize: 18, fontWeight: '800', marginBottom: 10 },
+  upsellBody: { color: ink.muted, fontSize: 14, lineHeight: 22, marginBottom: 24 },
   upsellButton: {
-    backgroundColor: '#5B4FE8',
+    backgroundColor: ink.violet,
     borderRadius: 12,
     paddingVertical: 14,
     alignItems: 'center',
     marginBottom: 12,
   },
-  upsellButtonText: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
+  upsellButtonText: { color: ink.text, fontSize: 15, fontWeight: '700' },
   upsellDismiss: { alignItems: 'center', paddingVertical: 8 },
-  upsellDismissText: { color: '#555555', fontSize: 14 },
-  button: {
-    backgroundColor: '#5B4FE8',
-    borderRadius:    10,
-    paddingVertical: 14,
-    alignItems:      'center',
-  },
-  buttonText: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
-  manualDivider: { color: '#44445A', fontSize: 12, marginTop: 32, marginBottom: 14 },
-  ipInput: {
-    backgroundColor: '#1A1A2E',
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: '#3A3A55',
-    color: '#FFFFFF',
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    fontSize: 16,
-    width: 220,
-    textAlign: 'center',
-    letterSpacing: 1,
-  },
+  upsellDismissText: { color: ink.muted, fontSize: 14 },
   doneBar: {
     position: 'absolute',
     bottom: 0,
@@ -1586,20 +1491,20 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: 20,
     paddingBottom: 4,
-    backgroundColor: '#12121C',
+    backgroundColor: ink.canvas,
     borderTopWidth: 1,
-    borderTopColor: '#1E1E2E',
+    borderTopColor: ink.line,
     zIndex: 100,
     elevation: 10,
   },
   doneBarCancel: { paddingVertical: 8, paddingHorizontal: 4 },
-  doneBarCancelText: { color: '#8888AA', fontSize: 16 },
-  doneBarLabel: { color: '#4A4A6A', fontSize: 14, fontWeight: '600' },
+  doneBarCancelText: { color: ink.muted, fontSize: 16 },
+  doneBarLabel: { color: ink.muted, fontSize: 14, fontWeight: '600' },
   doneBarDone: {
-    backgroundColor: '#5B4FE8',
+    backgroundColor: ink.violet,
     borderRadius: 8,
     paddingVertical: 8,
     paddingHorizontal: 18,
   },
-  doneBarDoneText: { color: '#FFFFFF', fontSize: 16, fontWeight: '600' },
+  doneBarDoneText: { color: ink.text, fontSize: 16, fontWeight: '600' },
 });

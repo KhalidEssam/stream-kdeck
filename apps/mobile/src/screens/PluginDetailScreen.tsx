@@ -1,3 +1,4 @@
+import { ink } from '../theme';
 import React from 'react';
 import {
   Modal,
@@ -106,9 +107,9 @@ export function PluginDetailScreen({
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#0F0F14' },
+  container: { flex: 1, backgroundColor: ink.canvas },
   header: { paddingHorizontal: 16, paddingVertical: 12 },
-  back: { color: '#AAAACC', fontSize: 15, fontWeight: '700' },
+  back: { color: ink.body, fontSize: 15, fontWeight: '700' },
   content: { padding: 20, paddingBottom: 8 },
   iconBox: {
     width: 72,
@@ -119,10 +120,10 @@ const styles = StyleSheet.create({
     marginBottom: 16,
     alignSelf: 'center',
   },
-  iconText: { color: '#FFFFFF', fontWeight: '800', fontSize: 24 },
-  name: { color: '#FFFFFF', fontSize: 24, fontWeight: '800', textAlign: 'center' },
-  meta: { color: '#6B6B8A', fontSize: 13, textAlign: 'center', marginTop: 4, marginBottom: 14 },
-  desc: { color: '#AAAACC', fontSize: 14, lineHeight: 21, marginBottom: 16 },
+  iconText: { color: ink.text, fontWeight: '800', fontSize: 24 },
+  name: { color: ink.text, fontSize: 24, fontWeight: '800', textAlign: 'center' },
+  meta: { color: ink.muted, fontSize: 13, textAlign: 'center', marginTop: 4, marginBottom: 14 },
+  desc: { color: ink.body, fontSize: 14, lineHeight: 21, marginBottom: 16 },
   infoRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -131,23 +132,23 @@ const styles = StyleSheet.create({
     borderBottomColor: 'rgba(255,255,255,0.07)',
     gap: 16,
   },
-  infoLabel: { color: '#6B6B8A', fontSize: 13, fontWeight: '700' },
-  infoValue: { color: '#AAAACC', fontSize: 13, flex: 1, textAlign: 'right' },
-  sectionTitle: { color: '#FFFFFF', fontSize: 16, fontWeight: '800', marginTop: 22, marginBottom: 10 },
+  infoLabel: { color: ink.muted, fontSize: 13, fontWeight: '700' },
+  infoValue: { color: ink.body, fontSize: 13, flex: 1, textAlign: 'right' },
+  sectionTitle: { color: ink.text, fontSize: 16, fontWeight: '800', marginTop: 22, marginBottom: 10 },
   toolRow: {
-    backgroundColor: '#1A1A2E',
+    backgroundColor: ink.panel,
     borderRadius: 8,
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.07)',
     padding: 12,
     marginBottom: 8,
   },
-  toolName: { color: '#FFFFFF', fontWeight: '700', fontSize: 14 },
-  toolDesc: { color: '#8A8AAA', fontSize: 12, lineHeight: 17, marginTop: 3 },
+  toolName: { color: ink.text, fontWeight: '700', fontSize: 14 },
+  toolDesc: { color: ink.muted, fontSize: 12, lineHeight: 17, marginTop: 3 },
   toolBadges: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8 },
   badge: {
-    backgroundColor: '#252548',
-    color: '#B9B5FF',
+    backgroundColor: ink.selected,
+    color: ink.lavender,
     fontSize: 11,
     fontWeight: '800',
     paddingHorizontal: 8,
@@ -156,7 +157,7 @@ const styles = StyleSheet.create({
   },
   badgeWarn: {
     backgroundColor: '#3A2632',
-    color: '#FFB36B',
+    color: ink.pending,
     fontSize: 11,
     fontWeight: '800',
     paddingHorizontal: 8,
@@ -164,10 +165,10 @@ const styles = StyleSheet.create({
     borderRadius: 6,
   },
   footer: { padding: 16, gap: 10 },
-  primaryBtn: { backgroundColor: '#5B4FE8', borderRadius: 10, padding: 14, alignItems: 'center' },
-  primaryBtnText: { color: '#FFFFFF', fontWeight: '800', fontSize: 15 },
-  secondaryBtn: { backgroundColor: '#2A2A4A', borderRadius: 10, padding: 14, alignItems: 'center' },
-  secondaryBtnText: { color: '#FFFFFF', fontWeight: '700', fontSize: 14 },
+  primaryBtn: { backgroundColor: ink.violet, borderRadius: 10, padding: 14, alignItems: 'center' },
+  primaryBtnText: { color: ink.text, fontWeight: '800', fontSize: 15 },
+  secondaryBtn: { backgroundColor: ink.key, borderRadius: 10, padding: 14, alignItems: 'center' },
+  secondaryBtnText: { color: ink.text, fontWeight: '700', fontSize: 14 },
   dangerBtn: { padding: 12, alignItems: 'center' },
-  dangerBtnText: { color: '#FF6B6B', fontSize: 14, fontWeight: '700' },
+  dangerBtnText: { color: ink.danger, fontSize: 14, fontWeight: '700' },
 });

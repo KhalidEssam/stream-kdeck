@@ -1,5 +1,5 @@
 import { ConfigError, getOptionalEnv } from './env';
-import { getSupabaseAdmin } from './supabase-admin';
+import { sql } from './db';
 
 export type PlatformConfigKey =
   | 'license_amount_cents'
@@ -59,10 +59,7 @@ export async function getPlatformConfig(): Promise<Record<PlatformConfigKey, str
   const config = getFallbackConfig();
 
   try {
-    const { data, error } = await getSupabaseAdmin()
-      .from('platform_config')
-      .select('key, value');
-    if (error) throw error;
+    const data = await sql`SELECT key, value FROM kdeck.platform_config`;
 
     for (const row of data ?? []) {
       if (isPlatformConfigKey(row.key) && typeof row.value === 'string') {
@@ -83,10 +80,7 @@ export async function getPlatformConfigRows(): Promise<PlatformConfigRow[]> {
   const updatedAtByKey = new Map<PlatformConfigKey, string | null>();
 
   try {
-    const { data, error } = await getSupabaseAdmin()
-      .from('platform_config')
-      .select('key, updated_at');
-    if (error) throw error;
+    const data = await sql`SELECT key, updated_at FROM kdeck.platform_config`;
     for (const row of data ?? []) {
       if (isPlatformConfigKey(row.key)) {
         updatedAtByKey.set(row.key, typeof row.updated_at === 'string' ? row.updated_at : null);

@@ -1,6 +1,6 @@
 import { getPlanConfig, PlanId } from './plans';
-import { getSupabaseAdmin } from './supabase-admin';
-import { findAuthUserByEmail } from './supabase-users';
+import { sql } from './db';
+import { findAuthUserByEmail } from './db';
 
 export interface ExistingSubscriptionCheck {
   exists: boolean;
@@ -21,15 +21,8 @@ export async function checkExistingSubscriptionForCheckout(input: {
     return { exists: false };
   }
 
-  const supabase = getSupabaseAdmin();
-  const { data, error } = await supabase
-    .from('subscriptions')
-    .select('status')
-    .eq('user_id', user.id)
-    .in('status', ['active', 'past_due'])
-    .limit(1)
-    .maybeSingle();
-  if (error) throw error;
+  const [data] = await sql`SELECT status FROM kdeck.subscriptions
+    WHERE user_id = ${user.id} AND status IN ('active','past_due') LIMIT 1`;
 
   if (!data) {
     return { exists: false };

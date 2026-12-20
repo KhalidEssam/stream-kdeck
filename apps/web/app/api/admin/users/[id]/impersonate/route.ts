@@ -1,5 +1,7 @@
 import { apiAuthErrorResponse, requireApiStaff } from '@/lib/auth/guards';
-import { getSupabaseAdmin } from '@/lib/supabase-admin';
+import { sql } from '@/lib/db';
+import { issueChallenge } from '@/lib/auth/store';
+import { getSiteUrl } from '@/lib/env';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -8,19 +10,11 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
   try {
     await requireApiStaff();
     const { id } = await params;
-    const supabase = getSupabaseAdmin();
-    const { data: userData, error: userError } = await supabase.auth.admin.getUserById(id);
-    if (userError) throw userError;
-    const email = userData.user?.email;
-    if (!email) return Response.json({ error: 'USER_HAS_NO_EMAIL' }, { status: 400 });
-
-    const { data, error } = await supabase.auth.admin.generateLink({
-      type: 'magiclink',
-      email,
-    });
-    if (error) throw error;
-
-    return Response.json({ actionLink: data.properties?.action_link ?? null });
+    const [user] =
+      await sql`SELECT id FROM kdeck.identities WHERE id=${id} AND role IS NULL AND deleted_at IS NULL`;
+    if (!user) return Response.json({ error: 'FORBIDDEN' }, { status: 403 });
+    const token = await issueChallenge(id, 'support');
+    return Response.json({ actionLink: getSiteUrl() + '/login/confirm#purpose=support&token=' + token });
   } catch (err) {
     return apiAuthErrorResponse(err);
   }

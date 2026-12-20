@@ -1,6 +1,9 @@
+import { SignalArt } from '../components/Brand';
+import { ink } from '../theme';
 import React, { useCallback, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  ScrollView,
   View,
   FlatList,
   Image,
@@ -241,16 +244,9 @@ export function MediaTab({ sessions, platform, ws }: Props) {
 
   return (
     <View style={styles.container}>
-      <MediaHeroCard
-        session={activeSession}
-        platform={platform}
-        onVolumeChange={handleVolumeChange}
-        onMuteToggle={handleMuteToggle}
-      />
-
       {!hasAnySessions ? (
-        <View style={styles.emptyState}>
-          <Text style={styles.emptyIcon}>🎵</Text>
+        <ScrollView contentContainerStyle={styles.emptyState}>
+          <SignalArt />
           <Text style={styles.emptyText}>Nothing playing right now</Text>
           <Text style={styles.emptyHint}>
             {platform === 'win32'
@@ -265,41 +261,45 @@ export function MediaTab({ sessions, platform, ws }: Props) {
           >
             <Text style={styles.pinAppButtonText}>+ Pin App</Text>
           </TouchableOpacity>
-        </View>
+        </ScrollView>
       ) : (
-        <>
-          <View style={styles.sectionHeader}>
-            <Text style={styles.sectionLabel}>
-              ALL SOURCES · {activeCount} ACTIVE
-            </Text>
-            <TouchableOpacity
-              style={[styles.pinAppButtonSmall, !ws && styles.pinAppButtonDisabled]}
-              onPress={openPinSearch}
-              disabled={!ws}
-              activeOpacity={0.78}
-            >
-              <Text style={styles.pinAppButtonSmallText}>+ Pin App</Text>
-            </TouchableOpacity>
-          </View>
-          <FlatList
-            data={visibleSessions}
-            numColumns={3}
-            keyExtractor={(item) => item.processName}
-            renderItem={({ item }) => (
-              <View style={styles.gridCell}>
-                <MediaAppCard
-                  session={item}
-                  isActive={item.processName === activeProcessName}
-                  onTap={handleTap}
-                  onLongPress={handleLongPress}
-                />
+        <FlatList
+          ListHeaderComponent={(
+            <>
+              <MediaHeroCard session={activeSession} platform={platform}
+                onVolumeChange={handleVolumeChange} onMuteToggle={handleMuteToggle} />
+              <View style={styles.sectionHeader}>
+                <Text style={styles.sectionLabel}>
+                  ALL SOURCES · {activeCount} ACTIVE
+                </Text>
+                <TouchableOpacity
+                  style={[styles.pinAppButtonSmall, !ws && styles.pinAppButtonDisabled]}
+                  onPress={openPinSearch}
+                  disabled={!ws}
+                  activeOpacity={0.78}
+                >
+                  <Text style={styles.pinAppButtonSmallText}>+ Pin App</Text>
+                </TouchableOpacity>
               </View>
-            )}
-            columnWrapperStyle={styles.row}
-            contentContainerStyle={styles.gridContent}
-            showsVerticalScrollIndicator={false}
-          />
-        </>
+            </>
+          )}
+          data={visibleSessions}
+          numColumns={3}
+          keyExtractor={(item) => item.processName}
+          renderItem={({ item }) => (
+            <View style={styles.gridCell}>
+              <MediaAppCard
+                session={item}
+                isActive={item.processName === activeProcessName}
+                onTap={handleTap}
+                onLongPress={handleLongPress}
+              />
+            </View>
+          )}
+          columnWrapperStyle={styles.row}
+          contentContainerStyle={styles.gridContent}
+          showsVerticalScrollIndicator={false}
+        />
       )}
 
       <Modal
@@ -323,7 +323,7 @@ export function MediaTab({ sessions, platform, ws }: Props) {
               <TextInput
                 style={styles.searchInput}
                 placeholder="Search installed apps..."
-                placeholderTextColor="#6B6B8A"
+                placeholderTextColor={ink.muted}
                 value={pinSearch}
                 onChangeText={setPinSearch}
                 autoCapitalize="none"
@@ -337,7 +337,7 @@ export function MediaTab({ sessions, platform, ws }: Props) {
                   ws.searchApps(query);
                 }}
               />
-              {searchingPins ? <ActivityIndicator size="small" color="#B9B5FF" /> : null}
+              {searchingPins ? <ActivityIndicator size="small" color={ink.lavender} /> : null}
             </View>
             <FlatList
               data={pinResults}
@@ -384,7 +384,7 @@ export function MediaTab({ sessions, platform, ws }: Props) {
                   <Text style={styles.noResults}>No media-capable matches found.</Text>
                 ) : pinSearch.trim().length < 2 ? (
                   <Text style={styles.noResults}>Type at least 2 characters.</Text>
-                ) : null
+                ) : undefined
               }
             />
           </View>
@@ -429,46 +429,45 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   sectionLabel: {
-    color: '#44446a',
-    fontSize: 9,
+    color: ink.body,
+    fontSize: 12,
     fontWeight: '600',
     letterSpacing: 1.5,
     flex: 1,
   },
   gridContent: {
-    paddingHorizontal: 12,
     paddingBottom: 16,
     gap: 7,
   },
-  row: { gap: 7 },
+  row: { gap: 7, paddingHorizontal: 12 },
   gridCell: { flex: 1 },
   emptyState: {
-    flex: 1,
+    flexGrow: 1,
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
     padding: 24,
   },
-  emptyIcon: { fontSize: 36 },
-  emptyText: { color: '#ffffff', fontSize: 15, fontWeight: '600' },
-  emptyHint: { color: '#6B6B8A', fontSize: 13, textAlign: 'center' },
+  emptyText: { color: ink.text, fontSize: 15, fontWeight: '600' },
+  emptyHint: { color: ink.muted, fontSize: 13, textAlign: 'center' },
   pinAppButton: {
     marginTop: 8,
-    backgroundColor: '#5B4FE8',
+    backgroundColor: ink.violet,
     borderRadius: 10,
     paddingHorizontal: 18,
     paddingVertical: 11,
   },
-  pinAppButtonText: { color: '#FFFFFF', fontSize: 13, fontWeight: '800' },
+  pinAppButtonText: { color: ink.text, fontSize: 13, fontWeight: '800' },
   pinAppButtonSmall: {
-    backgroundColor: '#1e1e38',
+    minHeight: 44, justifyContent: 'center',
+    backgroundColor: ink.key,
     borderWidth: 1,
-    borderColor: '#2e2e50',
+    borderColor: ink.line,
     borderRadius: 8,
     paddingHorizontal: 10,
     paddingVertical: 7,
   },
-  pinAppButtonSmallText: { color: '#FFFFFF', fontSize: 11, fontWeight: '800' },
+  pinAppButtonSmallText: { color: ink.text, fontSize: 13, fontWeight: '800' },
   pinAppButtonDisabled: { opacity: 0.45 },
   sheetBackdrop: {
     flex: 1,
@@ -476,7 +475,7 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   sheet: {
-    backgroundColor: '#1A1A2E',
+    backgroundColor: ink.panel,
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
     padding: 24,
@@ -485,7 +484,7 @@ const styles = StyleSheet.create({
   },
   pinSheet: {
     maxHeight: '78%',
-    backgroundColor: '#1A1A2E',
+    backgroundColor: ink.panel,
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
     padding: 20,
@@ -498,21 +497,21 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 12,
   },
-  pinSheetHint: { color: '#6B6B8A', fontSize: 12, marginTop: -2 },
+  pinSheetHint: { color: ink.muted, fontSize: 12, marginTop: -2 },
   closeBtn: {
     borderWidth: 1,
-    borderColor: '#2e2e50',
+    borderColor: ink.line,
     borderRadius: 8,
     paddingHorizontal: 10,
     paddingVertical: 7,
   },
-  closeBtnText: { color: '#B9B5FF', fontSize: 12, fontWeight: '700' },
+  closeBtnText: { color: ink.lavender, fontSize: 12, fontWeight: '700' },
   searchShell: {
     minHeight: 46,
-    backgroundColor: '#10101F',
+    backgroundColor: ink.canvas,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: '#242442',
+    borderColor: ink.line,
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 12,
@@ -520,7 +519,7 @@ const styles = StyleSheet.create({
   },
   searchInput: {
     flex: 1,
-    color: '#FFFFFF',
+    color: ink.text,
     fontSize: 14,
     paddingVertical: 10,
   },
@@ -532,13 +531,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    backgroundColor: '#111120',
+    backgroundColor: ink.panel,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: '#20203A',
+    borderColor: ink.line,
     padding: 10,
   },
-  resultRowSelected: { borderColor: '#5B4FE8', backgroundColor: '#191936' },
+  resultRowSelected: { borderColor: ink.lavender, backgroundColor: ink.selected },
   resultIcon: {
     width: 38,
     height: 38,
@@ -548,40 +547,41 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   iconImage: { width: '100%', height: '100%' },
-  iconLetter: { color: '#FFFFFF', fontSize: 16, fontWeight: '800' },
+  iconLetter: { color: ink.text, fontSize: 16, fontWeight: '800' },
   resultText: { flex: 1, minWidth: 0, gap: 4 },
-  resultName: { color: '#FFFFFF', fontSize: 14, fontWeight: '700' },
+  resultName: { color: ink.text, fontSize: 14, fontWeight: '700' },
   sourceBadge: {
     alignSelf: 'flex-start',
     borderRadius: 5,
     paddingHorizontal: 6,
     paddingVertical: 2,
   },
-  sourceBadgeText: { color: '#FFFFFF', fontSize: 9, fontWeight: '800' },
+  sourceBadgeText: { color: ink.text, fontSize: 9, fontWeight: '800' },
   resultButton: {
-    backgroundColor: '#5B4FE8',
+    minHeight: 44, justifyContent: 'center',
+    backgroundColor: ink.violet,
     borderRadius: 8,
     paddingHorizontal: 12,
     paddingVertical: 8,
     minWidth: 64,
     alignItems: 'center',
   },
-  resultButtonDisabled: { opacity: 0.45, backgroundColor: '#2A2A3F' },
-  resultButtonText: { color: '#FFFFFF', fontSize: 12, fontWeight: '800' },
-  noResults: { color: '#6B6B8A', fontSize: 13, textAlign: 'center', paddingVertical: 18 },
+  resultButtonDisabled: { opacity: 0.45, backgroundColor: ink.key },
+  resultButtonText: { color: ink.text, fontSize: 12, fontWeight: '800' },
+  noResults: { color: ink.muted, fontSize: 13, textAlign: 'center', paddingVertical: 18 },
   sheetTitle: {
-    color: '#FFFFFF',
+    color: ink.text,
     fontSize: 15,
     fontWeight: '700',
     marginBottom: 6,
   },
   sheetBtn: {
-    backgroundColor: '#5B4FE8',
+    backgroundColor: ink.violet,
     borderRadius: 10,
     paddingVertical: 13,
     alignItems: 'center',
   },
-  sheetBtnText: { color: '#FFFFFF', fontSize: 14, fontWeight: '700' },
+  sheetBtnText: { color: ink.text, fontSize: 14, fontWeight: '700' },
   sheetCancel: { alignItems: 'center', paddingVertical: 8 },
-  sheetCancelText: { color: '#555', fontSize: 14 },
+  sheetCancelText: { color: ink.muted, fontSize: 14 },
 });

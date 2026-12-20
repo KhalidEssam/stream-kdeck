@@ -1,3 +1,4 @@
+import { ink } from '../theme';
 import React, { useMemo, useState } from 'react';
 import {
   Image,
@@ -162,7 +163,7 @@ export function TileIconPickerSheet({ tile, onSave, onDismiss }: TileIconPickerS
               value={glyph}
               onChangeText={(value) => setGlyph(value.slice(0, 8))}
               placeholder="e.g. 🎥, OBS, ✦"
-              placeholderTextColor="#6B6B8A"
+              placeholderTextColor={ink.muted}
               autoCapitalize="none"
               autoCorrect={false}
             />
@@ -178,7 +179,7 @@ export function TileIconPickerSheet({ tile, onSave, onDismiss }: TileIconPickerS
                 setImagePreviewFailed(false);
               }}
               placeholder="https://example.com/icon.png"
-              placeholderTextColor="#6B6B8A"
+              placeholderTextColor={ink.muted}
               autoCapitalize="none"
               autoCorrect={false}
               keyboardType="url"
@@ -206,7 +207,7 @@ export function TileIconPickerSheet({ tile, onSave, onDismiss }: TileIconPickerS
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#0F0F14' },
+  container: { flex: 1, backgroundColor: ink.canvas },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -220,18 +221,18 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 8,
     borderRadius: 8,
-    backgroundColor: '#1A1A2E',
+    backgroundColor: ink.panel,
   },
-  headerButtonText: { color: '#AAAACC', fontSize: 13, fontWeight: '700' },
-  title: { flex: 1, color: '#FFFFFF', fontSize: 17, fontWeight: '800', textAlign: 'center' },
+  headerButtonText: { color: ink.body, fontSize: 13, fontWeight: '700' },
+  title: { flex: 1, color: ink.text, fontSize: 17, fontWeight: '800', textAlign: 'center' },
   saveButton: {
     paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: 8,
-    backgroundColor: '#5B4FE8',
+    backgroundColor: ink.violet,
   },
   saveButtonDisabled: { opacity: 0.42 },
-  saveButtonText: { color: '#FFFFFF', fontSize: 13, fontWeight: '800' },
+  saveButtonText: { color: ink.text, fontSize: 13, fontWeight: '800' },
   content: { padding: 16, gap: 14 },
   previewRow: {
     flexDirection: 'row',
@@ -241,27 +242,27 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.08)',
-    backgroundColor: '#151525',
+    backgroundColor: ink.panel,
   },
   previewTile: { width: 92, height: 92 },
   previewText: { flex: 1, minWidth: 0, gap: 4 },
-  previewTitle: { color: '#FFFFFF', fontSize: 15, fontWeight: '800' },
-  previewBody: { color: '#8A8AAA', fontSize: 12, lineHeight: 17 },
+  previewTitle: { color: ink.text, fontSize: 15, fontWeight: '800' },
+  previewBody: { color: ink.muted, fontSize: 12, lineHeight: 17 },
   modeRow: { flexDirection: 'row', gap: 8 },
   modeButton: {
     flex: 1,
     paddingVertical: 10,
     borderRadius: 9,
     alignItems: 'center',
-    backgroundColor: '#1A1A2E',
+    backgroundColor: ink.panel,
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.08)',
   },
-  modeButtonActive: { backgroundColor: '#5B4FE8', borderColor: '#7A70FF' },
-  modeButtonText: { color: '#8A8AAA', fontSize: 13, fontWeight: '800' },
-  modeButtonTextActive: { color: '#FFFFFF' },
+  modeButtonActive: { backgroundColor: ink.violet, borderColor: ink.lavender },
+  modeButtonText: { color: ink.muted, fontSize: 13, fontWeight: '800' },
+  modeButtonTextActive: { color: ink.text },
   sectionLabel: {
-    color: '#AAAACC',
+    color: ink.body,
     fontSize: 12,
     fontWeight: '800',
     textTransform: 'uppercase',
@@ -274,22 +275,22 @@ const styles = StyleSheet.create({
     borderRadius: 9,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#1A1A2E',
+    backgroundColor: ink.panel,
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.08)',
   },
   presetButtonActive: {
     backgroundColor: '#24214A',
-    borderColor: '#6D5DFC',
+    borderColor: ink.lavender,
   },
-  presetText: { color: '#FFFFFF', fontSize: 17, fontWeight: '800' },
+  presetText: { color: ink.text, fontSize: 17, fontWeight: '800' },
   input: {
     minHeight: 46,
     borderRadius: 10,
     paddingHorizontal: 13,
-    color: '#FFFFFF',
+    color: ink.text,
     fontSize: 15,
-    backgroundColor: '#1A1A2E',
+    backgroundColor: ink.panel,
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.09)',
   },
@@ -300,10 +301,10 @@ const styles = StyleSheet.create({
     gap: 10,
     padding: 10,
     borderRadius: 10,
-    backgroundColor: '#151525',
+    backgroundColor: ink.panel,
   },
   imagePreview: { width: 42, height: 42, borderRadius: 8 },
-  imagePreviewText: { color: '#AAAACC', fontSize: 12, fontWeight: '700' },
+  imagePreviewText: { color: ink.body, fontSize: 12, fontWeight: '700' },
   resetButton: {
     marginTop: 4,
     paddingVertical: 12,
@@ -312,5 +313,5 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#3A3A5C',
   },
-  resetButtonText: { color: '#AAAACC', fontSize: 13, fontWeight: '800' },
+  resetButtonText: { color: ink.body, fontSize: 13, fontWeight: '800' },
 });

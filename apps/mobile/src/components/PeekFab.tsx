@@ -1,15 +1,16 @@
+import { ink } from '../theme';
 import React, {
   forwardRef,
   useRef,
-  useEffect,
   useImperativeHandle,
 } from 'react';
+import { useReducedMotion } from 'react-native-reanimated';
 import { Animated, View, Text, StyleSheet, PanResponder } from 'react-native';
 
 const FAB_SIZE = 64;
-const REST_RIGHT = -(FAB_SIZE / 2); // -32: half off screen
+const REST_RIGHT = 44 - FAB_SIZE; // Keep a full touch target visible.
 const SNAP_RIGHT = 16;              // fully visible, 16px from right edge
-const SNAP_THRESHOLD = (REST_RIGHT + SNAP_RIGHT) / 2; // -8: true midpoint
+const SNAP_THRESHOLD = (REST_RIGHT + SNAP_RIGHT) / 2;
 
 export interface PeekFabHandle {
   resetToPeeking: () => void;
@@ -18,7 +19,7 @@ export interface PeekFabHandle {
 interface Props {
   onPress: () => void;
   showBadge: boolean;
-  tourRef?: React.RefObject<View | null>;
+  tourRef?: React.RefObject<React.ComponentRef<typeof View> | null>;
 }
 
 export const PeekFab = forwardRef<PeekFabHandle, Props>(function PeekFab(
@@ -29,8 +30,7 @@ export const PeekFab = forwardRef<PeekFabHandle, Props>(function PeekFab(
   const currentRightRef = useRef(REST_RIGHT);
   const isExpandedRef = useRef(false);
   const panStartRight = useRef(REST_RIGHT);
-  const hasInteracted = useRef(false);
-  const isDraggingRef = useRef(false);
+  const reducedMotion = useReducedMotion();
   // keep onPress stable inside PanResponder closure
   const onPressRef = useRef(onPress);
   onPressRef.current = onPress;
@@ -51,6 +51,7 @@ export const PeekFab = forwardRef<PeekFabHandle, Props>(function PeekFab(
   const snapToRef = useRef((toValue: number) => {
     isExpandedRef.current = toValue === SNAP_RIGHT;
     currentRightRef.current = toValue;
+    if (reducedMotion) return rightOffset.setValue(toValue);
     Animated.spring(rightOffset, {
       toValue,
       tension: 80,
@@ -58,25 +59,6 @@ export const PeekFab = forwardRef<PeekFabHandle, Props>(function PeekFab(
       useNativeDriver: false,
     }).start();
   });
-
-  const playWiggle = () => {
-    if (hasInteracted.current || isDraggingRef.current) return;
-    Animated.sequence([
-      Animated.timing(rightOffset, { toValue: REST_RIGHT - 6, duration: 120, useNativeDriver: false }),
-      Animated.timing(rightOffset, { toValue: REST_RIGHT,     duration: 120, useNativeDriver: false }),
-      Animated.timing(rightOffset, { toValue: REST_RIGHT - 3, duration: 100, useNativeDriver: false }),
-      Animated.timing(rightOffset, { toValue: REST_RIGHT,     duration: 100, useNativeDriver: false }),
-    ]).start();
-  };
-
-  useEffect(() => {
-    const initialTimer = setTimeout(playWiggle, 1200);
-    const interval = setInterval(playWiggle, 8000);
-    return () => {
-      clearTimeout(initialTimer);
-      clearInterval(interval);
-    };
-  }, []);
 
   useImperativeHandle(ref, () => ({
     resetToPeeking: () => snapToRef.current(REST_RIGHT),
@@ -86,8 +68,6 @@ export const PeekFab = forwardRef<PeekFabHandle, Props>(function PeekFab(
     PanResponder.create({
       onStartShouldSetPanResponder: () => true,
       onPanResponderGrant: () => {
-        hasInteracted.current = true;
-        isDraggingRef.current = true;
         panStartRight.current = currentRightRef.current;
       },
       onPanResponderMove: (_, { dx }) => {
@@ -100,7 +80,6 @@ export const PeekFab = forwardRef<PeekFabHandle, Props>(function PeekFab(
         currentRightRef.current = newRight;
       },
       onPanResponderRelease: (_, { dx }) => {
-        isDraggingRef.current = false;
         const moved = Math.abs(dx);
         if (moved < 5) {
           // treat as tap
@@ -123,11 +102,15 @@ export const PeekFab = forwardRef<PeekFabHandle, Props>(function PeekFab(
 
   return (
     <Animated.View
-      ref={tourRef as any} // Animated.View ref type diverges from View; cast is safe for .measure()
+      ref={tourRef}
       style={[
         styles.fab,
         { right: rightOffset, transform: [{ rotate: rotation }] },
       ]}
+      accessible
+      onAccessibilityTap={onPress}
+      accessibilityActions={[{ name: 'activate' }]}
+      onAccessibilityAction={({ nativeEvent }) => { if (nativeEvent.actionName === 'activate') onPress(); }}
       accessibilityRole="button"
       accessibilityLabel="Add tile"
       {...panResponder.panHandlers}
@@ -147,11 +130,11 @@ const styles = StyleSheet.create({
     width: FAB_SIZE,
     height: FAB_SIZE,
     borderRadius: 20,
-    backgroundColor: '#5B4FE8',
+    backgroundColor: ink.violet,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#5B4FE8',
-    shadowOpacity: 0.45,
+    shadowColor: ink.violet,
+    shadowOpacity: 0.15,
     shadowRadius: 14,
     shadowOffset: { width: 0, height: 6 },
     elevation: 10,
@@ -159,7 +142,7 @@ const styles = StyleSheet.create({
     borderTopColor: 'rgba(255,255,255,0.25)',
   },
   plus: {
-    color: '#FFFFFF',
+    color: ink.text,
     fontSize: 28,
     fontWeight: '300',
     lineHeight: 32,
@@ -172,8 +155,8 @@ const styles = StyleSheet.create({
     width: 10,
     height: 10,
     borderRadius: 5,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: ink.text,
     borderWidth: 2,
-    borderColor: '#5B4FE8',
+    borderColor: ink.lavender,
   },
 });

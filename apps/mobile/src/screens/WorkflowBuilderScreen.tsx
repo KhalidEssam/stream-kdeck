@@ -1,3 +1,5 @@
+import { PickerTabs } from '../components/PickerTabs';
+import { ink } from '../theme';
 import React, { useState, useCallback, useEffect, useMemo } from 'react';
 import {
   ActivityIndicator,
@@ -11,10 +13,10 @@ import {
   Modal,
   Switch,
   ScrollView,
-  StatusBar,
   Alert,
   Image,
 } from 'react-native';
+import { StatusBar } from 'expo-status-bar';
 import {
   AppSearchResult,
   IntegrationPlugin,
@@ -35,6 +37,11 @@ function uuid(): string {
   });
 }
 
+function formatKeyLabel(key: string): string {
+  const trimmed = key.trim();
+  return trimmed ? trimmed.charAt(0).toUpperCase() + trimmed.slice(1) : '';
+}
+
 function makeStepLabel(action: WorkflowStepAction): string {
   switch (action.kind) {
     case 'APP_LAUNCH': return action.appId;
@@ -47,6 +54,8 @@ function makeStepLabel(action: WorkflowStepAction): string {
     }
     case 'KEYSTROKE':
       return action.keys.map(k => k.charAt(0).toUpperCase() + k.slice(1)).join('+');
+    case 'SPAM_KEY':
+      return `Repeat ${formatKeyLabel(action.key)}`;
     case 'CLIPBOARD_WRITE': {
       const t = action.text;
       return t.length > 24 ? `${t.slice(0, 24)}…` : t;
@@ -137,20 +146,20 @@ export function WorkflowBuilderScreen({
   const renderStep = useCallback(({ item, index }: { item: WorkflowStep; index: number }) => (
     <View style={styles.stepRow}>
       <View style={styles.reorderBtns}>
-        <TouchableOpacity onPress={() => moveStep(item.id, 'up')} disabled={index === 0} style={styles.reorderBtn}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Move ${item.label} up`} onPress={() => moveStep(item.id, 'up')} disabled={index === 0} style={styles.reorderBtn}>
           <Text style={[styles.reorderIcon, index === 0 && styles.reorderIconDisabled]}>▲</Text>
         </TouchableOpacity>
-        <TouchableOpacity onPress={() => moveStep(item.id, 'down')} disabled={index === steps.length - 1} style={styles.reorderBtn}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Move ${item.label} down`} onPress={() => moveStep(item.id, 'down')} disabled={index === steps.length - 1} style={styles.reorderBtn}>
           <Text style={[styles.reorderIcon, index === steps.length - 1 && styles.reorderIconDisabled]}>▼</Text>
         </TouchableOpacity>
       </View>
-      <Text style={styles.stepLabel} numberOfLines={1}>{item.label}</Text>
-      <TouchableOpacity style={styles.delayBadge} onPress={() => setDelayEditId(item.id)}>
+      <Text style={styles.stepLabel} numberOfLines={3}>{item.label}</Text>
+      <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Delay before ${item.label}, ${item.delayBefore / 1000} seconds`} style={styles.delayBadge} onPress={() => setDelayEditId(item.id)}>
         <Text style={styles.delayText}>
           {item.delayBefore > 0 ? `${item.delayBefore / 1000}s` : '0s'}
         </Text>
       </TouchableOpacity>
-      <TouchableOpacity onPress={() => handleDeleteStep(item.id)} style={styles.deleteBtn}>
+      <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Delete ${item.label}`} onPress={() => handleDeleteStep(item.id)} style={styles.deleteBtn}>
         <Text style={styles.deleteIcon}>✕</Text>
       </TouchableOpacity>
     </View>
@@ -160,7 +169,7 @@ export function WorkflowBuilderScreen({
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor="#0F0F14" />
+      <StatusBar style="light" />
 
       {/* Header */}
       <View style={styles.header}>
@@ -172,7 +181,7 @@ export function WorkflowBuilderScreen({
           value={name}
           onChangeText={setName}
           placeholder="Workflow name"
-          placeholderTextColor="#6B6B8A"
+          placeholderTextColor={ink.muted}
           selectTextOnFocus
         />
         <TouchableOpacity
@@ -269,9 +278,9 @@ export function WorkflowBuilderScreen({
 
 // ── StepPickerSheet ───────────────────────────────────────────────────────────
 
-type PickerTab = 'apps' | 'plugins' | 'url' | 'keys' | 'clipboard';
+type PickerTab = 'apps' | 'plugins' | 'url' | 'keys' | 'spam' | 'clipboard';
 
-const PICKER_TABS: PickerTab[] = ['apps', 'plugins', 'url', 'keys', 'clipboard'];
+const PICKER_TABS: PickerTab[] = ['apps', 'plugins', 'url', 'keys', 'spam', 'clipboard'];
 
 const PICKER_APPS: { label: string; appId: string }[] = [
   { label: 'VS Code', appId: 'vscode' },
@@ -331,7 +340,8 @@ function tabLabel(tab: PickerTab): string {
     case 'plugins': return 'Plugins';
     case 'url': return 'URL';
     case 'keys': return 'Keys';
-    case 'clipboard': return 'Clip';
+    case 'spam': return 'Repeat key';
+    case 'clipboard': return 'Clipboard';
   }
 }
 
@@ -371,6 +381,7 @@ function StepPickerSheet({
   const [url, setUrl] = useState('');
   const [clipText, setClipText] = useState('');
   const [key, setKey] = useState('');
+  const [spamKey, setSpamKey] = useState('');
   const [mods, setMods] = useState<Set<PickerMod>>(new Set());
 
   const canUseAgent = Boolean(ws?.isConnected());
@@ -509,7 +520,7 @@ function StepPickerSheet({
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor="#0F0F14" />
+      <StatusBar style="light" />
       <View style={styles.header}>
         <Text style={pickerStyles.pickerTitle}>Add Step</Text>
         <TouchableOpacity onPress={onDismiss} style={styles.cancelBtn}>
@@ -517,19 +528,7 @@ function StepPickerSheet({
         </TouchableOpacity>
       </View>
 
-      <View style={pickerStyles.tabBar}>
-        {PICKER_TABS.map(t => (
-          <TouchableOpacity
-            key={t}
-            style={[pickerStyles.tab, tab === t && pickerStyles.tabActive]}
-            onPress={() => setTab(t)}
-          >
-            <Text style={[pickerStyles.tabText, tab === t && pickerStyles.tabTextActive]}>
-              {tabLabel(t)}
-            </Text>
-          </TouchableOpacity>
-        ))}
-      </View>
+      <PickerTabs items={PICKER_TABS} active={tab} label={tabLabel} onSelect={setTab} />
 
       <ScrollView contentContainerStyle={pickerStyles.content} keyboardShouldPersistTaps="handled">
         {tab === 'apps' && (
@@ -538,7 +537,7 @@ function StepPickerSheet({
               <TextInput
                 style={pickerStyles.appSearchInput}
                 placeholder={pathMode ? 'C:\\Apps\\Custom\\app.exe' : 'Search apps on this PC...'}
-                placeholderTextColor="#6B6B8A"
+                placeholderTextColor={ink.muted}
                 value={appSearch}
                 onChangeText={(value) => {
                   setAppSearch(value);
@@ -550,7 +549,7 @@ function StepPickerSheet({
                 onSubmitEditing={handleAppSearchSubmit}
               />
               {(searchingDesktop || validatingPath) ? (
-                <ActivityIndicator size="small" color="#B9B5FF" style={pickerStyles.searchSpinner} />
+                <ActivityIndicator size="small" color={ink.lavender} style={pickerStyles.searchSpinner} />
               ) : null}
               <TouchableOpacity
                 style={[pickerStyles.searchModeButton, pathMode && pickerStyles.searchModeButtonActive]}
@@ -612,7 +611,7 @@ function StepPickerSheet({
                   <View style={pickerStyles.section}>
                     <View style={pickerStyles.sectionHeader}>
                       <Text style={pickerStyles.sectionTitle}>Discovered on this PC</Text>
-                      {searchingDesktop ? <ActivityIndicator size="small" color="#6B6B8A" /> : null}
+                      {searchingDesktop ? <ActivityIndicator size="small" color={ink.muted} /> : null}
                     </View>
                     {desktopResults.length > 0 ? (
                       desktopResults.map((item, index) => (
@@ -732,7 +731,7 @@ function StepPickerSheet({
                       value={pluginParams[paramKey]}
                       onChangeText={(value) => setPluginParams((prev) => ({ ...prev, [paramKey]: value }))}
                       placeholder={paramKey}
-                      placeholderTextColor="#6B6B8A"
+                      placeholderTextColor={ink.muted}
                       autoCapitalize="none"
                       autoCorrect={false}
                     />
@@ -755,7 +754,7 @@ function StepPickerSheet({
             <TextInput
               style={pickerStyles.input}
               placeholder="https://example.com"
-              placeholderTextColor="#6B6B8A"
+              placeholderTextColor={ink.muted}
               value={url}
               onChangeText={setUrl}
               autoCapitalize="none"
@@ -793,7 +792,7 @@ function StepPickerSheet({
             <TextInput
               style={pickerStyles.input}
               placeholder="e.g. d, F5, Tab"
-              placeholderTextColor="#6B6B8A"
+              placeholderTextColor={ink.muted}
               value={key}
               onChangeText={v => setKey(v.slice(-8))}
               autoCapitalize="none"
@@ -809,6 +808,31 @@ function StepPickerSheet({
           </>
         )}
 
+        {tab === 'spam' && (
+          <>
+            <Text style={pickerStyles.label}>Key</Text>
+            <TextInput
+              style={pickerStyles.input}
+              placeholder="e.g. e, Space, F5"
+              placeholderTextColor={ink.muted}
+              value={spamKey}
+              onChangeText={v => setSpamKey(v.slice(-8))}
+              autoCapitalize="none"
+              autoCorrect={false}
+            />
+            <TouchableOpacity
+              style={[pickerStyles.addBtn, !spamKey.trim() && pickerStyles.addBtnDisabled]}
+              onPress={() => {
+                const normalized = spamKey.toLowerCase().trim();
+                if (normalized) onSelect({ kind: 'SPAM_KEY', key: normalized });
+              }}
+              disabled={!spamKey.trim()}
+            >
+              <Text style={pickerStyles.addBtnText}>Add repeat step</Text>
+            </TouchableOpacity>
+          </>
+        )}
+
         {tab === 'clipboard' && (
           <>
             <Text style={pickerStyles.label}>Text to copy to clipboard</Text>
@@ -816,7 +840,7 @@ function StepPickerSheet({
               style={[pickerStyles.input, { height: 100, textAlignVertical: 'top', paddingTop: 10 }]}
               multiline
               placeholder="Text to write to clipboard…"
-              placeholderTextColor="#6B6B8A"
+              placeholderTextColor={ink.muted}
               value={clipText}
               onChangeText={setClipText}
             />
@@ -837,7 +861,7 @@ function StepPickerSheet({
 // ── Styles ────────────────────────────────────────────────────────────────────
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#0F0F14' },
+  container: { flex: 1, backgroundColor: ink.canvas },
 
   header: {
     flexDirection: 'row',
@@ -850,29 +874,29 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 7,
     borderRadius: 8,
-    backgroundColor: '#1A1A2E',
+    backgroundColor: ink.panel,
   },
-  cancelText: { color: '#AAAACC', fontWeight: '600', fontSize: 13 },
+  cancelText: { color: ink.body, fontWeight: '600', fontSize: 13 },
   nameInput: {
     flex: 1,
-    backgroundColor: '#1A1A2E',
+    backgroundColor: ink.panel,
     borderRadius: 8,
     paddingHorizontal: 12,
     paddingVertical: 8,
-    color: '#FFFFFF',
+    color: ink.text,
     fontSize: 15,
     fontWeight: '600',
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.08)',
   },
   saveBtn: {
-    backgroundColor: '#5B4FE8',
+    backgroundColor: ink.violet,
     borderRadius: 8,
     paddingHorizontal: 14,
     paddingVertical: 7,
   },
   saveBtnDisabled: { opacity: 0.4 },
-  saveText: { color: '#FFFFFF', fontWeight: '700', fontSize: 13 },
+  saveText: { color: ink.text, fontWeight: '700', fontSize: 13 },
 
   toggleRow: {
     flexDirection: 'row',
@@ -882,11 +906,11 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: 'rgba(255,255,255,0.06)',
   },
-  toggleLabel: { color: '#AAAACC', fontSize: 14, fontWeight: '500', flex: 1 },
+  toggleLabel: { color: ink.body, fontSize: 14, fontWeight: '500', flex: 1 },
 
   listContent: { padding: 12, paddingBottom: 88, flexGrow: 1 },
   emptyHint: {
-    color: '#6B6B8A',
+    color: ink.muted,
     textAlign: 'center',
     marginTop: 48,
     fontSize: 14,
@@ -895,7 +919,7 @@ const styles = StyleSheet.create({
   stepRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#1A1A2E',
+    backgroundColor: ink.panel,
     borderRadius: 10,
     marginBottom: 8,
     paddingVertical: 12,
@@ -905,33 +929,34 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   reorderBtns: { flexDirection: 'column', alignItems: 'center', paddingHorizontal: 8 },
-  reorderBtn: { paddingVertical: 3 },
-  reorderIcon: { color: '#AAAACC', fontSize: 11, fontWeight: '700' },
+  reorderBtn: { width: 44, height: 44, justifyContent: 'center', alignItems: 'center' },
+  reorderIcon: { color: ink.body, fontSize: 11, fontWeight: '700' },
   reorderIconDisabled: { color: '#3A3A5C' },
-  stepLabel: { flex: 1, color: '#FFFFFF', fontSize: 13, fontWeight: '600' },
+  stepLabel: { flex: 1, color: ink.text, fontSize: 14, fontWeight: '600' },
   delayBadge: {
-    backgroundColor: '#2A2A3A',
+    minHeight: 44, justifyContent: 'center',
+    backgroundColor: ink.key,
     borderRadius: 6,
     paddingHorizontal: 8,
     paddingVertical: 4,
     minWidth: 36,
     alignItems: 'center',
   },
-  delayText: { color: '#AAAACC', fontSize: 12, fontWeight: '700' },
-  deleteBtn: { paddingHorizontal: 6, paddingVertical: 4 },
-  deleteIcon: { color: '#FF6B6B', fontSize: 14 },
+  delayText: { color: ink.body, fontSize: 12, fontWeight: '700' },
+  deleteBtn: { width: 44, height: 44, justifyContent: 'center', alignItems: 'center' },
+  deleteIcon: { color: ink.danger, fontSize: 14 },
 
   addStepBtn: {
     position: 'absolute',
     bottom: 24,
     left: 16,
     right: 16,
-    backgroundColor: '#5B4FE8',
+    backgroundColor: ink.violet,
     borderRadius: 12,
     paddingVertical: 14,
     alignItems: 'center',
   },
-  addStepText: { color: '#FFFFFF', fontWeight: '700', fontSize: 15 },
+  addStepText: { color: ink.text, fontWeight: '700', fontSize: 15 },
 
   delayBackdrop: {
     flex: 1,
@@ -939,79 +964,63 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   delaySheet: {
-    backgroundColor: '#1A1A2E',
+    backgroundColor: ink.panel,
     borderTopLeftRadius: 18,
     borderTopRightRadius: 18,
     padding: 20,
     paddingBottom: 36,
   },
-  delayTitle: { color: '#AAAACC', fontSize: 13, fontWeight: '600', marginBottom: 14 },
+  delayTitle: { color: ink.body, fontSize: 13, fontWeight: '600', marginBottom: 14 },
   delayOption: {
     paddingVertical: 13,
     borderRadius: 10,
     paddingHorizontal: 16,
-    backgroundColor: '#2A2A3A',
+    backgroundColor: ink.key,
     marginBottom: 8,
   },
-  delayOptionActive: { backgroundColor: '#5B4FE8' },
-  delayOptionText: { color: '#FFFFFF', fontSize: 14, fontWeight: '600' },
-  delayOptionTextActive: { color: '#FFFFFF' },
+  delayOptionActive: { backgroundColor: ink.violet },
+  delayOptionText: { color: ink.text, fontSize: 14, fontWeight: '600' },
+  delayOptionTextActive: { color: ink.text },
   delayCancel: { paddingVertical: 13, alignItems: 'center', marginTop: 4 },
-  delayCancelText: { color: '#6B6B8A', fontSize: 14, fontWeight: '600' },
+  delayCancelText: { color: ink.muted, fontSize: 14, fontWeight: '600' },
 });
 
 const pickerStyles = StyleSheet.create({
-  pickerTitle: { color: '#FFFFFF', fontSize: 17, fontWeight: '700', flex: 1 },
-  tabBar: {
-    flexDirection: 'row',
-    paddingHorizontal: 12,
-    gap: 6,
-    marginBottom: 8,
-  },
-  tab: {
-    flex: 1,
-    paddingVertical: 8,
-    borderRadius: 8,
-    backgroundColor: '#1A1A2E',
-    alignItems: 'center',
-  },
-  tabActive: { backgroundColor: '#5B4FE8' },
-  tabText: { color: '#6B6B8A', fontSize: 12, fontWeight: '600' },
-  tabTextActive: { color: '#FFFFFF' },
+  pickerTitle: { color: ink.text, fontSize: 17, fontWeight: '700', flex: 1 },
   content: { padding: 16, gap: 8 },
-  label: { color: '#AAAACC', fontSize: 12, fontWeight: '600', marginBottom: 4, marginTop: 8 },
+  label: { color: ink.body, fontSize: 12, fontWeight: '600', marginBottom: 4, marginTop: 8 },
   input: {
-    backgroundColor: '#1A1A2E',
+    backgroundColor: ink.panel,
     borderRadius: 10,
     paddingHorizontal: 14,
     paddingVertical: 10,
-    color: '#FFFFFF',
+    color: ink.text,
     fontSize: 14,
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.08)',
   },
   addBtn: {
-    backgroundColor: '#5B4FE8',
+    backgroundColor: ink.violet,
     borderRadius: 10,
     paddingVertical: 12,
     alignItems: 'center',
     marginTop: 8,
   },
   addBtnDisabled: { opacity: 0.4 },
-  addBtnText: { color: '#FFFFFF', fontWeight: '700', fontSize: 14 },
+  addBtnText: { color: ink.text, fontWeight: '700', fontSize: 14 },
   appGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   appChip: {
-    backgroundColor: '#1A1A2E',
+    backgroundColor: ink.panel,
     borderRadius: 10,
     paddingHorizontal: 14,
     paddingVertical: 10,
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.08)',
   },
-  appChipText: { color: '#FFFFFF', fontSize: 13, fontWeight: '600' },
+  appChipText: { color: ink.text, fontSize: 13, fontWeight: '600' },
   appSearchShell: {
     minHeight: 46,
-    backgroundColor: '#1A1A2E',
+    backgroundColor: ink.panel,
     borderRadius: 10,
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.08)',
@@ -1023,7 +1032,7 @@ const pickerStyles = StyleSheet.create({
   appSearchShellPath: { borderColor: 'rgba(91,79,232,0.6)' },
   appSearchInput: {
     flex: 1,
-    color: '#FFFFFF',
+    color: ink.text,
     fontSize: 14,
     paddingVertical: 10,
   },
@@ -1036,18 +1045,18 @@ const pickerStyles = StyleSheet.create({
     borderRadius: 7,
     backgroundColor: '#25253A',
   },
-  searchModeButtonActive: { backgroundColor: '#5B4FE8' },
-  searchModeButtonText: { color: '#AAAACC', fontSize: 11, fontWeight: '800' },
-  searchModeButtonTextActive: { color: '#FFFFFF' },
-  mutedHint: { color: '#6B6B8A', fontSize: 12, lineHeight: 17 },
+  searchModeButtonActive: { backgroundColor: ink.violet },
+  searchModeButtonText: { color: ink.body, fontSize: 11, fontWeight: '800' },
+  searchModeButtonTextActive: { color: ink.text },
+  mutedHint: { color: ink.muted, fontSize: 12, lineHeight: 17 },
   section: { gap: 8, marginTop: 8 },
   sectionHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  sectionTitle: { color: '#AAAACC', fontSize: 12, fontWeight: '800', textTransform: 'uppercase' },
-  noResults: { color: '#6B6B8A', fontSize: 12, lineHeight: 18 },
+  sectionTitle: { color: ink.body, fontSize: 12, fontWeight: '800', textTransform: 'uppercase' },
+  noResults: { color: ink.muted, fontSize: 12, lineHeight: 18 },
   resultRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#151525',
+    backgroundColor: ink.panel,
     borderRadius: 10,
     padding: 10,
     borderWidth: 1,
@@ -1064,29 +1073,29 @@ const pickerStyles = StyleSheet.create({
     borderRadius: 9,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#2A2A4A',
+    backgroundColor: ink.key,
     overflow: 'hidden',
   },
   iconImage: { width: 28, height: 28, resizeMode: 'contain' },
-  iconLetter: { color: '#FFFFFF', fontSize: 15, fontWeight: '800' },
+  iconLetter: { color: ink.text, fontSize: 15, fontWeight: '800' },
   resultText: { flex: 1, minWidth: 0, gap: 4 },
-  resultName: { color: '#FFFFFF', fontSize: 13, fontWeight: '700' },
+  resultName: { color: ink.text, fontSize: 13, fontWeight: '700' },
   validationError: { color: '#FF8A8A' },
-  resultPath: { color: '#6B6B8A', fontSize: 11 },
+  resultPath: { color: ink.muted, fontSize: 11 },
   resultButton: {
-    backgroundColor: '#5B4FE8',
+    backgroundColor: ink.violet,
     borderRadius: 8,
     paddingHorizontal: 12,
     paddingVertical: 8,
   },
-  resultButtonText: { color: '#FFFFFF', fontSize: 12, fontWeight: '800' },
+  resultButtonText: { color: ink.text, fontSize: 12, fontWeight: '800' },
   sourceBadge: {
     alignSelf: 'flex-start',
     borderRadius: 5,
     paddingHorizontal: 6,
     paddingVertical: 2,
   },
-  sourceBadgeText: { color: '#FFFFFF', fontSize: 10, fontWeight: '800' },
+  sourceBadgeText: { color: ink.text, fontSize: 10, fontWeight: '800' },
   emptyState: {
     alignItems: 'center',
     justifyContent: 'center',
@@ -1094,8 +1103,8 @@ const pickerStyles = StyleSheet.create({
     paddingHorizontal: 18,
     gap: 8,
   },
-  emptyTitle: { color: '#FFFFFF', fontSize: 16, fontWeight: '800', textAlign: 'center' },
-  emptyBody: { color: '#6B6B8A', fontSize: 13, lineHeight: 19, textAlign: 'center' },
+  emptyTitle: { color: ink.text, fontSize: 16, fontWeight: '800', textAlign: 'center' },
+  emptyBody: { color: ink.muted, fontSize: 13, lineHeight: 19, textAlign: 'center' },
   pluginGroup: {
     borderRadius: 8,
     overflow: 'hidden',
@@ -1108,7 +1117,7 @@ const pickerStyles = StyleSheet.create({
     alignItems: 'center',
     padding: 12,
     gap: 10,
-    backgroundColor: '#1A1A2E',
+    backgroundColor: ink.panel,
   },
   pluginIcon: {
     width: 36,
@@ -1117,20 +1126,20 @@ const pickerStyles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  pluginIconText: { color: '#FFFFFF', fontSize: 11, fontWeight: '800' },
+  pluginIconText: { color: ink.text, fontSize: 11, fontWeight: '800' },
   pluginInfo: { flex: 1, minWidth: 0 },
-  pluginName: { color: '#FFFFFF', fontSize: 14, fontWeight: '800' },
-  pluginMeta: { color: '#6B6B8A', fontSize: 11, marginTop: 2 },
-  expandText: { color: '#AAAACC', fontSize: 20, fontWeight: '600' },
+  pluginName: { color: ink.text, fontSize: 14, fontWeight: '800' },
+  pluginMeta: { color: ink.muted, fontSize: 11, marginTop: 2 },
+  expandText: { color: ink.body, fontSize: 20, fontWeight: '600' },
   toolRow: {
     padding: 12,
     gap: 6,
     borderTopWidth: 1,
     borderTopColor: 'rgba(255,255,255,0.06)',
-    backgroundColor: '#151525',
+    backgroundColor: ink.panel,
   },
   toolTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  toolName: { flex: 1, color: '#FFFFFF', fontSize: 13, fontWeight: '800' },
+  toolName: { flex: 1, color: ink.text, fontSize: 13, fontWeight: '800' },
   toolBadge: {
     color: '#CFCBFF',
     fontSize: 10,
@@ -1140,30 +1149,30 @@ const pickerStyles = StyleSheet.create({
     paddingVertical: 3,
     borderRadius: 6,
   },
-  toolDesc: { color: '#AAAACC', fontSize: 12, lineHeight: 17 },
-  toolActionId: { color: '#6B6B8A', fontSize: 11, fontWeight: '600' },
+  toolDesc: { color: ink.body, fontSize: 12, lineHeight: 17 },
+  toolActionId: { color: ink.muted, fontSize: 11, fontWeight: '600' },
   paramSheet: {
     marginTop: 8,
     padding: 12,
     gap: 8,
-    backgroundColor: '#151525',
+    backgroundColor: ink.panel,
     borderRadius: 10,
     borderWidth: 1,
     borderColor: 'rgba(91,79,232,0.35)',
   },
-  paramTitle: { color: '#FFFFFF', fontSize: 14, fontWeight: '800' },
-  paramLabel: { color: '#AAAACC', fontSize: 12, fontWeight: '700', marginBottom: 5 },
+  paramTitle: { color: ink.text, fontSize: 14, fontWeight: '800' },
+  paramLabel: { color: ink.body, fontSize: 12, fontWeight: '700', marginBottom: 5 },
   paramInput: {
-    backgroundColor: '#0F0F14',
+    backgroundColor: ink.canvas,
     borderRadius: 9,
     paddingHorizontal: 12,
     paddingVertical: 9,
-    color: '#FFFFFF',
+    color: ink.text,
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.08)',
   },
   cancelLink: {
-    color: '#6B6B8A',
+    color: ink.muted,
     fontSize: 13,
     fontWeight: '700',
     textAlign: 'center',
@@ -1174,12 +1183,12 @@ const pickerStyles = StyleSheet.create({
     flex: 1,
     paddingVertical: 10,
     borderRadius: 8,
-    backgroundColor: '#1A1A2E',
+    backgroundColor: ink.panel,
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.08)',
     alignItems: 'center',
   },
-  modChipActive: { backgroundColor: '#3A3A6A', borderColor: '#5B4FE8' },
-  modChipText: { color: '#6B6B8A', fontWeight: '600', fontSize: 13 },
-  modChipTextActive: { color: '#FFFFFF' },
+  modChipActive: { backgroundColor: '#3A3A6A', borderColor: ink.lavender },
+  modChipText: { color: ink.muted, fontWeight: '600', fontSize: 13 },
+  modChipTextActive: { color: ink.text },
 });

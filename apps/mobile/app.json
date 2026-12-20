@@ -3,22 +3,25 @@
     "name": "KDeck",
     "slug": "kdeck",
     "version": "1.0.0",
-    "runtimeVersion": "1.0.0",
+    "runtimeVersion": "1.3.0",
     "icon": "./assets/icon.png",
-    "splash": {
-      "image": "./assets/icon.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#0d0d14"
-    },
     "updates": {
       "url": "https://u.expo.dev/e422608d-551d-4484-8c73-52706be9e0f6"
     },
     "plugins": [
-      "./plugins/with-android-cleartext"
+      "expo-secure-store",
+      "./plugins/with-android-cleartext",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/icon.png",
+          "resizeMode": "contain",
+          "backgroundColor": "#0d0d14"
+        }
+      ]
     ],
     "android": {
       "package": "com.khalid.kdeck",
-      "usesCleartextTraffic": true,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#0d0d14"

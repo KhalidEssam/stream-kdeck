@@ -7,11 +7,10 @@ type AiCycle = 'monthly' | 'yearly';
 
 export interface PurchasePlanOption {
   id: PlanId;
-  name: string;
   price: string;
   /** First-payment total when this AI Pro plan is bundled with the desktop license. */
   combinedPrice?: string;
-  copy: string;
+  credits: number;
 }
 
 export function PurchasePanel({
@@ -99,72 +98,43 @@ export function PurchasePanel({
   return (
     <form className="panel checkout-v2" onSubmit={handleSubmit}>
       <div className="cv2-step">
-        <p className="cv2-step-label">Step 1 - Required</p>
-        <div className="cv2-base-card">
-          <div className="cv2-base-top">
-            <span className="cv2-base-name">Desktop License</span>
-            <span className="cv2-base-price">{desktop?.price ?? '-'}</span>
-          </div>
-          <p className="cv2-base-desc">
-            One-time purchase. Unlocks the agent, mobile app pairing, custom tiles,
-            script execution, and {desktop?.copy?.match(/(\d+) AI/)?.[1] ?? '50'} AI calls/month.
-          </p>
-          <div className="cv2-base-badge">
-            <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
-              <circle cx="6" cy="6" r="5.5" stroke="currentColor" strokeWidth="1" />
-              <path d="M3.5 6 L5.5 8 L8.5 4" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-            Always included
-          </div>
+        <div className="cv2-base-top">
+          <span className="cv2-base-name">Desktop license</span>
+          <span className="cv2-base-price">{desktop?.price}</span>
         </div>
+        <p className="cv2-base-desc">One-time purchase with {desktop?.credits} AI calls per month.</p>
       </div>
-
-      <div className="cv2-divider">
-        <span>Optional add-on</span>
-      </div>
-
       <div className="cv2-step">
-        <p className="cv2-step-label">Step 2 - Optional</p>
-
-        <label className="cv2-toggle-row">
+        <button type="button" className="cv2-toggle-row" role="switch"
+          aria-checked={addAiPro} onClick={() => setAddAiPro(v => !v)}>
           <span className="cv2-toggle-label">
             <strong>Add AI Pro</strong>
-            <span className="cv2-toggle-sub">More AI credits, priority model access</span>
+            <span className="cv2-toggle-sub">{(addonPlan ?? aiMonthly)?.credits} AI calls per month</span>
           </span>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={addAiPro}
-            className="cv2-toggle"
-            data-on={addAiPro}
-            onClick={() => setAddAiPro((v) => !v)}
-          >
+          <span className="cv2-toggle" data-on={addAiPro}>
             <span className="cv2-toggle-thumb" />
-          </button>
-        </label>
+          </span>
+        </button>
 
         {addAiPro && (
           <div className="cv2-cycle-wrap">
             <button
               type="button"
               className="cv2-cycle-btn"
-              data-active={aiCycle === 'monthly'}
+              aria-pressed={aiCycle === 'monthly'}
               onClick={() => setAiCycle('monthly')}
             >
               <span className="cv2-cycle-name">Monthly</span>
               <span className="cv2-cycle-price">{aiMonthly?.price ?? '-'}</span>
-              <span className="cv2-cycle-note">Billed monthly - cancel anytime</span>
             </button>
             <button
               type="button"
               className="cv2-cycle-btn"
-              data-active={aiCycle === 'yearly'}
+              aria-pressed={aiCycle === 'yearly'}
               onClick={() => setAiCycle('yearly')}
             >
               <span className="cv2-cycle-name">Yearly</span>
               <span className="cv2-cycle-price">{aiYearly?.price ?? '-'}</span>
-              <span className="cv2-cycle-note">Best value - about 38% off</span>
-              <span className="cv2-cycle-badge">Save 38%</span>
             </button>
           </div>
         )}
@@ -204,26 +174,21 @@ export function PurchasePanel({
               />
             </div>
             <p className="fine-print cv2-auth-copy">
-              Use your existing KDeck account password, or create a new account before checkout.
+              Returning customer? <a href="/login">Sign in by email</a> to set your new password before checkout.
             </p>
           </div>
         )}
 
+        <div aria-live="polite">
+          <div className="cv2-base-top"><strong>Due today</strong><strong>{ctaPrice}</strong></div>
+          <p className="fine-print">{addAiPro
+            ? `AI Pro renews automatically at ${addonPlan?.price}. The desktop license is charged once.`
+            : 'No recurring charges.'}</p>
+        </div>
         <button className="primary" type="submit" disabled={loading}>
-          {loading ? (isSignedIn ? 'Opening Paymob...' : 'Preparing checkout...') : (
-            addAiPro
-              ? `Buy Desktop + AI Pro - ${ctaPrice}`
-              : `Buy Desktop License - ${ctaPrice}`
-          )}
+          {loading ? (isSignedIn ? 'Opening Paymob…' : 'Preparing checkout…') : 'Continue to payment →'}
         </button>
-
-        {error && <div className="error">{error}</div>}
-
-        <p className="fine-print">
-          {addAiPro
-            ? `First charge includes the one-time desktop license (${desktop?.price}) + first ${aiCycle === 'yearly' ? 'year' : 'month'} of AI Pro (${addonPlan?.price}). Subscription renews automatically.`
-            : 'One-time purchase. Add AI Pro anytime from your dashboard.'}
-        </p>
+        {error && <div className="error" role="alert">{error}</div>}
       </div>
     </form>
   );
@@ -238,7 +203,7 @@ function formatPurchaseAuthError(data: { error?: string; message?: string }): st
     case 'WEAK_PASSWORD':
       return 'Password must be at least 8 characters.';
     case 'INVALID_CREDENTIALS':
-      return 'That email already has an account. Enter its password to continue.';
+      return 'Check your password or use the email sign-in link above.';
     case 'ACCOUNT_CREATE_FAILED':
       return 'Could not create an account for checkout.';
     default:

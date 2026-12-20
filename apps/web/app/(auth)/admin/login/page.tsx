@@ -4,20 +4,11 @@ import { FormEvent, useState } from 'react';
 
 type Step = 'credentials' | 'mfa';
 
-interface MfaState {
-  factorId: string;
-  challengeId: string;
-  tempAccessToken: string;
-  tempRefreshToken: string;
-}
-
 export default function AdminLoginPage() {
   const [step, setStep]         = useState<Step>('credentials');
   const [email, setEmail]       = useState('');
   const [password, setPassword] = useState('');
   const [code, setCode]         = useState('');
-  const [mfa, setMfa]           = useState<MfaState | null>(null);
-  const [mfaWarning, setMfaWarning] = useState(false);
   const [loading, setLoading]   = useState(false);
   const [error, setError]       = useState<string | null>(null);
 
@@ -34,11 +25,6 @@ export default function AdminLoginPage() {
     const data = (await response.json()) as {
       error?: string;
       mfaRequired?: boolean;
-      mfaWarning?: boolean;
-      factorId?: string;
-      challengeId?: string;
-      tempAccessToken?: string;
-      tempRefreshToken?: string;
     };
 
     if (!response.ok) {
@@ -47,34 +33,19 @@ export default function AdminLoginPage() {
       return;
     }
 
-    if (data.mfaRequired && data.factorId && data.challengeId && data.tempAccessToken && data.tempRefreshToken) {
-      setMfa({
-        factorId: data.factorId,
-        challengeId: data.challengeId,
-        tempAccessToken: data.tempAccessToken,
-        tempRefreshToken: data.tempRefreshToken,
-      });
-      setStep('mfa');
-      setLoading(false);
-      return;
-    }
-
-    if (data.mfaWarning) {
-      setMfaWarning(true);
-    }
-    window.location.assign('/admin');
+    if (data.mfaRequired) setStep('mfa');
+    setLoading(false);
   }
 
   async function submitMfa(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!mfa) return;
     setError(null);
     setLoading(true);
 
     const response = await fetch('/api/auth/admin-mfa-verify', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...mfa, code }),
+      body: JSON.stringify({ email, code }),
     });
     const data = (await response.json()) as { error?: string };
 
@@ -92,19 +63,19 @@ export default function AdminLoginPage() {
       <main className="status-page">
         <form className="status-card" onSubmit={submitMfa}>
           <p className="eyebrow">Staff · Two-factor</p>
-          <h1>Enter authenticator code</h1>
-          <p>Open your authenticator app and enter the 6-digit code.</p>
+          <h1>Enter email code</h1>
+          <p>Enter the eight-digit code sent to your email.</p>
           <label className="field">
-            <span>Authenticator code</span>
+            <span>Email code</span>
             <input
               value={code}
               onChange={(e) => setCode(e.target.value)}
               type="text"
               inputMode="numeric"
               autoComplete="one-time-code"
-              pattern="\d{6}"
-              maxLength={6}
-              placeholder="000000"
+              pattern="\d{8}"
+              maxLength={8}
+              placeholder="00000000"
               required
               autoFocus
             />
@@ -130,11 +101,7 @@ export default function AdminLoginPage() {
       <form className="status-card" onSubmit={submitCredentials}>
         <p className="eyebrow">Staff</p>
         <h1>Admin sign in</h1>
-        {mfaWarning && (
-          <div className="notice-banner" role="alert">
-            MFA is not configured on this account. Set up an authenticator app in Account settings.
-          </div>
-        )}
+        <a href="/login">Set a new password using your email sign-in link</a>
         <label className="field">
           <span>Email</span>
           <input

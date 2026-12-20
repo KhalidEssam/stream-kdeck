@@ -1,4 +1,4 @@
-import { getSupabaseAdmin } from '../../supabase-admin';
+import { sql } from '../../db';
 import { decryptSecret, encryptSecret } from './crypto';
 
 export interface OAuthTokenResponse {
@@ -56,54 +56,31 @@ export async function upsertCloudTokens(input: {
   const scopes = scopesFromTokenResponse(input.tokenResponse, input.fallbackScopes);
   const now = Date.now();
 
-  const supabase = getSupabaseAdmin();
-  const { error } = await supabase.from('user_cloud_connection_tokens').upsert(
-    {
-      user_id: input.userId,
-      plugin_id: input.pluginId,
-      provider: input.provider,
-      provider_account_id: input.providerAccountId ?? null,
-      provider_account_name: input.providerAccountName ?? null,
-      token_type: stringValue(input.tokenResponse.token_type) ?? 'Bearer',
-      scopes,
-      access_token_ciphertext: encryptSecret(accessToken),
-      refresh_token_ciphertext: refreshToken ? encryptSecret(refreshToken) : null,
-      expires_at: expiresIn ? new Date(now + expiresIn * 1000).toISOString() : null,
-      refresh_token_expires_at: refreshExpiresIn ? new Date(now + refreshExpiresIn * 1000).toISOString() : null,
-      refresh_lock_until: null,
-      last_refreshed_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
-    },
-    { onConflict: 'user_id,plugin_id' },
-  );
-
-  if (error) throw error;
+  await sql`INSERT INTO kdeck.user_cloud_connection_tokens AS tokens
+    (user_id, plugin_id, provider, provider_account_id, provider_account_name, token_type, scopes,
+     access_token_ciphertext, refresh_token_ciphertext, expires_at, refresh_token_expires_at, last_refreshed_at)
+    VALUES (${input.userId},${input.pluginId},${input.provider},${input.providerAccountId},${input.providerAccountName},
+      ${stringValue(input.tokenResponse.token_type) ?? 'Bearer'},${scopes},${encryptSecret(accessToken)},
+      ${refreshToken ? encryptSecret(refreshToken) : null},${expiresIn ? new Date(now + expiresIn * 1000) : null},
+      ${refreshExpiresIn ? new Date(now + refreshExpiresIn * 1000) : null},now())
+    ON CONFLICT (user_id,plugin_id) DO UPDATE SET
+      provider = excluded.provider, provider_account_id = excluded.provider_account_id,
+      provider_account_name = excluded.provider_account_name, token_type = excluded.token_type,
+      scopes = excluded.scopes, access_token_ciphertext = excluded.access_token_ciphertext,
+      refresh_token_ciphertext = excluded.refresh_token_ciphertext, expires_at = excluded.expires_at,
+      refresh_token_expires_at = excluded.refresh_token_expires_at, refresh_lock_until = null,
+      last_refreshed_at = now(), updated_at = now()`;
 }
 
 export async function getCloudToken(userId: string, pluginId: string): Promise<CloudTokenRow | null> {
-  const supabase = getSupabaseAdmin();
-  const { data, error } = await supabase
-    .from('user_cloud_connection_tokens')
-    .select(
-      'user_id, plugin_id, provider, provider_account_id, provider_account_name, token_type, scopes, access_token_ciphertext, refresh_token_ciphertext, expires_at',
-    )
-    .eq('user_id', userId)
-    .eq('plugin_id', pluginId)
-    .maybeSingle();
-
-  if (error || !data) return null;
+  const [data] = await sql<RawTokenRow>`SELECT * FROM kdeck.user_cloud_connection_tokens
+    WHERE user_id = ${userId} AND plugin_id = ${pluginId}`;
+  if (!data) return null;
   return mapTokenRow(data as RawTokenRow);
 }
 
 export async function deleteCloudToken(userId: string, pluginId: string): Promise<void> {
-  const supabase = getSupabaseAdmin();
-  const { error } = await supabase
-    .from('user_cloud_connection_tokens')
-    .delete()
-    .eq('user_id', userId)
-    .eq('plugin_id', pluginId);
-
-  if (error) throw error;
+  await sql`DELETE FROM kdeck.user_cloud_connection_tokens WHERE user_id = ${userId} AND plugin_id = ${pluginId}`;
 }
 
 export async function setCloudConnectionStatus(input: {
@@ -113,20 +90,10 @@ export async function setCloudConnectionStatus(input: {
   displayName?: string | null;
   metadata?: Record<string, unknown>;
 }): Promise<void> {
-  const supabase = getSupabaseAdmin();
-  const { error } = await supabase.from('user_cloud_connections').upsert(
-    {
-      user_id: input.userId,
-      plugin_id: input.pluginId,
-      status: input.status,
-      display_name: input.displayName ?? null,
-      metadata: input.metadata ?? {},
-      updated_at: new Date().toISOString(),
-    },
-    { onConflict: 'user_id,plugin_id' },
-  );
-
-  if (error) throw error;
+  await sql`INSERT INTO kdeck.user_cloud_connections (user_id,plugin_id,status,display_name,metadata)
+    VALUES (${input.userId},${input.pluginId},${input.status},${input.displayName},${input.metadata ?? {}})
+    ON CONFLICT (user_id,plugin_id) DO UPDATE SET status=excluded.status,display_name=excluded.display_name,
+      metadata=excluded.metadata,updated_at=now()`;
 }
 
 export async function getCloudConnectionStatus(userId: string, pluginId: string): Promise<{
@@ -136,14 +103,9 @@ export async function getCloudConnectionStatus(userId: string, pluginId: string)
   scopes: string[];
   expiresAt?: string;
 }> {
-  const supabase = getSupabaseAdmin();
-  const [{ data: connection }, token] = await Promise.all([
-    supabase
-      .from('user_cloud_connections')
-      .select('status, display_name, metadata')
-      .eq('user_id', userId)
-      .eq('plugin_id', pluginId)
-      .maybeSingle(),
+  const [[connection], token] = await Promise.all([
+    sql`SELECT status, display_name, metadata FROM kdeck.user_cloud_connections
+      WHERE user_id = ${userId} AND plugin_id = ${pluginId}`,
     getCloudToken(userId, pluginId),
   ]);
 
