@@ -1,6 +1,6 @@
-export type TileDensity = 'regular' | 'compact' | 'dense';
+export type TileDensity = 'large' | 'short' | 'regular' | 'compact' | 'dense';
 
-export type TileLayoutPresetId = 'standard' | 'compact' | 'wide' | 'dense';
+export type TileLayoutPresetId = 'comfortable' | 'standard' | 'compact' | 'wide' | 'dense';
 
 export interface TileLayoutPreset {
   id: TileLayoutPresetId;
@@ -13,9 +13,17 @@ export interface TileLayoutPreset {
 
 export const TILE_LAYOUT_PRESETS: TileLayoutPreset[] = [
   {
+    id: 'comfortable',
+    label: 'Comfortable',
+    summary: '6 keys per page · Default',
+    idealTileWidth: 180,
+    aspectRatio: 1,
+    density: 'large',
+  },
+  {
     id: 'standard',
     label: 'Standard',
-    summary: '3 / square',
+    summary: 'Square keys',
     idealTileWidth: 120,
     aspectRatio: 1,
     density: 'regular',
@@ -23,7 +31,7 @@ export const TILE_LAYOUT_PRESETS: TileLayoutPreset[] = [
   {
     id: 'compact',
     label: 'Compact',
-    summary: '4 / square',
+    summary: 'Square keys',
     idealTileWidth: 94,
     aspectRatio: 1,
     density: 'compact',
@@ -31,7 +39,7 @@ export const TILE_LAYOUT_PRESETS: TileLayoutPreset[] = [
   {
     id: 'wide',
     label: 'Wide',
-    summary: '4 / short',
+    summary: 'Short keys',
     idealTileWidth: 92,
     aspectRatio: 1.28,
     density: 'compact',
@@ -39,7 +47,7 @@ export const TILE_LAYOUT_PRESETS: TileLayoutPreset[] = [
   {
     id: 'dense',
     label: 'Dense',
-    summary: '5 / short',
+    summary: 'Short keys',
     idealTileWidth: 74,
     aspectRatio: 1.18,
     density: 'dense',
@@ -55,5 +63,46 @@ export function getTileLayoutPreset(id: TileLayoutPresetId): TileLayoutPreset {
 export function normalizeTileLayoutPresetId(value: unknown): TileLayoutPresetId {
   return TILE_LAYOUT_PRESETS.some((preset) => preset.id === value)
     ? (value as TileLayoutPresetId)
-    : 'standard';
+    : 'comfortable';
+}
+
+export const PAGER_SIZE = 44;
+
+export function deckColumns(id: TileLayoutPresetId, width: number, landscape: boolean) {
+  if (id === 'comfortable') return landscape ? 3 : 2;
+  return Math.min(10, Math.max(2, Math.round(width / getTileLayoutPreset(id).idealTileWidth)));
+}
+
+// Measure the available deck, excluding the navigation and shortcut drawer.
+// Reserve the pager only if the keys would overflow without it.
+export function measureDeck(id: TileLayoutPresetId, width: number, height: number, count: number, landscape: boolean) {
+  const preset = getTileLayoutPreset(id);
+  const six = id === 'comfortable';
+  const columnsFor = (available: number) => six && landscape && height < 128 && available >= 390
+    ? 6 : deckColumns(id, available, landscape);
+  const minHeight = (available: number, columns: number) => six
+    ? 64 : Math.max(60, available / columns / preset.aspectRatio);
+  const rowsFor = (space: number, columns: number, ideal: number) => Math.min(
+    six ? 6 / columns : Infinity,
+    Math.max(1, Math.floor(space / ideal)),
+  );
+
+  let columns = columnsFor(width);
+  let idealHeight = minHeight(width, columns);
+  const pager = count > columns * rowsFor(height, columns, idealHeight);
+  const sidePager = pager && (landscape || height < PAGER_SIZE + 3 * 64);
+  const gridWidth = Math.max(0, width - (sidePager ? PAGER_SIZE * 2 : 0));
+  const gridHeight = Math.max(0, height - (pager && !sidePager ? PAGER_SIZE : 0));
+  if (sidePager) {
+    columns = columnsFor(gridWidth);
+    idealHeight = minHeight(gridWidth, columns);
+  }
+  const rows = rowsFor(gridHeight, columns, idealHeight);
+  const tileWidth = gridWidth / columns;
+  const tileHeight = six ? gridHeight / rows : Math.min(idealHeight, gridHeight / rows);
+  let density = preset.density;
+  if (tileHeight < 140 && density === 'large') density = 'regular';
+  if (tileHeight < 112 && density === 'regular') density = 'compact';
+  if (tileHeight < 88) density = six && tileWidth >= 90 ? 'short' : 'dense';
+  return { columns, rows, tileWidth, tileHeight, gridWidth, gridHeight, density, tilesPerPage: rows * columns, pager, sidePager };
 }

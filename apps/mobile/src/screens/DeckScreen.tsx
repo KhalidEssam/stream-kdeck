@@ -30,7 +30,7 @@ import {
   ConsentScope,
 } from '../types/schema';
 import { currentUserId, restoreUser, signOut } from '../lib/auth';
-import { ContextStrip } from '../components/ContextStrip';
+import { ContextStrip, ShortcutMode } from '../components/ContextStrip';
 import { ContextShortcutsMessage, ContextShortcut } from '../types/schema';
 import { ContextShortcutsScreen } from './ContextShortcutsScreen';
 import { TrackpadScreen } from './TrackpadScreen';
@@ -39,7 +39,9 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { OnboardingScreen } from './OnboardingScreen';
 import { WorkflowBuilderScreen } from './WorkflowBuilderScreen';
 import { WorkflowStep, WorkflowStepAction } from '../types/schema';
-import { PeekFab, PeekFabHandle } from '../components/PeekFab';
+import { DeckHeading, DeckMenu, DeckNavigation, DeckTab } from '../components/DeckNavigation';
+import { DeckSearch } from '../components/DeckSearch';
+import { AiActionList } from '../components/AiActionList';
 import { MediaTab } from './MediaTab';
 import { SettingsSheet } from '../components/SettingsSheet';
 import { PluginLibraryScreen } from './PluginLibraryScreen';
@@ -48,11 +50,11 @@ import { PluginConnectionScreen } from './PluginConnectionScreen';
 import { normalizeTileLayoutPresetId } from '../components/tileLayout';
 import type { TileLayoutPresetId } from '../components/tileLayout';
 import { TileIconPickerSheet } from '../components/TileIconPickerSheet';
-import { GuidedTour, GuidedTourRefs } from '../components/GuidedTour';
+import { GuidedTour } from '../components/GuidedTour';
 import { UserContextSheet } from '../components/UserContextSheet';
 import { useUserContextRequest } from '../hooks/useUserContextRequest';
 
-import { Brand, ControlIcon } from '../components/Brand';
+import { Brand } from '../components/Brand';
 import { PairingScreen } from './PairingScreen';
 import { openWebPage } from '../lib/webLinks';
 import { ink } from '../theme';
@@ -61,13 +63,9 @@ import { useReducedMotion } from 'react-native-reanimated';
 const AGENT_URL_STORAGE_KEY = 'kdeck.agentUrl';
 const TILE_LAYOUT_STORAGE_KEY = 'kdeck.tileLayoutPreset';
 
-type DeckTab = 'ai' | 'apps' | 'media';
-
-const DECK_TABS: Array<{ key: DeckTab; label: string }> = [
-  { key: 'ai', label: 'AI Tools' },
-  { key: 'apps', label: 'Apps' },
-  { key: 'media', label: 'Media' },
-];
+const TAB_STORAGE_KEY = 'kdeck.lastTab';
+const SHORTCUT_PIN_KEY = 'kdeck.shortcutsPinned';
+type AddTab = 'apps' | 'plugins' | 'ai' | 'shortcut';
 
 const OBS_STREAM_ACTION_IDS = new Set(['obs.stream.toggle', 'obs.stream.start', 'obs.stream.stop']);
 const OBS_RECORD_ACTION_IDS = new Set(['obs.record.toggle', 'obs.record.start', 'obs.record.stop']);
@@ -240,11 +238,13 @@ export function DeckScreen() {
   const [creditQuota, setCreditQuota] = useState(0);
   const [status, setStatus] = useState<'connecting' | 'connected' | 'disconnected'>('connecting');
   const [tiles, setTiles] = useState<TileConfig[] | null>(null); // null = waiting for DECK_CONFIG
-  const [activeTab, setActiveTab] = useState<DeckTab>('ai');
+  const [activeTab, setActiveTab] = useState<DeckTab>('apps');
+  const [mediaFocus, setMediaFocus] = useState<{ processName: string } | null>(null);
+  const [shortcutMode, setShortcutMode] = useState<ShortcutMode>('closed');
   const [loadingId, setLoadingId] = useState<string | null>(null);
   const [viewerText, setViewerText] = useState<string | null>(null);
   const [showAddTile, setShowAddTile] = useState(false);
-  const [addTileInitialTab, setAddTileInitialTab] = useState<'apps' | 'plugins'>('apps');
+  const [addTileInitialTab, setAddTileInitialTab] = useState<AddTab>('apps');
   const [actionTile, setActionTile] = useState<TileConfig | null>(null);
   const [iconEditingTile, setIconEditingTile] = useState<TileConfig | null>(null);
   const [showUpsell, setShowUpsell] = useState(false);
@@ -255,7 +255,6 @@ export function DeckScreen() {
     cancel: cancelUserContext,
   } = useUserContextRequest(wsService);
   const wsRef = useRef<WebSocketService | null>(null);
-  const peekFabRef = useRef<PeekFabHandle>(null);
   const retryCancelRef = useRef<(() => void) | null>(null);
   const rejectedUrls = useRef<Set<string>>(new Set());
   // Manual IP entry is an intentional one-attempt bypass for account validation.
@@ -282,7 +281,7 @@ export function DeckScreen() {
   const [plugins, setPlugins] = useState<IntegrationPlugin[]>([]);
   const [installedPluginIds, setInstalledPluginIds] = useState<string[]>([]);
   const [integrationStates, setIntegrationStates] = useState<Map<string, IntegrationStateMessage['states']>>(new Map());
-  const [tileLayoutPresetId, setTileLayoutPresetId] = useState<TileLayoutPresetId>('standard');
+  const [tileLayoutPresetId, setTileLayoutPresetId] = useState<TileLayoutPresetId>('comfortable');
   const [rearrangeMode, setRearrangeMode] = useState(false);
   const [pendingVisibleOrder, setPendingVisibleOrder] = useState<TileConfig[]>([]);
   const reducedMotion = useReducedMotion();
@@ -290,17 +289,15 @@ export function DeckScreen() {
 
   const tileGridRef = useRef<React.ComponentRef<typeof View>>(null);
   const tabBarRef = useRef<React.ComponentRef<typeof View>>(null);
-  const fabRef = useRef<React.ComponentRef<typeof View>>(null);
-  const settingsRef = useRef<React.ComponentRef<typeof View>>(null);
-  const pluginsRef = useRef<React.ComponentRef<typeof View>>(null);
+  const addRef = useRef<React.ComponentRef<typeof View>>(null);
+  const menuRef = useRef<React.ComponentRef<typeof View>>(null);
   const contextStripRef = useRef<React.ComponentRef<typeof View>>(null);
   const [showTour, setShowTour] = useState(false);
   const guidedTourRefs = useMemo(() => ({
     tileGrid: tileGridRef,
     tabBar: tabBarRef,
-    fab: fabRef,
-    settings: settingsRef,
-    plugins: pluginsRef,
+    add: addRef,
+    menu: menuRef,
     contextStrip: contextStripRef,
   }), []);
 
@@ -315,10 +312,29 @@ export function DeckScreen() {
   }, []);
 
   useEffect(() => {
-    AsyncStorage.getItem(TILE_LAYOUT_STORAGE_KEY)
-      .then((savedPreset) => setTileLayoutPresetId(normalizeTileLayoutPresetId(savedPreset)))
+    AsyncStorage.multiGet([TILE_LAYOUT_STORAGE_KEY, TAB_STORAGE_KEY, SHORTCUT_PIN_KEY])
+      .then(([[, preset], [, tab], [, pinned]]) => {
+        setTileLayoutPresetId(normalizeTileLayoutPresetId(preset));
+        if (tab === 'ai' || tab === 'media') setActiveTab(tab);
+        if (pinned === 'true') setShortcutMode('pinned');
+      })
       .catch(() => undefined);
   }, []);
+
+  const selectTab = (tab: DeckTab) => {
+    if (tab === activeTab) return;
+    setActiveTab(tab);
+    if (tab !== 'media') setMediaFocus(null);
+    setShortcutMode(mode => mode === 'pinned' ? mode : 'closed');
+    void AsyncStorage.setItem(TAB_STORAGE_KEY, tab).catch(() => undefined);
+  };
+
+  const changeShortcutMode = (mode: ShortcutMode) => {
+    setShortcutMode(mode);
+    if ((mode === 'pinned') !== (shortcutMode === 'pinned')) {
+      void AsyncStorage.setItem(SHORTCUT_PIN_KEY, String(mode === 'pinned')).catch(() => undefined);
+    }
+  };
 
   useEffect(() => {
     Animated.timing(doneBarAnim, {
@@ -339,7 +355,7 @@ export function DeckScreen() {
 
   const handleTileLayoutChange = (nextPresetId: TileLayoutPresetId) => {
     setTileLayoutPresetId(nextPresetId);
-    void AsyncStorage.setItem(TILE_LAYOUT_STORAGE_KEY, nextPresetId);
+    void AsyncStorage.setItem(TILE_LAYOUT_STORAGE_KEY, nextPresetId).catch(() => undefined);
   };
 
   // Effect 1: reconnect to a saved agent first, then fall back to mDNS discovery.
@@ -536,6 +552,9 @@ export function DeckScreen() {
       unsubscribeIntegrationState();
       unsubscribeConsent();
       setContextMsg(null);
+      setMediaSessions([]);
+      setMediaPlatform(null);
+      setMediaFocus(null);
       setAiPro(false);
       setPlugins([]);
       setInstalledPluginIds([]);
@@ -655,7 +674,7 @@ export function DeckScreen() {
     // DECK_CONFIG response from agent will update tiles via onDeckConfig callback
   };
 
-  const handleOpenAddTile = (initialTab: 'apps' | 'plugins' = 'apps') => {
+  const handleOpenAddTile = (initialTab: AddTab) => {
     setAddTileInitialTab(initialTab);
     setShowAddTile(true);
   };
@@ -706,6 +725,11 @@ export function DeckScreen() {
       return;
     }
     const visibleIds = new Set(visibleTiles.map((t) => t.id));
+    if (pendingVisibleOrder.length !== visibleIds.size || pendingVisibleOrder.some(t => !visibleIds.has(t.id))) {
+      Alert.alert('Deck changed', 'The desktop updated these keys. Open Settings to rearrange the new deck.');
+      setRearrangeMode(false);
+      return;
+    }
     const merged = mergeReorderedTiles(tiles ?? [], pendingVisibleOrder, visibleIds);
     wsRef.current.reorderTiles(merged.map((t) => t.id));
     setRearrangeMode(false);
@@ -792,15 +816,6 @@ export function DeckScreen() {
     [tiles],
   );
 
-  const tabCounts = useMemo(() => {
-    const counts: Record<DeckTab, number> = { ai: 0, apps: 0, media: 0 };
-    for (const tile of tiles ?? []) {
-      if (tile.kind === 'ai') counts.ai += 1;
-      else if (tile.kind !== 'shortcut') counts.apps += 1;
-    }
-    counts.media = mediaSessions.filter(s => s.volume > 0).length;
-    return counts;
-  }, [tiles, mediaSessions]);
   const visibleTiles = useMemo(() => {
     return (tiles ?? [])
       .filter((tile) => activeTab === 'ai' ? tile.kind === 'ai' : tile.kind !== 'ai' && tile.kind !== 'shortcut')
@@ -816,17 +831,20 @@ export function DeckScreen() {
       labels: Record<string, string | null>;
     } = { badges: {}, active: {}, labels: {} };
 
-    for (const tile of visibleTiles) {
+    for (const tile of tiles ?? []) {
       const state = getTileRuntimeState(tile.action, integrationStates);
       runtime.badges[tile.id] = state.badge;
       runtime.active[tile.id] = state.active;
       runtime.labels[tile.id] = state.displayLabel;
     }
     return runtime;
-  }, [integrationStates, visibleTiles]);
-  const emptyCopy = activeTab === 'ai'
-    ? { title: 'No AI tools yet.', hint: 'Reconnect to load the built-in tools.' }
-    : { title: 'No apps yet.', hint: 'Tap + to add apps, shortcuts, or workflows.' };
+  }, [integrationStates, tiles]);
+  const deckTiles = rearrangeMode ? pendingVisibleOrder : visibleTiles;
+  const headingHint = rearrangeMode
+    ? activeTab === 'ai' ? 'Use the arrows to move tools.' : 'Hold a key and drag it to a new position.'
+    : activeTab === 'ai'
+      ? `Tap a tool to run it · ${creditsRemaining} ${creditsRemaining === 1 ? 'credit' : 'credits'} left`
+      : 'Tap a key to run it on your desktop.';
 
   if (authenticated === null) {
     return (
@@ -883,24 +901,38 @@ export function DeckScreen() {
         <View style={{ flex: 1, minWidth: 100 }}>
           <Brand size={20} />
         </View>
-        {status === 'connected' && <>
-          <TouchableOpacity accessibilityRole="button" ref={pluginsRef} onPress={() => setShowPluginLibrary(true)} style={styles.pluginsBtn}>
-            <Text style={styles.pluginsBtnText}>Plugins</Text>
-          </TouchableOpacity>
-          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Trackpad" onPress={() => setShowTrackpad(true)} style={styles.tool}>
-            <ControlIcon name="trackpad" />
-          </TouchableOpacity>
-        </>}
-        {wsService && !rearrangeMode && (
-          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Settings" ref={settingsRef} onPress={() => setShowSettings(true)} style={styles.tool}>
-            <ControlIcon name="settings" />
-          </TouchableOpacity>
-        )}
-        <TouchableOpacity accessibilityRole="button" accessibilityHint="Refresh connection" style={styles.statusBadge} onPress={handleRefresh}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel={statusLabel + '. Refresh connection'} style={styles.statusBadge} onPress={handleRefresh}>
           <View style={[styles.statusDot, { backgroundColor: statusColor }]} />
           <Text accessibilityLiveRegion="polite" style={[styles.statusText, { color: statusColor }]}>{statusLabel}</Text>
-          <Text style={styles.refreshIcon}>Refresh ↻</Text>
         </TouchableOpacity>
+        {!rearrangeMode && (
+          <DeckSearch
+            tiles={tiles}
+            labels={tileRuntimeState.labels}
+            sessions={mediaSessions}
+            context={contextMsg}
+            loadingId={loadingId}
+            connected={status === 'connected'}
+            onOpen={() => wsService?.requestMediaState()}
+            onSelect={({ target }) => {
+              if (status !== 'connected') return;
+              if (target.kind === 'media') {
+                selectTab('media');
+                setMediaFocus({ processName: target.session.processName });
+              } else if (target.kind === 'context') {
+                handleContextShortcutTap(target.shortcut);
+              } else {
+                handleTap(target.tile);
+              }
+            }}
+          />
+        )}
+        {!rearrangeMode && (
+          <DeckMenu target={menuRef} connected={status === 'connected'}
+            onSettings={() => setShowSettings(true)}
+            onTrackpad={() => setShowTrackpad(true)}
+            onPlugins={() => setShowPluginLibrary(true)} />
+        )}
       </View>
 
       {status === 'disconnected' && connectionError && (
@@ -928,29 +960,6 @@ export function DeckScreen() {
         </View>
       )}
 
-      <View ref={tabBarRef} style={styles.tabBar}>
-        {DECK_TABS.map((tab) => {
-          const isActive = activeTab === tab.key;
-          return (
-            <TouchableOpacity
-              key={tab.key}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: isActive }}
-              style={[styles.tab, isActive && styles.tabActive]}
-              onPress={() => setActiveTab(tab.key)}
-              activeOpacity={0.75}
-            >
-              <Text style={[styles.tabText, isActive && styles.tabTextActive]} numberOfLines={1}>
-                {tab.label}
-              </Text>
-              <Text style={[styles.tabCount, isActive && styles.tabCountActive]}>
-                {tabCounts[tab.key]}
-              </Text>
-            </TouchableOpacity>
-          );
-        })}
-      </View>
-
       {viewerText !== null && (
         <View style={styles.viewer}>
           <ScrollView style={styles.viewerScroll} showsVerticalScrollIndicator={false}>
@@ -962,30 +971,25 @@ export function DeckScreen() {
         </View>
       )}
 
-      {activeTab === 'media' ? (
-        <MediaTab
-          sessions={mediaSessions}
-          platform={mediaPlatform}
-          ws={wsService}
-        />
-      ) : tiles === null ? (
-        // Skeleton — waiting for DECK_CONFIG
-        <View style={styles.skeletonGrid}>
-          {Array.from({ length: 6 }).map((_, i) => (
-            <View key={i} style={styles.skeletonTile} />
-          ))}
-        </View>
-      ) : (
-        <View ref={tileGridRef} style={styles.tileGridContainer}>
+      {activeTab !== 'media' && (
+        <DeckHeading tab={activeTab} hint={headingHint} target={addRef}
+          disabled={status !== 'connected'}
+          onAdd={rearrangeMode ? undefined : () => handleOpenAddTile(activeTab)} />
+      )}
+      <View ref={tileGridRef} collapsable={false} style={styles.tileGridContainer}>
+        {activeTab === 'media' ? (
+          <MediaTab focus={mediaFocus} sessions={mediaSessions} platform={mediaPlatform} ws={wsService} addRef={addRef} />
+        ) : tiles === null ? (
+          <View style={styles.centerFill}><Text style={styles.loadingText}>Loading deck…</Text></View>
+        ) : activeTab === 'ai' ? (
+          <AiActionList packs={packRegistry} tiles={deckTiles} loadingId={loadingId} onTap={handleTap}
+            onLongPress={handleRequestTileActions} onReorder={rearrangeMode ? handlePendingReorder : undefined} />
+        ) : (
           <TileGrid
-            tiles={rearrangeMode ? pendingVisibleOrder : visibleTiles}
+            tiles={deckTiles}
             loadingId={rearrangeMode ? null : loadingId}
-            creditsRemaining={creditsRemaining}
             onTap={rearrangeMode ? () => {} : handleTap}
-            onLongPress={rearrangeMode ? () => {} : handleRequestTileActions}
-            onAddTile={() => handleOpenAddTile()}
-            emptyTitle={emptyCopy.title}
-            emptyHint={emptyCopy.hint}
+            onLongPress={handleRequestTileActions}
             stateBadges={tileRuntimeState.badges}
             stateActive={tileRuntimeState.active}
             displayLabels={tileRuntimeState.labels}
@@ -993,11 +997,10 @@ export function DeckScreen() {
             rearrangeMode={rearrangeMode}
             onReorder={handlePendingReorder}
           />
-        </View>
-      )}
+        )}
+      </View>
 
-      {/* Done bar — slides up when rearrangeMode is active */}
-      <Animated.View
+      {rearrangeMode && <Animated.View
         style={[
           styles.doneBar,
           {
@@ -1012,9 +1015,6 @@ export function DeckScreen() {
             opacity: doneBarAnim,
           },
         ]}
-        accessibilityElementsHidden={!rearrangeMode}
-        importantForAccessibility={rearrangeMode ? 'auto' : 'no-hide-descendants'}
-        pointerEvents={rearrangeMode ? 'auto' : 'none'}
       >
         <TouchableOpacity onPress={handleCancelRearrange} style={styles.doneBarCancel} activeOpacity={0.7}>
           <Text style={styles.doneBarCancelText}>Cancel</Text>
@@ -1023,37 +1023,21 @@ export function DeckScreen() {
         <TouchableOpacity onPress={handleDoneRearrange} style={styles.doneBarDone} activeOpacity={0.8}>
           <Text style={styles.doneBarDoneText}>Done</Text>
         </TouchableOpacity>
-      </Animated.View>
-
-      {/* FAB — add tile */}
-      {!rearrangeMode && (
-        <PeekFab
-          ref={peekFabRef}
-          tourRef={fabRef}
-          onPress={() => handleOpenAddTile()}
-          showBadge={!!packRegistry?.length}
-        />
-      )}
+      </Animated.View>}
 
       {/* AddTile modal */}
       <Modal
         visible={showAddTile}
         animationType={reducedMotion ? 'none' : 'slide'}
         presentationStyle="pageSheet"
-        onRequestClose={() => {
-          setShowAddTile(false);
-          peekFabRef.current?.resetToPeeking();
-        }}
+        onRequestClose={() => setShowAddTile(false)}
       >
         {wsService && (
           <AddTileScreen
             currentTiles={tiles ?? []}
             onAdd={handleAddTile}
             onRemove={handleRemoveTile}
-            onDismiss={() => {
-              setShowAddTile(false);
-              peekFabRef.current?.resetToPeeking();
-            }}
+            onDismiss={() => setShowAddTile(false)}
             ws={wsService}
             packRegistry={packRegistry}
             initialTab={addTileInitialTab}
@@ -1231,7 +1215,8 @@ export function DeckScreen() {
         }}
         tileLayoutPresetId={tileLayoutPresetId}
         onTileLayoutChange={handleTileLayoutChange}
-        onEnterRearrange={handleEnterRearrange}
+        rearrangeLabel={activeTab === 'ai' ? 'Rearrange AI tools' : 'Rearrange app keys'}
+        onEnterRearrange={activeTab !== 'media' && visibleTiles.length > 1 ? handleEnterRearrange : undefined}
       />
 
       <Modal
@@ -1259,16 +1244,25 @@ export function DeckScreen() {
         )}
       </Modal>
 
-      <View ref={contextStripRef} pointerEvents="box-none">
-        <ContextStrip
-          msg={contextMsg}
-          globalTiles={globalShortcutTiles}
-          onTapShortcut={handleContextShortcutTap}
-          onTapGlobalTile={handleTap}
-          onAddShortcut={handleAddContextShortcut}
-          onAddGlobal={() => handleOpenAddTile()}
-        />
-      </View>
+      {!rearrangeMode && (
+        <>
+          <View ref={contextStripRef} collapsable={false}>
+            <ContextStrip
+              mode={shortcutMode}
+              onModeChange={changeShortcutMode}
+              msg={contextMsg}
+              globalTiles={globalShortcutTiles}
+              onTapShortcut={handleContextShortcutTap}
+              onTapGlobalTile={handleTap}
+              onAddShortcut={handleAddContextShortcut}
+              onAddGlobal={() => handleOpenAddTile('shortcut')}
+            />
+          </View>
+          <View ref={tabBarRef} collapsable={false}>
+            <DeckNavigation active={activeTab} onSelect={selectTab} />
+          </View>
+        </>
+      )}
 
       <GuidedTour
         visible={showTour && !showOnboarding}
@@ -1330,21 +1324,10 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: ink.canvas },
   centerFill: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   loadingText: { color: ink.muted, fontSize: 14 },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    flexWrap: 'wrap',
-    gap: 4,
-  },
-  tool: { width: 44, height: 44, justifyContent: 'center', alignItems: 'center', backgroundColor: ink.key, borderRadius: 10 },
-  pluginsBtn: { backgroundColor: ink.key, borderRadius: 10, minHeight: 44, paddingHorizontal: 14, justifyContent: 'center' },
-  pluginsBtnText: { color: ink.text, fontSize: 14, fontWeight: '700' },
-  statusBadge: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, flexBasis: 212, flexGrow: 1, paddingHorizontal: 2 },
+  header: { flexDirection: 'row', alignItems: 'center', paddingLeft: 16, paddingRight: 6, paddingVertical: 4, gap: 4 },
+  statusBadge: { flexDirection: 'row', alignItems: 'center', gap: 7, minHeight: 44, flexShrink: 1 },
   statusDot: { width: 8, height: 8, borderRadius: 4 },
-  statusText: { fontSize: 13, fontWeight: '600' },
-  refreshIcon: { color: ink.muted, fontSize: 13, marginLeft: 'auto' },
+  statusText: { fontSize: 13, fontWeight: '600', flexShrink: 1 },
   connectionErrorBanner: {
     marginHorizontal: 12,
     marginBottom: 10,
@@ -1366,40 +1349,7 @@ const styles = StyleSheet.create({
   },
   connectionErrorButtonSecondary: { backgroundColor: '#3A3348' },
   connectionErrorButtonText: { color: ink.text, fontSize: 12, fontWeight: '800' },
-  tabBar: {
-    flexDirection: 'row',
-    paddingHorizontal: 12,
-    paddingBottom: 8,
-    gap: 8,
-  },
-  tab: {
-    flex: 1,
-    minHeight: 48,
-    borderRadius: 8,
-    backgroundColor: ink.panel,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.07)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 6,
-  },
-  tabActive: { backgroundColor: ink.selected, borderColor: ink.lavender },
-  tabText: { color: ink.body, fontSize: 14, fontWeight: '700' },
-  tabTextActive: { color: ink.text },
-  tabCount: { color: ink.muted, fontSize: 11, fontWeight: '700', marginTop: 2 },
-  tabCountActive: { color: 'rgba(255,255,255,0.78)' },
   tileGridContainer: { flex: 1 },
-  skeletonGrid: { flexDirection: 'row', flexWrap: 'wrap', padding: 8 },
-  skeletonTile: {
-    flex: 1,
-    margin: 5,
-    aspectRatio: 1,
-    minWidth: '30%',
-    maxWidth: '32%',
-    backgroundColor: ink.key,
-    borderRadius: 14,
-    opacity: 0.4,
-  },
   viewer: {
     margin: 12,
     maxHeight: 200,
@@ -1481,11 +1431,7 @@ const styles = StyleSheet.create({
   upsellDismiss: { alignItems: 'center', paddingVertical: 8 },
   upsellDismissText: { color: ink.muted, fontSize: 14 },
   doneBar: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
-    height: 56,
+    minHeight: 64,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',

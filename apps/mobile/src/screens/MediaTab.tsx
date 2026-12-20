@@ -16,18 +16,16 @@ import {
 import { AppSearchResult, MediaSession } from '../types/schema';
 import { WebSocketService } from '../services/websocket.service';
 import { MediaHeroCard } from '../components/MediaHeroCard';
-import { MediaAppCard } from '../components/MediaAppCard';
+import { isVisibleMediaSession } from '../lib/deckSearch';
+import { DeckHeading } from '../components/DeckNavigation';
 import { useVolumeButtons } from '../hooks/useVolumeButtons';
 
 interface Props {
+  focus: { processName: string } | null;
+  addRef: React.RefObject<React.ComponentRef<typeof View> | null>;
   sessions: MediaSession[];
   platform: 'win32' | 'darwin' | null;
   ws: WebSocketService | null;
-}
-
-function isVisible(s: MediaSession): boolean {
-  if (s.pinned) return true;
-  return s.volume > 0;
 }
 
 const SOURCE_LABEL: Record<AppSearchResult['source'], string> = {
@@ -53,7 +51,8 @@ function mediaProcessNameForResult(item: AppSearchResult): string | null {
   return fileName.toLowerCase().endsWith('.exe') ? fileName : null;
 }
 
-export function MediaTab({ sessions, platform, ws }: Props) {
+export function MediaTab({ sessions, platform, ws, addRef, focus }: Props) {
+  const mixer = useRef<FlatList<MediaSession>>(null);
   const [activeProcessName, setActiveProcessName] = useState<string | null>(null);
   const [localSessions, setLocalSessions] = useState<MediaSession[]>(sessions);
   const [actionSession, setActionSession] = useState<MediaSession | null>(null);
@@ -62,14 +61,29 @@ export function MediaTab({ sessions, platform, ws }: Props) {
   const [pinResults, setPinResults] = useState<AppSearchResult[]>([]);
   const [searchingPins, setSearchingPins] = useState(false);
   const [searchedPins, setSearchedPins] = useState(false);
-  const volumeDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingVolumes = useRef(new Map<string, { timer: ReturnType<typeof setTimeout>; volume: number }>());
 
   React.useEffect(() => {
-    setLocalSessions(sessions);
+    const pending = pendingVolumes.current;
+    return () => {
+      // Flush the last change even if the user switches tabs during a drag.
+      pending.forEach(({ timer, volume }, processName) => {
+        clearTimeout(timer);
+        ws?.sendSetVolume(processName, volume);
+      });
+      pending.clear();
+    };
+  }, [ws]);
+
+  React.useEffect(() => {
+    setLocalSessions(sessions.map(session => {
+      const pending = pendingVolumes.current.get(session.processName);
+      return pending && session.active ? { ...session, volume: pending.volume } : session;
+    }));
     setActiveProcessName(prev => {
       const previous = prev ? sessions.find(s => s.processName === prev) : undefined;
-      const active = sessions.find(s => s.active !== false && s.volume > 0)?.processName;
-      if (previous && previous.active !== false && previous.volume > 0) return previous.processName;
+      const active = sessions.find(s => s.active !== false)?.processName;
+      if (previous && previous.active !== false) return previous.processName;
       return active
         ?? previous?.processName
         ?? sessions.find(s => s.pinned)?.processName
@@ -77,9 +91,18 @@ export function MediaTab({ sessions, platform, ws }: Props) {
     });
   }, [sessions]);
 
-  const visibleSessions = localSessions.filter(isVisible);
+  // Keep the requested source in view while this mixer is open. The agent's
+  // order stays intact and is restored when leaving the tab.
+  const visibleSessions = localSessions.filter(isVisibleMediaSession);
+  const focusedIndex = visibleSessions.findIndex(s => s.processName === focus?.processName);
+  if (focusedIndex > 0) visibleSessions.unshift(...visibleSessions.splice(focusedIndex, 1));
+
+  React.useEffect(() => {
+    if (!focus) return;
+    setActiveProcessName(focus.processName);
+    mixer.current?.scrollToOffset({ offset: 0, animated: false });
+  }, [focus]);
   const activeSession = localSessions.find(s => s.processName === activeProcessName) ?? null;
-  const activeCount = visibleSessions.filter(s => s.active !== false && s.volume > 0).length;
   const pinnedProcessNames = new Set(
     localSessions.filter(s => s.pinned).map(s => s.processName.toLowerCase()),
   );
@@ -87,10 +110,6 @@ export function MediaTab({ sessions, platform, ws }: Props) {
   const setOptimisticSessions = useCallback((updater: (sessions: MediaSession[]) => MediaSession[]) => {
     setLocalSessions(prev => updater(prev));
   }, []);
-
-  React.useEffect(() => {
-    ws?.requestMediaState();
-  }, [ws]);
 
   React.useEffect(() => {
     if (!ws || !showPinSearch) return undefined;
@@ -111,7 +130,14 @@ export function MediaTab({ sessions, platform, ws }: Props) {
 
   const handleDelta = useCallback((delta: number) => {
     if (!activeProcessName || activeSession?.active === false || !ws) return;
-    ws.sendMediaVolumeDelta(activeProcessName, delta);
+    const pending = pendingVolumes.current.get(activeProcessName);
+    if (pending) {
+      clearTimeout(pending.timer);
+      pendingVolumes.current.delete(activeProcessName);
+      ws.sendSetVolume(activeProcessName, Math.max(0, Math.min(1, pending.volume + delta)));
+    } else {
+      ws.sendMediaVolumeDelta(activeProcessName, delta);
+    }
     setOptimisticSessions(prev =>
       prev.map(s =>
         s.processName === activeProcessName
@@ -123,29 +149,28 @@ export function MediaTab({ sessions, platform, ws }: Props) {
 
   useVolumeButtons({ enabled: !!activeProcessName && !!activeSession && activeSession.active !== false, onDelta: handleDelta });
 
-  const handleVolumeChange = useCallback((volume: number) => {
-    if (!activeProcessName || !ws) return;
-    const session = localSessions.find(s => s.processName === activeProcessName);
-    if (!session || session.active === false) return;
-    setOptimisticSessions(prev =>
-      prev.map(s => s.processName === activeProcessName ? { ...s, volume } : s),
-    );
-    if (volumeDebounceRef.current) clearTimeout(volumeDebounceRef.current);
-    volumeDebounceRef.current = setTimeout(() => {
-      ws.sendSetVolume(activeProcessName, volume);
+  const handleVolumeChange = useCallback((session: MediaSession, volume: number) => {
+    if (!ws || session.active === false) return;
+    const { processName } = session;
+    setActiveProcessName(processName);
+    setOptimisticSessions(prev => prev.map(s => s.processName === processName ? { ...s, volume } : s));
+    const pending = pendingVolumes.current;
+    clearTimeout(pending.get(processName)?.timer);
+    const timer = setTimeout(() => {
+      pending.delete(processName);
+      ws.sendSetVolume(processName, volume);
     }, 50);
-  }, [activeProcessName, localSessions, setOptimisticSessions, ws]);
+    pending.set(processName, { timer, volume });
+  }, [setOptimisticSessions, ws]);
 
-  const handleMuteToggle = useCallback(() => {
-    if (!activeProcessName || !ws) return;
-    const session = localSessions.find(s => s.processName === activeProcessName);
-    if (!session || session.active === false) return;
-    const newMuted = !session.muted;
-    ws.sendMediaSetMute(activeProcessName, newMuted);
-    setOptimisticSessions(prev =>
-      prev.map(s => s.processName === activeProcessName ? { ...s, muted: newMuted } : s),
-    );
-  }, [activeProcessName, ws, localSessions, setOptimisticSessions]);
+  const handleMuteToggle = useCallback((session: MediaSession) => {
+    if (!ws || session.active === false) return;
+    const { processName } = session;
+    const muted = !session.muted;
+    setActiveProcessName(processName);
+    ws.sendMediaSetMute(processName, muted);
+    setOptimisticSessions(prev => prev.map(s => s.processName === processName ? { ...s, muted } : s));
+  }, [ws, setOptimisticSessions]);
 
   const handleTap = useCallback((session: MediaSession) => {
     if (session.processName !== activeProcessName) {
@@ -244,6 +269,10 @@ export function MediaTab({ sessions, platform, ws }: Props) {
 
   return (
     <View style={styles.container}>
+      <DeckHeading tab="media" hint={activeSession?.active
+        ? `Volume buttons control ${activeSession.label}`
+        : 'Control desktop audio by app.'}
+        target={addRef} onAdd={openPinSearch} disabled={!ws} />
       {!hasAnySessions ? (
         <ScrollView contentContainerStyle={styles.emptyState}>
           <SignalArt />
@@ -253,51 +282,23 @@ export function MediaTab({ sessions, platform, ws }: Props) {
               ? 'If audio is playing, check that the app appears in Windows Volume Mixer.'
               : 'Start playing audio or pin an app to keep it here'}
           </Text>
-          <TouchableOpacity
-            style={[styles.pinAppButton, !ws && styles.pinAppButtonDisabled]}
-            onPress={openPinSearch}
-            disabled={!ws}
-            activeOpacity={0.78}
-          >
-            <Text style={styles.pinAppButtonText}>+ Pin App</Text>
-          </TouchableOpacity>
         </ScrollView>
       ) : (
         <FlatList
-          ListHeaderComponent={(
-            <>
-              <MediaHeroCard session={activeSession} platform={platform}
-                onVolumeChange={handleVolumeChange} onMuteToggle={handleMuteToggle} />
-              <View style={styles.sectionHeader}>
-                <Text style={styles.sectionLabel}>
-                  ALL SOURCES · {activeCount} ACTIVE
-                </Text>
-                <TouchableOpacity
-                  style={[styles.pinAppButtonSmall, !ws && styles.pinAppButtonDisabled]}
-                  onPress={openPinSearch}
-                  disabled={!ws}
-                  activeOpacity={0.78}
-                >
-                  <Text style={styles.pinAppButtonSmallText}>+ Pin App</Text>
-                </TouchableOpacity>
-              </View>
-            </>
-          )}
+          ref={mixer}
           data={visibleSessions}
-          numColumns={3}
-          keyExtractor={(item) => item.processName}
+          keyExtractor={item => item.processName}
           renderItem={({ item }) => (
-            <View style={styles.gridCell}>
-              <MediaAppCard
-                session={item}
-                isActive={item.processName === activeProcessName}
-                onTap={handleTap}
-                onLongPress={handleLongPress}
-              />
-            </View>
+            <MediaHeroCard
+              session={item}
+              selected={item.processName === activeProcessName}
+              platform={platform}
+              onSelect={handleTap}
+              onOptions={handleLongPress}
+              onVolumeChange={handleVolumeChange}
+              onMuteToggle={handleMuteToggle}
+            />
           )}
-          columnWrapperStyle={styles.row}
-          contentContainerStyle={styles.gridContent}
           showsVerticalScrollIndicator={false}
         />
       )}
@@ -420,27 +421,6 @@ export function MediaTab({ sessions, platform, ws }: Props) {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  sectionHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginHorizontal: 14,
-    marginBottom: 8,
-    gap: 12,
-  },
-  sectionLabel: {
-    color: ink.body,
-    fontSize: 12,
-    fontWeight: '600',
-    letterSpacing: 1.5,
-    flex: 1,
-  },
-  gridContent: {
-    paddingBottom: 16,
-    gap: 7,
-  },
-  row: { gap: 7, paddingHorizontal: 12 },
-  gridCell: { flex: 1 },
   emptyState: {
     flexGrow: 1,
     alignItems: 'center',
@@ -450,25 +430,6 @@ const styles = StyleSheet.create({
   },
   emptyText: { color: ink.text, fontSize: 15, fontWeight: '600' },
   emptyHint: { color: ink.muted, fontSize: 13, textAlign: 'center' },
-  pinAppButton: {
-    marginTop: 8,
-    backgroundColor: ink.violet,
-    borderRadius: 10,
-    paddingHorizontal: 18,
-    paddingVertical: 11,
-  },
-  pinAppButtonText: { color: ink.text, fontSize: 13, fontWeight: '800' },
-  pinAppButtonSmall: {
-    minHeight: 44, justifyContent: 'center',
-    backgroundColor: ink.key,
-    borderWidth: 1,
-    borderColor: ink.line,
-    borderRadius: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-  },
-  pinAppButtonSmallText: { color: ink.text, fontSize: 13, fontWeight: '800' },
-  pinAppButtonDisabled: { opacity: 0.45 },
   sheetBackdrop: {
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.62)',

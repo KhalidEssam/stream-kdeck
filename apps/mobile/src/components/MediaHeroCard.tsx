@@ -8,13 +8,17 @@ import {
   PanResponder,
   TouchableOpacity,
 } from 'react-native';
+import { ControlIcon } from './Brand';
 import { MediaSession } from '../types/schema';
 
 interface Props {
-  session: MediaSession | null;
+  session: MediaSession;
+  selected: boolean;
+  onSelect: (session: MediaSession) => void;
+  onOptions: (session: MediaSession) => void;
   platform: 'win32' | 'darwin' | null;
-  onVolumeChange: (volume: number) => void;
-  onMuteToggle: () => void;
+  onVolumeChange: (session: MediaSession, volume: number) => void;
+  onMuteToggle: (session: MediaSession) => void;
 }
 
 const AVATAR_PALETTE = ['#5B4FE8', '#E85B7F', '#4FC8E8', '#E8A84F', '#7FE85B', '#B84FE8'];
@@ -54,67 +58,70 @@ function AppIcon({ session, size }: { session: MediaSession; size: number }) {
 
 const THUMB_RADIUS = 7;
 
-export function MediaHeroCard({ session, platform, onVolumeChange, onMuteToggle }: Props) {
+export function MediaHeroCard({ session, selected, onSelect, onOptions, platform, onVolumeChange, onMuteToggle }: Props) {
   const [sliderWidth, setSliderWidth] = useState(0);
   const sliderWidthRef = useRef(0);
-  const controlsDisabled = session?.pinned === true && session.active === false;
+  const controlsDisabled = session.active === false;
 
-  const panResponder = useMemo(() =>
-    PanResponder.create({
-      onStartShouldSetPanResponder: () => true,
-      onMoveShouldSetPanResponder: () => true,
-      onPanResponderGrant: (e) => {
-        if (controlsDisabled || sliderWidthRef.current === 0) return;
-        onVolumeChange(Math.max(0, Math.min(1, e.nativeEvent.locationX / sliderWidthRef.current)));
+  const latestSession = useRef(session);
+  latestSession.current = session;
+
+  const panResponder = useMemo(() => {
+    const setPosition = (x: number) => {
+      if (controlsDisabled || !sliderWidthRef.current) return;
+      onVolumeChange(latestSession.current, Math.max(0, Math.min(1, x / sliderWidthRef.current)));
+    };
+    // Let vertical swipes scroll the mixer without setting the volume on touch-down.
+    return PanResponder.create({
+      onStartShouldSetPanResponder: () => !controlsDisabled,
+      onPanResponderMove: (event, { dx, dy }) => {
+        if (Math.abs(dx) > Math.max(4, Math.abs(dy))) setPosition(event.nativeEvent.locationX);
       },
-      onPanResponderMove: (e) => {
-        if (controlsDisabled || sliderWidthRef.current === 0) return;
-        onVolumeChange(Math.max(0, Math.min(1, e.nativeEvent.locationX / sliderWidthRef.current)));
+      onPanResponderRelease: (event, { dx, dy }) => {
+        if (Math.abs(dy) < 5 || Math.abs(dx) > Math.abs(dy)) setPosition(event.nativeEvent.locationX);
       },
-    }),
-  [controlsDisabled, onVolumeChange]);
+    });
+  }, [controlsDisabled, onVolumeChange]);
 
-  if (!session) {
-    return (
-      <View style={styles.empty}>
-        <Text style={styles.emptyText}>Tap an app to control its volume</Text>
-      </View>
-    );
-  }
-
-  const isPinnedOffline = session.pinned && session.active === false;
+  const isPinnedOffline = controlsDisabled;
   const isMuted = session.muted && !isPinnedOffline;
   const vol = session.volume;
   const fillPct = `${Math.round(vol * 100)}%` as `${number}%`;
   const thumbLeft = Math.max(0, vol * sliderWidth - THUMB_RADIUS);
 
   return (
-    <View style={[styles.card, isMuted && styles.cardMuted, isPinnedOffline && styles.cardPinnedOffline]}>
+    <View style={[styles.card, isMuted && styles.cardMuted, selected && !controlsDisabled && styles.selected, isPinnedOffline && styles.cardPinnedOffline]}>
       {/* Top row: icon + name + mute button */}
       <View style={styles.topRow}>
-        <View style={[styles.iconWrap, isMuted && styles.iconWrapMuted]}>
-          <AppIcon session={session} size={48} />
-        </View>
-        <View style={styles.meta}>
-          <Text style={[styles.name, isMuted && styles.nameMuted]} numberOfLines={1}>
-            {session.label}
-          </Text>
-          <Text style={[styles.status, isMuted && styles.statusMuted]}>
-            {isPinnedOffline ? 'Waiting for audio' : isMuted ? 'Muted' : 'Audio playing'}
-          </Text>
-          {platform === 'darwin' && session.processName === 'system' && (
-            <Text style={styles.macNote}>Per-app volume: Windows only</Text>
-          )}
-        </View>
+        <TouchableOpacity style={styles.select} accessibilityRole="button"
+          accessibilityState={{ selected: selected && !controlsDisabled }}
+          accessibilityHint="Select for volume buttons. Hold for options."
+          onPress={() => controlsDisabled ? onOptions(session) : onSelect(session)}
+          onLongPress={() => onOptions(session)}>
+          <AppIcon session={session} size={36} />
+          <View style={styles.meta}>
+            <Text style={styles.name} numberOfLines={1}>{session.label}</Text>
+            <Text style={[styles.status, isMuted && styles.statusMuted]}>
+              {isPinnedOffline ? 'Waiting for audio' : isMuted ? 'Muted' : session.pinned ? 'Pinned' : 'Active'}
+            </Text>
+            {platform === 'darwin' && session.processName === 'system' && (
+              <Text style={styles.macNote}>Per-app volume is available on Windows</Text>
+            )}
+          </View>
+        </TouchableOpacity>
         <TouchableOpacity
           style={[styles.muteBtn, isMuted && styles.muteBtnActive, isPinnedOffline && styles.muteBtnDisabled]}
           accessibilityRole="button"
           accessibilityLabel={`${isMuted ? 'Unmute' : 'Mute'} ${session.label}`}
-          onPress={onMuteToggle}
+          onPress={() => onMuteToggle(session)}
           disabled={isPinnedOffline}
           activeOpacity={0.75}
         >
           <Text style={styles.muteIcon}>{isMuted ? 'Unmute' : 'Mute'}</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={styles.options} accessibilityRole="button"
+          accessibilityLabel={`${session.label} options`} onPress={() => onOptions(session)}>
+          <ControlIcon name="more" size={20} color={ink.body} />
         </TouchableOpacity>
       </View>
 
@@ -130,7 +137,7 @@ export function MediaHeroCard({ session, platform, onVolumeChange, onMuteToggle 
           accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
           onAccessibilityAction={({nativeEvent: {actionName}}) => {
             if (controlsDisabled || !['increment','decrement'].includes(actionName)) return;
-            onVolumeChange(Math.max(0, Math.min(1, vol + (actionName === 'increment' ? 0.05 : -0.05))));
+            onVolumeChange(session, Math.max(0, Math.min(1, vol + (actionName === 'increment' ? 0.05 : -0.05))));
           }}
           style={styles.sliderHitArea}
           onLayout={(e) => {
@@ -140,16 +147,16 @@ export function MediaHeroCard({ session, platform, onVolumeChange, onMuteToggle 
           }}
           {...panResponder.panHandlers}
         >
-          <View style={styles.sliderTrack}>
+          <View pointerEvents="none" style={styles.sliderTrack}>
             <View
               style={[
                 styles.sliderFill,
-                { width: fillPct, backgroundColor: isMuted ? '#882222' : '#5B4FE8' },
+                { width: fillPct, backgroundColor: isMuted ? ink.danger : ink.lavender },
               ]}
             />
           </View>
           {sliderWidth > 0 && (
-            <View style={[styles.sliderThumb, { left: thumbLeft }]} />
+            <View pointerEvents="none" style={[styles.sliderThumb, { left: thumbLeft }]} />
           )}
         </View>
         <Text style={styles.sliderEdge}>100</Text>
@@ -167,10 +174,12 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     borderWidth: 1,
     borderColor: ink.line,
-    padding: 16,
+    paddingHorizontal: 14,
+    paddingTop: 10,
+    paddingBottom: 4,
     marginHorizontal: 12,
     marginBottom: 12,
-    gap: 14,
+    gap: 2,
   },
   cardMuted: {
     borderColor: '#441a1a',
@@ -180,21 +189,10 @@ const styles = StyleSheet.create({
     borderColor: '#2a2a44',
     backgroundColor: '#12121f',
   },
-  empty: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 28,
-    marginHorizontal: 12,
-    marginBottom: 12,
-  },
-  emptyText: { color: ink.muted, fontSize: 13 },
-  topRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  iconWrap: { flexShrink: 0 },
-  iconWrapMuted: { opacity: 0.5 },
+  selected: { borderColor: ink.lavender },
+  select: { flex: 1, flexDirection: 'row', alignItems: 'center', minHeight: 44, gap: 10 },
+  options: { width: 44, height: 44, justifyContent: 'center', alignItems: 'center' },
+  topRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   meta: { flex: 1, gap: 2 },
   name: { color: ink.text, fontSize: 15, fontWeight: '700' },
   nameMuted: { color: ink.danger },

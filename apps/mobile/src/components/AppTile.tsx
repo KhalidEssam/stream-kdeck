@@ -190,8 +190,9 @@ export function AppTile({
       : undefined;
   const logoUri = logoDomain ? `https://logo.clearbit.com/${logoDomain}` : undefined;
   const showLogo = !!logoUri && !logoError;
+  const isLarge = density === 'large';
   const isCompact = density === 'compact';
-  const isDense = density === 'dense';
+  const isDense = density === 'dense' || density === 'short';
   const customImageUri = tile.customIcon?.kind === 'image' ? tile.customIcon.uri : undefined;
   const customText =
     tile.customIcon?.kind === 'glyph' || tile.customIcon?.kind === 'emoji'
@@ -245,6 +246,7 @@ export function AppTile({
         {/* Icon badge */}
         <View style={[
           styles.iconBadge,
+          isLarge && styles.iconBadgeLarge,
           isCompact && styles.iconBadgeCompact,
           isDense && styles.iconBadgeDense,
           { backgroundColor: brandColor },
@@ -259,6 +261,7 @@ export function AppTile({
                 style={[
                   styles.logo,
                   styles.logoOverlay,
+                  isLarge && styles.logoLarge,
                   isCompact && styles.logoCompact,
                   isDense && styles.logoDense,
                 ]}
@@ -287,6 +290,7 @@ export function AppTile({
                   style={[
                     styles.logo,
                     styles.logoOverlay,
+                    isLarge && styles.logoLarge,
                     isCompact && styles.logoCompact,
                     isDense && styles.logoDense,
                   ]}
@@ -303,7 +307,7 @@ export function AppTile({
 
         {/* Label */}
         <Text
-          style={[styles.label, isCompact && styles.labelCompact, isDense && styles.labelDense]}
+          style={[styles.label, isLarge && styles.labelLarge, isCompact && styles.labelCompact, isDense && styles.labelDense, density === 'short' && styles.labelShort]}
           numberOfLines={isDense ? 1 : 2}
         >
           {displayLabel ?? tile.label}
@@ -392,10 +396,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     overflow: 'hidden',
   },
+  iconBadgeLarge: { width: 56, height: 56, borderRadius: 15 },
   iconBadgeCompact: { width: 38, height: 38, borderRadius: 10 },
   iconBadgeDense: { width: 28, height: 28, borderRadius: 7 },
   logo: { width: 36, height: 36, resizeMode: 'contain' },
   logoOverlay: { position: 'absolute' },
+  logoLarge: { width: 44, height: 44 },
   logoCompact: { width: 28, height: 28 },
   logoDense: { width: 21, height: 21 },
   fallbackLetter: { color: ink.text, fontSize: 22, fontWeight: '700' },
@@ -417,7 +423,9 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginTop: 6,
   },
+  labelLarge: { fontSize: 15, marginTop: 10, fontWeight: '700' },
   labelCompact: { fontSize: 10, marginTop: 4 },
+  labelShort: { fontSize: 12 },
   labelDense: { fontSize: 9, marginTop: 2, fontWeight: '700' },
   aiBadge: { position: 'absolute', top: 6, right: 6 },
   aiBadgeText: { color: 'rgba(255,255,255,0.6)', fontSize: 10 },

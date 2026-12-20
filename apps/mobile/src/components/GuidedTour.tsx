@@ -23,9 +23,8 @@ type TourTargetRef = React.RefObject<React.ComponentRef<typeof View> | null>;
 export interface GuidedTourRefs {
   tileGrid: TourTargetRef;
   tabBar: TourTargetRef;
-  fab: TourTargetRef;
-  settings: TourTargetRef;
-  plugins: TourTargetRef;
+  add: TourTargetRef;
+  menu: TourTargetRef;
   contextStrip: TourTargetRef;
 }
 
@@ -45,38 +44,32 @@ interface TourStep {
 const TOUR_STEPS: TourStep[] = [
   {
     targetKey: 'tileGrid',
-    title: 'Tap a tile to run it',
-    body: "AI tools act on whatever's in your clipboard. Hold a tile to pin, remove, or customize its icon.",
+    title: 'Control your desktop',
+    body: 'Tap an app key or AI tool to run it. Hold it for options. In Media, drag a slider to change the volume.',
     preferredTooltipPosition: 'above',
   },
   {
     targetKey: 'tabBar',
-    title: 'Switch tabs to change context',
-    body: 'AI Tools, Apps, and Media each show a different set of controls for your workflow.',
-    preferredTooltipPosition: 'below',
-  },
-  {
-    targetKey: 'fab',
-    title: 'Add tiles from the + button',
-    body: 'Swipe it in from the right edge, or tap it when expanded to open the tile picker.',
+    title: 'Switch decks here',
+    body: 'Run tools on your clipboard, open apps or mix audio. KDeck remembers your last tab.',
     preferredTooltipPosition: 'above',
   },
   {
-    targetKey: 'settings',
-    title: 'Customize your layout',
-    body: 'Change tile grid size, rearrange your tiles, and manage keyboard shortcuts.',
+    targetKey: 'add',
+    title: 'Choose what appears',
+    body: 'Use this button to add an app, add an AI tool or pin an audio source on the current tab.',
     preferredTooltipPosition: 'below',
   },
   {
-    targetKey: 'plugins',
-    title: 'Extend with Plugins',
-    body: 'Connect OBS, Spotify, and other apps to control them directly from your deck.',
+    targetKey: 'menu',
+    title: 'Make the deck yours',
+    body: 'Open Settings to change the Apps layout or rearrange keys. Plugins and Trackpad live here too.',
     preferredTooltipPosition: 'below',
   },
   {
     targetKey: 'contextStrip',
-    title: 'Context-aware shortcuts',
-    body: 'This bar adapts to your active app. Add your own per-app keyboard shortcuts here.',
+    title: 'Shortcuts when you need them',
+    body: 'Expand Shortcuts for global and app-specific keys. Pin the drawer to keep it open across tabs.',
     preferredTooltipPosition: 'above',
   },
 ];
@@ -127,7 +120,7 @@ export function GuidedTour({ visible, onDismiss, refs }: GuidedTourProps) {
     };
     timer = setTimeout(tryMeasure, 50);
     return () => { isCancelled = true; clearTimeout(timer); };
-  }, [visible, currentStep, refs]);
+  }, [visible, currentStep, refs, screenWidth, screenHeight]);
 
   // Fade in when spotlight rect is ready or measurement failed (fallback tooltip)
   useEffect(() => {
@@ -176,8 +169,11 @@ export function GuidedTour({ visible, onDismiss, refs }: GuidedTourProps) {
 
   // When measurement fails fall back to a fixed centered position so the user
   // can still read the step and navigate with Back / Next.
-  const effectiveTooltipStyle: TooltipStyle | null =
-    tooltipStyle ?? (measureFailed ? { top: 300, left: 16, right: 16 } : null);
+  const centered = { top: Math.max(insets.top + 48, (screenHeight - 200) / 2), left: 16, right: 16 };
+  const space = (tooltipStyle?.top ?? tooltipStyle?.bottom ?? 0);
+  const effectiveTooltipStyle = tooltipStyle
+    ? (space + 220 > screenHeight ? centered : tooltipStyle)
+    : measureFailed ? centered : null;
 
   const isLastStep = currentStep === TOUR_STEPS.length - 1;
 
@@ -197,8 +193,8 @@ export function GuidedTour({ visible, onDismiss, refs }: GuidedTourProps) {
           />
         </Svg>
 
-        {/* Skip button — top-right corner, always accessible */}
-        <TouchableOpacity style={[styles.skipBtn, { top: insets.top + 8 }]} onPress={onDismiss} activeOpacity={0.75}>
+        {/* Keep Skip clear of the menu and add button. */}
+        <TouchableOpacity style={[styles.skipBtn, { top: insets.top + 8 }, step.targetKey === 'menu' && { right: undefined, left: 16 }]} onPress={onDismiss} activeOpacity={0.75}>
           <Text style={styles.skipBtnText}>Skip tour</Text>
         </TouchableOpacity>
 
@@ -230,7 +226,7 @@ export function GuidedTour({ visible, onDismiss, refs }: GuidedTourProps) {
                   activeOpacity={0.8}
                 >
                   <Text style={styles.nextBtnText}>
-                    {isLastStep ? 'Start using KDeck' : 'Next →'}
+                    {isLastStep ? 'Done' : 'Next →'}
                   </Text>
                 </TouchableOpacity>
               </View>

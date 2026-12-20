@@ -2,6 +2,7 @@ import { ink } from '../theme';
 import React, { useState, useEffect, useRef } from 'react';
 import {
   ScrollView,
+  useWindowDimensions,
   Modal,
   View,
   Text,
@@ -10,7 +11,7 @@ import {
   StyleSheet,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { TILE_LAYOUT_PRESETS } from './tileLayout';
+import { deckColumns, TILE_LAYOUT_PRESETS } from './tileLayout';
 import type { TileLayoutPresetId } from './tileLayout';
 
 interface SettingsSheetProps {
@@ -26,7 +27,8 @@ interface SettingsSheetProps {
   onNavigateToShortcuts: () => void;
   tileLayoutPresetId: TileLayoutPresetId;
   onTileLayoutChange: (presetId: TileLayoutPresetId) => void;
-  onEnterRearrange: () => void;
+  rearrangeLabel: string;
+  onEnterRearrange?: () => void;
 }
 
 export function SettingsSheet({
@@ -42,8 +44,10 @@ export function SettingsSheet({
   onNavigateToShortcuts,
   tileLayoutPresetId,
   onTileLayoutChange,
+  rearrangeLabel,
   onEnterRearrange,
 }: SettingsSheetProps) {
+  const { width, height } = useWindowDimensions();
   const [revalidating, setRevalidating] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [activationSent, setActivationSent] = useState(false);
@@ -175,43 +179,47 @@ export function SettingsSheet({
 
         {/* Deck layout section */}
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>DECK LAYOUT</Text>
+          <Text style={styles.sectionTitle}>APPS LAYOUT</Text>
           <View style={styles.layoutGrid}>
             {TILE_LAYOUT_PRESETS.map((preset) => {
               const active = tileLayoutPresetId === preset.id;
+              const landscape = width > height;
+              const columns = deckColumns(preset.id, width, landscape);
+              const rows = preset.id === 'comfortable' ? (landscape ? 2 : 3) : columns;
               return (
                 <TouchableOpacity
                   key={preset.id}
                   accessibilityRole="radio"
                   accessibilityState={{ checked: active }}
-                  style={[styles.layoutOption, active && styles.layoutOptionActive]}
+                  style={[styles.layoutOption, preset.id === 'comfortable' && styles.fullWidth, active && styles.layoutOptionActive]}
                   onPress={() => onTileLayoutChange(preset.id)}
                   activeOpacity={0.78}
                 >
-                  <View style={[
-                    styles.layoutPreview,
-                    { aspectRatio: preset.aspectRatio },
-                    active && styles.layoutPreviewActive,
-                  ]}>
-                    <View style={styles.previewGlyph} />
-                    <View style={[styles.previewLine, preset.density === 'dense' && styles.previewLineDense]} />
+                  <View style={styles.layoutPreview}>
+                    {Array.from({ length: rows }, (_, row) => (
+                      <View key={row} style={styles.previewRow}>
+                        {Array.from({ length: columns }, (_, column) => (
+                          <View key={column} style={[styles.previewKey, { aspectRatio: preset.aspectRatio * 1.2 }, active && styles.previewActive]} />
+                        ))}
+                      </View>
+                    ))}
                   </View>
                   <View style={styles.layoutOptionText}>
                     <Text style={[styles.layoutLabel, active && styles.layoutLabelActive]}>{preset.label}</Text>
-                    <Text style={styles.layoutSummary}>{preset.summary}</Text>
+                    <Text style={styles.layoutSummary}>{preset.id === 'comfortable' ? preset.summary : `${columns} across · ${preset.summary}`}</Text>
                   </View>
                 </TouchableOpacity>
               );
             })}
           </View>
-          <TouchableOpacity
+          {onEnterRearrange && <TouchableOpacity
             style={styles.navRow}
             onPress={onEnterRearrange}
             activeOpacity={0.7}
           >
-            <Text style={styles.navRowText}>Rearrange Tiles</Text>
+            <Text style={styles.navRowText}>{rearrangeLabel}</Text>
             <Text style={styles.navRowArrow}>→</Text>
-          </TouchableOpacity>
+          </TouchableOpacity>}
         </View>
 
         {/* Shortcuts section */}
@@ -334,6 +342,7 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: 8,
   },
+  fullWidth: { flexBasis: '100%' },
   layoutOption: {
     flexBasis: '48%',
     flexGrow: 1,
@@ -351,31 +360,10 @@ const styles = StyleSheet.create({
     borderColor: ink.lavender,
     backgroundColor: ink.selected,
   },
-  layoutPreview: {
-    width: 38,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: ink.line,
-    backgroundColor: ink.canvas,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 4,
-    padding: 5,
-  },
-  layoutPreviewActive: { borderColor: ink.lavender },
-  previewGlyph: {
-    width: 14,
-    height: 14,
-    borderRadius: 4,
-    backgroundColor: ink.violet,
-  },
-  previewLine: {
-    width: '78%',
-    height: 3,
-    borderRadius: 2,
-    backgroundColor: '#4F4F75',
-  },
-  previewLineDense: { width: '58%' },
+  layoutPreview: { width: 36, justifyContent: 'center', gap: 2 },
+  previewRow: { flexDirection: 'row', gap: 2 },
+  previewKey: { flex: 1, borderRadius: 1.5, backgroundColor: ink.field },
+  previewActive: { backgroundColor: ink.lavender },
   layoutOptionText: { flex: 1, minWidth: 0 },
   layoutLabel: {
     color: ink.text,
