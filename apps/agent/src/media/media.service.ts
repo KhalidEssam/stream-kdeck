@@ -90,8 +90,8 @@ export class MediaService implements OnModuleDestroy {
     try {
       fs.mkdirSync(path.dirname(this.configPath), { recursive: true });
       fs.writeFileSync(this.configPath, JSON.stringify(this.config, null, 2), 'utf-8');
-    } catch (e) {
-      console.warn('[MediaService] persist failed:', e);
+    } catch {
+      console.warn('[MediaService] persist failed');
     }
   }
 
@@ -103,8 +103,8 @@ export class MediaService implements OnModuleDestroy {
         const mediaState = this.buildMediaState(sessions);
         this.broadcastFn?.(mediaState, platform() as 'win32' | 'darwin');
       }
-    } catch (e) {
-      console.error('[MediaService] poll error:', e);
+    } catch {
+      console.error('[MediaService] poll error');
       if (this.prevSnapshot.length > 0) {
         this.broadcastFn?.(this.buildMediaState(this.prevSnapshot), platform() as 'win32' | 'darwin');
       }
@@ -158,10 +158,10 @@ export class MediaService implements OnModuleDestroy {
         volume: mixer.getAudioSessionVolumeLevelScalar(normalized.pid),
         muted: mixer.isAudioSessionMuted(normalized.pid),
       };
-    } catch (error) {
+    } catch {
       this.logThrottledDiagnostics(
-        `read-failed:${normalized.pid}:${normalized.name}`,
-        `[MediaService] Could not read Windows audio session ${normalized.name} (${normalized.pid}): ${formatError(error)}`,
+        'read-failed',
+        '[MediaService] Could not read Windows audio session',
       );
       return null;
     }
@@ -204,10 +204,9 @@ export class MediaService implements OnModuleDestroy {
     }
 
     if (sessions.length === 0) {
-      const names = raw.map(s => `${s.name}(${s.pid})`).join(', ');
       this.logThrottledDiagnostics(
-        `filtered:${names}`,
-        `[MediaService] Windows audio mixer returned ${raw.length} session(s), but all were filtered: ${names}`,
+        'filtered',
+        '[MediaService] All Windows audio sessions were filtered',
       );
     }
   }
@@ -358,10 +357,6 @@ export class MediaService implements OnModuleDestroy {
     this.persistConfig();
     this.broadcastFn?.(this.buildMediaState(this.prevSnapshot), platform() as 'win32' | 'darwin');
   }
-}
-
-function formatError(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }
 
 function normalizeProcessName(processName: string): string | null {

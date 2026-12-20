@@ -83,8 +83,7 @@ Deno.serve(async (req: Request) => {
   )
 
   if (!geminiResp.ok) {
-    const errText = await geminiResp.text()
-    console.error('[ai-proxy] Gemini error:', geminiResp.status, errText)
+    console.error('[ai-proxy] Gemini error:', geminiResp.status)
     return Response.json({ error: 'AI_PROVIDER_ERROR' }, { status: 502, headers: corsHeaders })
   }
 
@@ -103,8 +102,8 @@ Deno.serve(async (req: Request) => {
     } else {
       await userSupabase.rpc('increment_license_credits_used')
     }
-  } catch (e) {
-    console.error('[ai-proxy] credit decrement failed:', e)
+  } catch {
+    console.error('[ai-proxy] credit decrement failed')
   }
 
   return Response.json({ text }, { status: 200, headers: corsHeaders })

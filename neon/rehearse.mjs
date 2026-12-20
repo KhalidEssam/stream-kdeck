@@ -3,7 +3,7 @@ import { execFile } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
-import { columns, connection, insertBatch, tables } from './migrate.mjs';
+import { columns, connection, insertBatch, sourceProjection, tables } from './migrate.mjs';
 
 // All tables are read in one statement. Transport each batch as text so that
 // JS never parses the app data (particularly large numbers in JSONB).
@@ -31,7 +31,7 @@ export const snapshotQuery = `
       ${tables
         .map((table) => {
           const from = table === 'accounts' ? 'auth.users' : 'public.' + table;
-          const select = table === 'accounts' ? 'id' : '*';
+          const select = sourceProjection(table);
           return `'${table}', CASE WHEN NOT row_security_active('${from}')
           THEN (SELECT coalesce(jsonb_agg(r), '[]')::text FROM (SELECT ${select} FROM ${from}) r) END`;
         })

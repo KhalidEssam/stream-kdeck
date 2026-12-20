@@ -19,7 +19,7 @@ describe('ContextAssemblerService', () => {
   let consentStore: jest.Mocked<Pick<ConsentStoreService, 'isGranted' | 'grant'>>;
   let consentRequest: jest.Mocked<Pick<ConsentRequestService, 'request'>>;
   let evaluator: jest.Mocked<Pick<ContextEvaluatorService, 'evaluate' | 'domainForPackSlug'>>;
-  const client = {} as any;
+  const client = { readyState: 1, send: jest.fn(), identity: { accountId: 'account', phoneId: 'phone', sessionId: 'session' } };
 
   beforeEach(() => {
     registry = { read: jest.fn() };
@@ -118,11 +118,11 @@ describe('ContextAssemblerService', () => {
     ).rejects.toThrow(ContextAssemblyError);
   });
 
-  it('error message includes provider label and provenance', async () => {
+  it('error message omits sensitive provenance', async () => {
     registry.read.mockResolvedValue({ providerId: 'git', content: '', byteSize: 0, provenance: 'not a git repo' });
     await expect(
       service.assemble([makeReq({ provider: 'git', required: true })], client, 'p', 't'),
-    ).rejects.toThrow('Git required but unavailable: not a git repo');
+    ).rejects.toThrow('Git required but unavailable');
   });
 
   it('skips optional provider when consent denied', async () => {
@@ -149,7 +149,7 @@ describe('ContextAssemblerService', () => {
     consentRequest.request.mockResolvedValue({ granted: true, scope: 'session' });
     registry.read.mockResolvedValue(makePayload('clipboard', 'hello'));
     await service.assemble([makeReq({ provider: 'clipboard' })], client, 'pack-1', 't');
-    expect(consentStore.grant).toHaveBeenCalledWith('pack-1', 'clipboard', 'session');
+    expect(consentStore.grant).toHaveBeenCalledWith(expect.objectContaining({ packId: 'pack-1', providerId: 'clipboard', ...client.identity }), 'session');
   });
 
   it('does not call grant when consent approved without scope', async () => {

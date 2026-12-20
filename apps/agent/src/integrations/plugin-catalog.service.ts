@@ -50,7 +50,7 @@ export class PluginCatalogService {
         .lte('min_agent_capability', AGENT_CAPABILITY);
 
       if (error || !data) {
-        console.warn('[PluginCatalog] Failed to load:', error?.message);
+        console.warn('[PluginCatalog] Failed to load');
         return;
       }
 
@@ -63,7 +63,7 @@ export class PluginCatalogService {
 
       console.log(`[PluginCatalog] Loaded ${this.plugins.length} plugins`);
     } catch (err) {
-      console.warn('[PluginCatalog] Unexpected error:', err);
+      console.warn('[PluginCatalog] Unexpected error');
     }
   }
 

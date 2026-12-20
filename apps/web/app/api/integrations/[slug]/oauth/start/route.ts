@@ -81,7 +81,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
     });
   } catch (err) {
     if (err instanceof Error) {
-      console.error('[web] OAuth start failed', err.message);
+      console.error('[web] OAuth start failed');
     }
     return integrationApiErrorResponse(err);
   }

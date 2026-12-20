@@ -145,11 +145,21 @@ test('Neon server flows', async (t) => {
     assert.equal(user.role, null);
     assert.equal(await setPassword(token, 'unauthorized'), false);
     assert.equal((await activate({ key, deviceFingerprint: 'other' }, 'test')).status, 409);
-    const body = { pluginId: plugin.id, metadata: { label: 'synthetic' } };
+    const body = { pluginId: plugin.id };
     await deviceAction('install', user, body);
     assert.deepEqual(await (await deviceAction('installed', user, {})).json(), [plugin.id]);
-    await deviceAction('connect', user, body);
-    assert.deepEqual(await (await deviceAction('connection', user, body)).json(), body.metadata);
+    const metadata = { nested: [{ password: 'synthetic-obs' }] };
+    assert.equal((await deviceAction('connect', user, { ...body, metadata })).status, 403);
+    assert.equal((await deviceAction('install', user, { ...body, metadata })).status, 400);
+    assert.equal((await sql`SELECT 1 FROM kdeck.user_device_connections`).length, 0);
+    await sql`INSERT INTO kdeck.user_device_connections(user_id,device_id,plugin_id,status,metadata)
+      VALUES (${id},${user.deviceId},${plugin.id},'connected',${metadata})`;
+    const legacy = await deviceAction('connection', user, body);
+    assert.equal(legacy.status, 403);
+    assert.ok(!(await legacy.text()).includes('synthetic-obs'));
+    assert.equal((await deviceAction('disconnect', user, body)).status, 200);
+    assert.deepEqual(await sql`SELECT metadata,status FROM kdeck.user_device_connections`,
+      [{ metadata: {}, status: 'not_configured' }]);
     global.fetch = async () => new Response('', { status: 500 });
     assert.equal((await generate(user, token, { prompt: 'test' })).status, 502);
     assert.equal((await readSession(token))?.creditsRemaining, 1);

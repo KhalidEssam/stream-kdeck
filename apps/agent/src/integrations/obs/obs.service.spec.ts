@@ -276,7 +276,7 @@ describe('ObsService', () => {
 
     const result = await service.execute('obs.stream.start', {});
     expect(result.success).toBe(false);
-    expect(result.error).toMatch(/OBS not running/);
+    expect(result.error).toMatch(/OBS request failed/);
   });
 
   it('getState includes expanded OBS live states', async () => {

@@ -59,7 +59,7 @@ export class PackRegistryService {
         .lte('pack_tools.phase', AGENT_CAPABILITY);
 
       if (error || !data) {
-        console.warn('[PackRegistry] Failed to load packs:', error?.message);
+        console.warn('[PackRegistry] Failed to load packs');
         return;
       }
 
@@ -115,7 +115,7 @@ export class PackRegistryService {
       this.packs.sort((a, b) => a.order - b.order);
       console.log(`[PackRegistry] Loaded ${this.packs.length} packs, ${this.toolsById.size} tools`);
     } catch (err) {
-      console.warn('[PackRegistry] Unexpected error during load:', err);
+      console.warn('[PackRegistry] Unexpected error during load');
     }
   }
 

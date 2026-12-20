@@ -72,7 +72,7 @@ describe('WebSocketService', () => {
 
   it('does not send disabled tools or local credentials to older desktops', async () => {
     service.tap('ai', { kind: 'AI_CLIPBOARD', prompt: 'test', outputMode: 'clipboard' });
-    service.sendSetPluginConnection('obs', { password: 'synthetic' });
+    expect(service.sendSetPluginConnection('obs', { password: 'synthetic' })).toBe(false);
     service.requestLicenseStatus();
     await expect(server).toReceiveMessage(JSON.stringify({ type: 'GET_LICENSE_STATUS' }));
   });

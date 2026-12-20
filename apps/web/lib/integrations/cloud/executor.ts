@@ -47,10 +47,9 @@ const PROVIDER_ADAPTERS: Record<string, CloudProviderAdapter | undefined> = {
 export async function executeCloudAction(input: CloudActionRequest): Promise<CloudActionResult> {
   try {
     return await runCloudAction(input);
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    console.error('[web] executeCloudAction unexpected error', message);
-    return { success: false, error: message };
+  } catch {
+    console.error('[web] Cloud action failed');
+    return { success: false, error: 'Cloud action failed' };
   }
 }
 
@@ -104,9 +103,9 @@ async function runCloudAction(input: CloudActionRequest): Promise<CloudActionRes
     providerAccountId: token.providerAccountId,
     plugin,
     tool,
-  }).catch((err: unknown): CloudActionResult => ({
+  }).catch((): CloudActionResult => ({
     success: false,
-    error: err instanceof Error ? err.message : String(err),
+    error: 'Provider request failed',
   }));
   await recordCloudActionRun(input.userId, plugin.id, tool.id, input.actionId, result);
   return {
@@ -126,7 +125,7 @@ async function recordCloudActionRun(
   await sql`INSERT INTO kdeck.integration_action_runs (user_id,plugin_id,tool_id,action_id,status,
     provider_request_id,safe_result,error_code) VALUES (${userId},${pluginId},${toolId},${actionId},
     ${result.success ? 'success' : 'error'},${result.providerRequestId},${result.safeResult ?? {}},
-    ${result.success ? null : result.error ?? 'CLOUD_ACTION_FAILED'})`
+    ${result.success ? null : 'CLOUD_ACTION_FAILED'})`
     .catch(() => console.warn('[web] Failed to record cloud action run'));
 }
 

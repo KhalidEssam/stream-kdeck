@@ -35,7 +35,7 @@ describe('UserContextRequestService', () => {
     expect(msg.type).toBe('USER_CONTEXT_REQUEST');
     expect(msg.toolId).toBe('tool-1');
     expect(msg.captureMode).toBe('text');
-    service.handleResponse(msg.requestId, true);
+    service.handleResponse(client, msg.requestId, true);
     await expect(promise).rejects.toThrow(UserContextCanceledError);
   });
 
@@ -43,7 +43,7 @@ describe('UserContextRequestService', () => {
     const client = makeClient();
     const promise = service.capture(client, baseParams());
     const msg = JSON.parse((client.send as jest.Mock).mock.calls[0][0]);
-    service.handleResponse(msg.requestId, false, 'how do I use Killjoy?');
+    service.handleResponse(client, msg.requestId, false, 'how do I use Killjoy?');
     const result = await promise;
     expect(result.text).toBe('how do I use Killjoy?');
     expect(result.modality).toBe('text');
@@ -53,7 +53,7 @@ describe('UserContextRequestService', () => {
     const client = makeClient();
     const promise = service.capture(client, baseParams());
     const msg = JSON.parse((client.send as jest.Mock).mock.calls[0][0]);
-    service.handleResponse(msg.requestId, true);
+    service.handleResponse(client, msg.requestId, true);
     await expect(promise).rejects.toThrow(UserContextCanceledError);
   });
 
@@ -61,7 +61,7 @@ describe('UserContextRequestService', () => {
     const client = makeClient();
     const promise = service.capture(client, baseParams());
     const msg = JSON.parse((client.send as jest.Mock).mock.calls[0][0]);
-    service.handleResponse(msg.requestId, false, '   ');
+    service.handleResponse(client, msg.requestId, false, '   ');
     await expect(promise).rejects.toThrow(UserContextCanceledError);
   });
 
@@ -91,7 +91,7 @@ describe('UserContextRequestService', () => {
     expect(cancelMsg).toBeDefined();
 
     const secondRequest = allMsgs.filter((msg: any) => msg.type === 'USER_CONTEXT_REQUEST')[1];
-    service.handleResponse(secondRequest.requestId, false, 'second answer');
+    service.handleResponse(client, secondRequest.requestId, false, 'second answer');
     const result = await second;
     expect(result.text).toBe('second answer');
   });
@@ -104,15 +104,16 @@ describe('UserContextRequestService', () => {
 
     const firstRequest = JSON.parse((firstClient.send as jest.Mock).mock.calls[0][0]);
     const secondRequest = JSON.parse((secondClient.send as jest.Mock).mock.calls[0][0]);
-    service.handleResponse(firstRequest.requestId, false, 'first answer');
-    service.handleResponse(secondRequest.requestId, false, 'second answer');
+    service.handleResponse(secondClient, firstRequest.requestId, false, 'wrong phone');
+    service.handleResponse(firstClient, firstRequest.requestId, false, 'first answer');
+    service.handleResponse(secondClient, secondRequest.requestId, false, 'second answer');
 
     await expect(first).resolves.toMatchObject({ text: 'first answer' });
     await expect(second).resolves.toMatchObject({ text: 'second answer' });
   });
 
   it('handleResponse for unknown requestId is a no-op', () => {
-    expect(() => service.handleResponse('unknown', false, 'text')).not.toThrow();
+    expect(() => service.handleResponse(makeClient(), 'unknown', false, 'text')).not.toThrow();
   });
 
   it('uses default 120-second timeout when timeoutMs is not provided', async () => {

@@ -32,7 +32,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
     const providerError = request.nextUrl.searchParams.get('error');
 
     if (providerError) {
-      return redirectWithStatus(siteUrl, undefined, 'error', providerError);
+      return redirectWithStatus(siteUrl, undefined, 'error', 'provider_denied');
     }
     if (!code || !rawState) {
       return redirectWithStatus(siteUrl, undefined, 'error', 'missing_code_or_state');
@@ -78,8 +78,8 @@ export async function GET(request: NextRequest, context: RouteContext) {
 
     return redirectWithStatus(siteUrl, state.returnUrl, 'connected', provider.slug);
   } catch (err) {
-    console.error('[web] OAuth callback failed', err);
-    return redirectWithStatus(siteUrl, undefined, 'error', err instanceof Error ? err.message : 'oauth_callback_failed');
+    console.error('[web] OAuth callback failed');
+    return redirectWithStatus(siteUrl, undefined, 'error', 'oauth_callback_failed');
   }
 }
 

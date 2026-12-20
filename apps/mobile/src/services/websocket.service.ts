@@ -124,6 +124,7 @@ export class WebSocketService {
 
   private pairing = new PhonePairing();
   private liveListeners = new Set<(event: LiveEvent) => void>();
+  private localObsStorage = false;
   private handshakeTimeout?: ReturnType<typeof setTimeout>;
 
   constructor(private readonly url: string, private readonly requestPairing: (desktop: string, error?: string) => void) {
@@ -131,6 +132,7 @@ export class WebSocketService {
   }
 
   private connect(invite?: Invite): void {
+    this.localObsStorage = false;
     const socket = this.ws = new WebSocket(this.url);
     const pairing = this.pairing = new PhonePairing();
     const enrolling = !!invite;
@@ -168,6 +170,7 @@ export class WebSocketService {
       }
       if (msg.type === 'CONNECTED') {
         clearTimeout(this.handshakeTimeout);
+        this.localObsStorage = msg.localObsStorage === true;
         const userId = msg.userId ?? null;
         this.connectedCallbacks.forEach((cb) => cb(userId));
       } else if (msg.type === 'ACTION_RESULT') {
@@ -385,8 +388,10 @@ export class WebSocketService {
     this.send({ type: 'UNINSTALL_PLUGIN', pluginId } satisfies UninstallPluginMessage);
   }
 
-  sendSetPluginConnection(pluginId: string, metadata: Record<string, unknown>): void {
+  sendSetPluginConnection(pluginId: string, metadata: Record<string, unknown>): boolean {
+    if (!this.localObsStorage || !releaseFeatures.obs || this.ws?.readyState !== WebSocket.OPEN) return false;
     this.send({ type: 'SET_PLUGIN_CONNECTION', pluginId, metadata } satisfies SetPluginConnectionMessage);
+    return true;
   }
 
   sendTestPluginConnection(pluginId: string): void {

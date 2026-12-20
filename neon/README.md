@@ -61,7 +61,12 @@ node --env-file=apps/web/.env.local --import tsx apps/web/scripts/verify-import.
 
 Review the preflight for schema, policy, trigger, provider, MFA, Storage and
 Realtime changes. The second command reads one UTC source snapshot, compares
-all application rows and projected identities, and exits nonzero on drift.
+all projected application rows and identities, and exits nonzero on drift.
+Both import paths discard local connection settings at the source. For
+`user_device_connections` they preserve the keys and timestamp, clear metadata
+and display name, and set the status to `not_configured`. An older snapshot
+with populated settings will show drift. Follow the [Phase 1A recovery plan](../docs/google-play-phase-1a.md)
+before reconciliation. Never restore those fields to make comparison pass.
 It omits Neon-only sessions, passwords and challenges. The third checks
 license and OAuth key compatibility against the configured app database.
 Keep environment overrides consistent. None of these commands sends email.

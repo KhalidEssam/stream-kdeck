@@ -22,14 +22,14 @@ describe('AiRouterService', () => {
 
   it('throws when not authenticated', async () => {
     mockLicenseService.getAccessToken.mockResolvedValue(null);
-    await expect(service.call('hello', '')).rejects.toThrow('Not authenticated');
+    await expect(service.call('hello', '', jest.fn())).rejects.toThrow('Not authenticated');
   });
 
   it('throws when SUPABASE_URL is missing', async () => {
     mockLicenseService.getAccessToken.mockResolvedValue('tok');
     const saved = process.env.SUPABASE_URL;
     delete process.env.SUPABASE_URL;
-    await expect(service.call('hello', '')).rejects.toThrow('SUPABASE_URL not configured');
+    await expect(service.call('hello', '', jest.fn())).rejects.toThrow('SUPABASE_URL not configured');
     process.env.SUPABASE_URL = saved;
   });
 
@@ -37,18 +37,26 @@ describe('AiRouterService', () => {
     mockLicenseService.getAccessToken.mockResolvedValue('tok');
     process.env.SUPABASE_URL = 'https://test.supabase.co';
     global.fetch = jest.fn().mockResolvedValue({ ok: false, status: 402 } as Response);
-    await expect(service.call('hello', '')).rejects.toBeInstanceOf(AiQuotaError);
+    await expect(service.call('hello', '', jest.fn())).rejects.toBeInstanceOf(AiQuotaError);
     delete process.env.SUPABASE_URL;
   });
 
-  it('throws on non-ok proxy response', async () => {
+  it('rechecks authorization after token refresh and before network access', async () => {
+    mockLicenseService.getAccessToken.mockResolvedValue('tok');
+    global.fetch = jest.fn();
+    const guard = () => { throw new Error('revoked'); };
+    await expect(service.call('hello', 'private', guard)).rejects.toThrow('revoked');
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+
+  it('omits the proxy error body', async () => {
     mockLicenseService.getAccessToken.mockResolvedValue('tok');
     process.env.SUPABASE_URL = 'https://test.supabase.co';
     global.fetch = jest.fn().mockResolvedValue({
       ok: false, status: 500,
       json: jest.fn().mockResolvedValue({ error: 'AI_NOT_CONFIGURED' }),
     } as unknown as Response);
-    await expect(service.call('hello', '')).rejects.toThrow('AI_NOT_CONFIGURED');
+    await expect(service.call('hello', '', jest.fn())).rejects.toThrow('AI proxy error: 500');
     delete process.env.SUPABASE_URL;
   });
 
@@ -59,7 +67,7 @@ describe('AiRouterService', () => {
       ok: true, status: 200,
       json: jest.fn().mockResolvedValue({ text: 'hello world' }),
     } as unknown as Response);
-    const result = await service.call('say hello', '');
+    const result = await service.call('say hello', '', jest.fn());
     expect(result).toBe('hello world');
     delete process.env.SUPABASE_URL;
   });

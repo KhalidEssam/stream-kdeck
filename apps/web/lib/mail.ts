@@ -21,7 +21,7 @@ export async function sendLicenseEmail(input: {
     if (process.env.NODE_ENV === 'production') {
       throw new Error('RESEND_API_KEY is required in production to deliver license keys.');
     }
-    console.log(`[web] Dev license email for ${input.to}: ${input.licenseKey}`);
+    console.warn('[web] Development email skipped. Mail provider is unconfigured.');
     return;
   }
 
@@ -50,7 +50,7 @@ export async function sendLicenseEmail(input: {
   });
 
   if (!response.ok) {
-    throw new Error(`Resend email failed (${response.status}): ${(await response.text()).slice(0, 240)}`);
+    throw new Error(`Resend email failed (${response.status})`);
   }
 }
 

@@ -66,14 +66,9 @@ export class LicenseService implements OnApplicationBootstrap {
 
   onApplicationBootstrap(): void {
     this.loadCachedClaims();
-    console.log('[License] Boot cached claims:', this.getClaims());
-    this.initialRefresh = this.refreshSession()
-      .then(() => {
-        console.log('[License] Refreshed claims:', this.getClaims());
-      })
-      .catch((error) => {
-        console.warn('[License] Background refresh failed:', error instanceof Error ? error.message : String(error));
-      });
+    this.initialRefresh = this.refreshSession().catch(() => {
+      console.warn('[License] Background refresh failed');
+    });
   }
 
   onClaimsChanged(cb: () => void): void {
@@ -89,7 +84,7 @@ export class LicenseService implements OnApplicationBootstrap {
       const token = this.storage.get(DEVICE_TOKEN);
       if (!token) {
         if (!this.storage.get(LICENSE_KEY_KEY)) return;
-        await this.handleRefreshFailure('Device activation required');
+        await this.handleRefreshFailure();
         return;
       }
       try {
@@ -98,7 +93,7 @@ export class LicenseService implements OnApplicationBootstrap {
       } catch (error) {
         if (error instanceof BackendError && error.status === 401) {
           this.storage.delete(DEVICE_TOKEN);
-          await this.handleRefreshFailure(error.message);
+          await this.handleRefreshFailure();
         }
       }
       return;
@@ -115,7 +110,7 @@ export class LicenseService implements OnApplicationBootstrap {
       });
 
       if (error || !data.session) {
-        await this.handleRefreshFailure(error?.message ?? 'Session refresh failed');
+        await this.handleRefreshFailure();
         return;
       }
 
@@ -228,7 +223,6 @@ export class LicenseService implements OnApplicationBootstrap {
       const payload = JSON.parse(
         Buffer.from(accessToken.split('.')[1], 'base64url').toString(),
       );
-      console.log('[License] JWT claims:', { licensed: payload.licensed, ai_pro: payload.ai_pro, credits_remaining: payload.credits_remaining });
       this.claims = {
         sub:               payload.sub               ?? '',
         licensed:          payload.licensed          ?? false,
@@ -241,7 +235,7 @@ export class LicenseService implements OnApplicationBootstrap {
     }
   }
 
-  private async handleRefreshFailure(reason: string): Promise<void> {
+  private async handleRefreshFailure(): Promise<void> {
     const reactivated = await this.reactivateWithStoredLicenseKey();
     if (reactivated === 'reactivated') {
       return;
@@ -251,7 +245,7 @@ export class LicenseService implements OnApplicationBootstrap {
       return;
     }
 
-    console.warn(`[License] Session refresh failed; keeping cached one-time license state. ${reason}`);
+    console.warn('[License] Session refresh failed. Using cached state.');
   }
 
   private async reactivateWithStoredLicenseKey(): Promise<'reactivated' | 'no-key' | 'transient-failure' | 'terminal-failure'> {

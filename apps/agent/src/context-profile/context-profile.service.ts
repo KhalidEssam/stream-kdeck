@@ -76,7 +76,7 @@ export class ContextProfileService {
       fs.mkdirSync(path.dirname(this.filePath), { recursive: true });
       fs.writeFileSync(this.filePath, JSON.stringify(this.data, null, 2), 'utf-8');
     } catch (e) {
-      console.warn('[ContextProfile] persist failed:', e);
+      console.warn('[ContextProfile] Could not save shortcuts');
     }
   }
 
@@ -129,6 +129,7 @@ export class ContextProfileService {
     appLabel: string,
     iconId: string,
     platform: string,
+    assertCurrent: () => void,
   ): Promise<{ quotaExceeded: boolean }> {
     const osName = platform === 'win32' ? 'Windows' : 'macOS';
     const prompt = `You are a keyboard shortcut assistant. List the most useful default keyboard shortcuts for ${appLabel} on ${osName}.
@@ -146,7 +147,7 @@ Rules:
 - If you are not confident about a shortcut, omit it entirely`;
 
     try {
-      const raw = await this.aiRouter.call(prompt, '');
+      const raw = await this.aiRouter.call(prompt, '', assertCurrent);
       const cleaned = raw.replace(/```json|```/g, '').trim();
       const parsed = JSON.parse(cleaned) as unknown[];
 
@@ -177,12 +178,12 @@ Rules:
       return { quotaExceeded: false };
     } catch (e) {
       if (e instanceof AiQuotaError) {
-        console.warn(`[ContextProfile] quota exceeded generating shortcuts for ${appLabel}`);
+        console.warn('[ContextProfile] Quota exceeded');
         this.data.profiles[processName] = { source: 'llm-quota', appLabel, iconId, shortcuts: [] };
         this.persist();
         return { quotaExceeded: true };
       }
-      console.warn(`[ContextProfile] generation failed for ${appLabel}:`, e);
+      console.warn('[ContextProfile] Generation failed');
       this.data.profiles[processName] = { source: 'llm-failed', appLabel, iconId, shortcuts: [] };
       this.persist();
       return { quotaExceeded: false };

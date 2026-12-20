@@ -100,7 +100,7 @@ export async function createPaymobCheckoutSession(input: {
         'Invalid Paymob integration id. Set PAYMOB_CARD_INTEGRATION_ID in apps/web/.env.local to an enabled integration ID from Paymob Dashboard -> Developers -> Payment Integrations, using the same Paymob account/mode as PAYMOB_SECRET_KEY.',
       );
     }
-    throw new Error(`Paymob intention failed (${response.status}): ${responseText.slice(0, 240)}`);
+    throw new Error(`Paymob intention failed (${response.status})`);
   }
 
   const clientSecret = data?.client_secret ?? data?.clientSecret;

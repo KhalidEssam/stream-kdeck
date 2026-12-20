@@ -91,7 +91,7 @@ describe('ContextProfileService (LLM generation)', () => {
     mockAiRouter.call.mockResolvedValue(
       JSON.stringify([{ label: 'Mute', keys: ['Ctrl', 'Shift', 'M'], description: 'Toggle mute' }]),
     );
-    await service.generateAndCache('Discord.exe', 'Discord', 'discord', 'win32');
+    await service.generateAndCache('Discord.exe', 'Discord', 'discord', 'win32', jest.fn());
     const profile = service.getProfile('Discord.exe');
     expect(profile?.source).toBe('llm');
     expect(profile?.shortcuts).toHaveLength(1);
@@ -100,13 +100,13 @@ describe('ContextProfileService (LLM generation)', () => {
 
   it('generateAndCache stores llm-failed on invalid JSON', async () => {
     mockAiRouter.call.mockResolvedValue('not json');
-    await service.generateAndCache('Discord.exe', 'Discord', 'discord', 'win32');
+    await service.generateAndCache('Discord.exe', 'Discord', 'discord', 'win32', jest.fn());
     expect(service.getProfile('Discord.exe')?.source).toBe('llm-failed');
   });
 
   it('generateAndCache stores llm-failed on empty array', async () => {
     mockAiRouter.call.mockResolvedValue('[]');
-    await service.generateAndCache('Discord.exe', 'Discord', 'discord', 'win32');
+    await service.generateAndCache('Discord.exe', 'Discord', 'discord', 'win32', jest.fn());
     expect(service.getProfile('Discord.exe')?.source).toBe('llm-failed');
   });
 
@@ -114,7 +114,7 @@ describe('ContextProfileService (LLM generation)', () => {
     mockAiRouter.call.mockResolvedValue(
       '```json\n[{"label":"Mute","keys":["Ctrl","Shift","M"],"description":"x"}]\n```',
     );
-    await service.generateAndCache('Discord.exe', 'Discord', 'discord', 'win32');
+    await service.generateAndCache('Discord.exe', 'Discord', 'discord', 'win32', jest.fn());
     expect(service.getProfile('Discord.exe')?.source).toBe('llm');
   });
 });

@@ -55,6 +55,13 @@ export class ObsService implements IntegrationAdapter {
     private readonly pluginCatalog: PluginCatalogService,
   ) {}
 
+  reset(): void {
+    const previous = this.obs;
+    this.obs = new OBSWebSocket();
+    this.connected = false;
+    void previous.disconnect().catch(() => {});
+  }
+
   canExecute(actionId: string): boolean {
     return SUPPORTED_ACTIONS.has(actionId);
   }
@@ -183,7 +190,7 @@ export class ObsService implements IntegrationAdapter {
       return { success: true };
     } catch (err) {
       this.connected = false;
-      return { success: false, error: err instanceof Error ? err.message : String(err) };
+      return { success: false, error: 'OBS request failed. Check OBS and the connection settings.' };
     }
   }
 
@@ -275,7 +282,7 @@ export class ObsService implements IntegrationAdapter {
       } catch {
         // Best effort cleanup after a failed connection attempt.
       }
-      return { success: false, error: err instanceof Error ? err.message : String(err) };
+      return { success: false, error: 'OBS request failed. Check OBS and the connection settings.' };
     }
   }
 

@@ -52,7 +52,7 @@ export class ActivationDialogService {
       return { success: true };
     } catch (error) {
       if (error instanceof LicenseActivationError) {
-        console.error(`[License] Activation failed - HTTP ${error.status ?? 'n/a'}, code: ${error.code}`);
+        console.error('[License] Activation failed');
         const msg: Record<string, string> = {
           INVALID_KEY:               'Invalid license key. Check the key in your KDeck email.',
           REVOKED:                   'This license has been revoked. Contact support.',

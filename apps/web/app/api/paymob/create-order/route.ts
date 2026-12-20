@@ -58,9 +58,9 @@ export async function POST(request: NextRequest) {
       return apiAuthErrorResponse(err);
     }
 
-    console.error('[web] Paymob create-order failed', err);
+    console.error('[web] Paymob create-order failed');
     return Response.json(
-      { error: err instanceof Error ? err.message : 'CREATE_ORDER_FAILED' },
+      { error: 'CREATE_ORDER_FAILED' },
       { status: 500 },
     );
   }

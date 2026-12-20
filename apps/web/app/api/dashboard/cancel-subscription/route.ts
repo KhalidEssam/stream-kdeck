@@ -18,7 +18,7 @@ export async function POST() {
 
     return Response.json({ ok: true });
   } catch (err) {
-    if (err instanceof Error) console.error('[web] Cancel subscription failed', err);
+    if (err instanceof Error) console.error('[web] Cancel subscription failed');
     return apiAuthErrorResponse(err);
   }
 }

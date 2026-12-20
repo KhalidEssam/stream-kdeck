@@ -27,7 +27,6 @@ import {
   Pack,
   PackRegistryMessage,
   MediaSession,
-  ConsentScope,
 } from '../types/schema';
 import { currentUserId, restoreUser, signOut } from '../lib/auth';
 import { ContextStrip, ShortcutMode } from '../components/ContextStrip';
@@ -528,24 +527,24 @@ export function DeckScreen() {
       setIntegrationStates((prev) => new Map(prev).set(msg.pluginId, msg.states));
     });
     const unsubscribeConsent = ws.onConsentRequest((msg) => {
+      const deny = () => ws.sendConsentResponse(msg.requestId, false);
+      const onceOnly = msg.scopeOptions.length === 1 && msg.scopeOptions[0] === 'once';
+      const allow = (scope: 'once' | 'session' | 'permanent') =>
+        ws.sendConsentResponse(msg.requestId, true, scope);
       Alert.alert(
-        `${msg.providerLabel} Access`,
+        onceOnly ? msg.providerLabel : 'Read ' + msg.providerLabel + '?',
         msg.reason,
         [
-          {
-            text: 'Deny',
-            style: 'destructive',
-            onPress: () => ws.sendConsentResponse(msg.requestId, false),
-          },
-          {
-            text: 'Allow Once',
-            onPress: () => ws.sendConsentResponse(msg.requestId, true, 'once' as ConsentScope),
-          },
-          {
-            text: 'Always Allow',
-            style: 'default',
-            onPress: () => ws.sendConsentResponse(msg.requestId, true, 'permanent' as ConsentScope),
-          },
+          { text: 'Cancel', style: 'cancel', onPress: deny },
+          { text: onceOnly ? 'Send once' : 'Read once', onPress: () => allow('once') },
+          ...(!onceOnly ? [{
+            text: 'Remember…',
+            onPress: () => Alert.alert('Remember read access?', msg.reason, [
+              { text: 'Cancel', style: 'cancel', onPress: deny },
+              { text: 'Until disconnect', onPress: () => allow('session') },
+              { text: 'Until revoked', onPress: () => allow('permanent') },
+            ], { cancelable: false }),
+          }] : []),
         ],
         { cancelable: false },
       );

@@ -45,8 +45,8 @@ export function configureAgentAutoUpdates(
     if (!config.enabled) return;
     try {
       await updater.checkForUpdatesAndNotify();
-    } catch (error) {
-      logUpdateError(error);
+    } catch {
+      logUpdateError();
     }
   };
 
@@ -113,7 +113,6 @@ function normalizePositiveInt(value: string | undefined): number | null {
   return Number.isInteger(parsed) && parsed > 0 ? parsed : null;
 }
 
-function logUpdateError(error: unknown): void {
-  const message = error instanceof Error ? error.message : String(error);
-  console.warn(`[Agent] Auto-update: ${message}`);
+function logUpdateError(): void {
+  console.warn('[Agent] Auto-update failed');
 }

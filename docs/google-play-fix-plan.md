@@ -1,6 +1,6 @@
 # KDeck · Google Play implementation plan
 
-**20 December 2026 · Phase 0 in progress, production on hold.** Finding IDs refer to the [submission audit](google-play-submission-audit.md). Check off work only after attaching evidence to the release record. Owners below are roles.
+**20 December 2026 · Phase 0 sign-offs pending, Phase 1A in progress, production on hold.** Finding IDs refer to the [submission audit](google-play-submission-audit.md). Check off work only after attaching evidence to the release record. Owners below are roles.
 
 ## Launch choice
 
@@ -35,6 +35,15 @@ The following original work items remain open until the full exit evidence is av
 **Backend, desktop, mobile and privacy owner · D2, D3, S1, S2, R1**
 
 ### 1A · Stop unnecessary collection
+
+See the [Phase 1A implementation and recovery record](google-play-phase-1a.md). Phase 0 is checkpointed at `da6335a`. The AI and OBS exclusions remain in effect.
+
+- [x] Route AI reads through scoped consent, confirm each cloud send and remove sensitive diagnostics. Test grants, denial, expiration and cancellation locally.
+- [x] Store OBS settings on the desktop and refuse cloud reads and writes. Check Windows storage with a synthetic credential.
+- [x] Exclude device settings from both future Neon import paths. Rehearse counts, rollback and comparison on disposable PostgreSQL.
+- [ ] Verify paired devices, protected storage across supported systems, backups, exports and log retention. Review and remediate any existing records with the privacy owner.
+
+Original acceptance criteria follow. Keep each open until the relevant release evidence is attached.
 
 - [ ] Remove raw prompts, context, claims and sensitive error bodies from logs. In `apps/agent/src/command/command.service.ts` route all AI context reads through `src/context/context-assembler.service.ts`, including fallback and workflow actions. Show source, intended operation, cloud destination and purpose before reading or sending. Let the user decline and continue local controls. Prefer a scoped preview and redaction for file and clipboard context.
 - [ ] In `apps/agent/src/context/consent-store.service.ts`, consume once grants within the requesting action, scope longer grants to the user, device, pack, provider and purpose, and expire them on relevant state changes. Add a permission review and revoke action. Invalidate ambiguous existing grants. Test two consecutive actions, two phones, another account, reconnect, deny, timeout and revoke.

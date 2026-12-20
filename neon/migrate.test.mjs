@@ -25,6 +25,9 @@ async function fixture(source) {
       SELECT id, 'test', 'active', 7, 'test-order' FROM auth.users;
     INSERT INTO public.subscriptions(user_id, credits_remaining) SELECT id, 10 FROM auth.users;
     INSERT INTO public.ai_usage_log(user_id) SELECT id FROM auth.users, generate_series(1, 501);
+    INSERT INTO public.user_device_connections(user_id,device_id,plugin_id,status,metadata)
+      SELECT u.id,'test-device',p.id,'connected','{"nested":[{"passWord":"synthetic-obs-only"}]}'
+      FROM auth.users u, public.integration_plugins p LIMIT 1;
     INSERT INTO public.user_cloud_connection_tokens(user_id, plugin_id, provider, scopes, access_token_ciphertext)
       SELECT u.id, p.id, p.slug, ARRAY['read', 'write'], 'opaque' FROM auth.users u, public.integration_plugins p;
     INSERT INTO public.integration_oauth_states(user_id, plugin_id, provider, state_hash, redirect_uri, expires_at)
@@ -66,6 +69,20 @@ test('Postgres migration', async t => {
     assert.equal(rows[0].name, null);
   };
 
+  await t.test('legacy inventory outputs counts only and a cleanup rehearsal rolls back', async () => {
+    const inventory = await readFile(new URL('./phase-1a-inventory.sql', import.meta.url), 'utf8');
+    const before = [{ connections: 1, with_settings: 1, flagged_rows: 1, flagged_accounts: 1 }];
+    assert.deepEqual((await source.query(inventory)).rows, before);
+    await source.query('BEGIN');
+    try {
+      await source.query("UPDATE public.user_device_connections SET metadata='{}',display_name=NULL,status='not_configured'");
+      assert.equal((await source.query(inventory)).rows[0].with_settings, 0);
+    } finally {
+      await source.query('ROLLBACK');
+    }
+    assert.deepEqual((await source.query(inventory)).rows, before);
+  });
+
   await t.test('catalog rehearsal rolls back', async () => {
     const counts = await migrate({ target, mode: 'seed' });
     assert.equal(counts.packs, 8);
@@ -78,6 +95,7 @@ test('Postgres migration', async t => {
   await t.test('linked CLI snapshot checks every row and never commits', async () => {
     await source.query("SET TIME ZONE 'UTC'");
     const { rows: [snapshot] } = await source.query(snapshotQuery);
+    assert.ok(!JSON.stringify(snapshot).includes('synthetic-obs-only'));
     assert.deepEqual(Object.keys(JSON.parse(snapshot.batches.accounts)[0]), ['id']);
     const counts = await rehearse(target, snapshot);
     assert.equal(counts.accounts, 1);
@@ -134,6 +152,8 @@ test('Postgres migration', async t => {
       JOIN kdeck.user_cloud_connection_tokens tok ON tok.user_id = a.id
       WHERE l.paymob_order_id = 'test-order' LIMIT 1`);
     assert.deepEqual(rows[0], { id: user.id, auth_subject: null, credits_used: 7, scopes: ['read', 'write'] });
+    assert.deepEqual((await target.query('SELECT metadata,status FROM kdeck.user_device_connections')).rows,
+      [{ metadata: {}, status: 'not_configured' }]);
     const consume = "SELECT * FROM kdeck.consume_integration_oauth_state('example')";
     await target.query(consume);
     await assert.rejects(target.query(consume), /invalid_or_expired_state/);

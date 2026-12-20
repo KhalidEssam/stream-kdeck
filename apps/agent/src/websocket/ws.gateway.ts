@@ -53,7 +53,7 @@ import { ContextProfileService } from '../context-profile/context-profile.servic
 import { ContextProfile } from '../context-profile/context-profile.service';
 import { MouseService } from '../mouse/mouse.service';
 import { PackRegistryService } from '../packs/pack-registry.service';
-import { ConnectorService } from '../integrations/connector.service';
+import { ConnectorService, obsSettings } from '../integrations/connector.service';
 import { CloudIntegrationClientService } from '../integrations/cloud-integration-client.service';
 import { IntegrationRouterService } from '../integrations/integration-router.service';
 import { IntegrationStateService } from '../integrations/integration-state.service';
@@ -61,6 +61,7 @@ import { ObsService } from '../integrations/obs/obs.service';
 import { PluginCatalogService } from '../integrations/plugin-catalog.service';
 import { PluginInstallService } from '../integrations/plugin-install.service';
 import { RunHistoryService } from '../history/run-history.service';
+import { ConsentStoreService } from '../context/consent-store.service';
 import { ConsentRequestService } from '../context/consent-request.service';
 import { UserContextRequestService } from '../context/user-context-request.service';
 
@@ -100,11 +101,25 @@ export class WsGateway implements OnGatewayConnection {
     private readonly connectorService: ConnectorService,
     private readonly cloudIntegrationClient: CloudIntegrationClientService,
     private readonly runHistoryService: RunHistoryService,
+    private readonly consentStore: ConsentStoreService,
     private readonly consentRequestService: ConsentRequestService,
     private readonly userContextRequestService: UserContextRequestService,
   ) {
     this.activationDialog.onActivated?.(() => this.broadcastLicenseStatus());
-    this.licenseService.onClaimsChanged?.(() => this.broadcastLicenseStatus());
+    let account = this.licenseService.getUserId();
+    this.licenseService.onClaimsChanged?.(() => {
+      const current = this.licenseService.getUserId();
+      const switched = account !== null && current !== account;
+      account = current;
+      if (switched || !this.licenseService.isLicensed() ||
+          [...this.clients].some(client => client.identity.accountId !== current)) {
+        for (const client of this.clients) client.close();
+        this.obsService.reset();
+        try { this.revokePermissions(); }
+        catch { console.warn('[Agent] Could not clear saved permissions'); }
+      }
+      this.broadcastLicenseStatus();
+    });
     this.activeWindow.on('appChanged', (processName: string | null) => {
       void this.handleAppChanged(processName);
     });
@@ -166,30 +181,10 @@ export class WsGateway implements OnGatewayConnection {
     client.send(JSON.stringify(this.buildLicenseStatusMsg()));
   }
 
-  private async handleAppChanged(processName: string | null): Promise<void> {
-    if (releaseFeatures.ai && processName && this.contextProfile.isCurated(processName)) {
-      const existing = this.contextProfile.getProfile(processName);
-      const shouldGenerate = !existing || (existing.source === 'llm-failed' && existing.shortcuts.length === 0);
-      if (shouldGenerate) {
-        const meta = this.contextProfile.getCuratedMeta(processName)!;
-        console.log(`[Agent] appChanged: ${processName} → generating shortcuts...`);
-        const { quotaExceeded } = await this.contextProfile.generateAndCache(processName, meta.appLabel, meta.iconId, platform());
-        if (quotaExceeded) {
-          this.broadcastQuotaExceeded();
-        }
-      }
-    }
+  private handleAppChanged(processName: string | null): void {
+    // Window changes only select local shortcuts. They never authorize cloud generation.
     const profile = this.contextProfile.getProfile(processName);
     this.broadcastContextShortcuts(processName, profile);
-  }
-
-  private broadcastQuotaExceeded(): void {
-    const quotaMsg: AiQuotaExceededMessage = { type: 'AI_QUOTA_EXCEEDED', reason: 'credits_exhausted' };
-    const payload = JSON.stringify(quotaMsg);
-    this.clients.forEach((client) => {
-      if (client.readyState === WebSocket.OPEN) client.send(payload);
-    });
-    this.broadcastLicenseStatus();
   }
 
   private buildContextMsg(
@@ -293,22 +288,35 @@ export class WsGateway implements OnGatewayConnection {
           this.dragOwner = undefined;
           void this.mouseService.clickMouse('left', 'up').catch(() => console.warn('[Agent] Cannot release drag'));
         }
+        this.consentRequestService.cancelForClient(client);
+        this.consentStore.clearSession(client.identity.sessionId);
         this.userContextRequestService.cancelForClient(client);
         this.commandService.stopAllSpam();
       });
+  }
+
+  revokePermissions() {
+    for (const client of this.clients) {
+      this.consentRequestService.cancelForClient(client);
+      this.userContextRequestService.cancelForClient(client);
+    }
+    this.consentStore.revokeAll();
   }
 
   forgetPhones() {
     this.pairing.forgetAll();
     this.live.stop();
     for (const client of this.clients) client.close();
+    this.revokePermissions();
   }
 
   private connected(client: PairedClient) {
+    if (client.identity.accountId !== this.licenseService.getUserId()) return client.close();
     this.clients.add(client);
     const connected: ConnectedMessage = {
       type:         'CONNECTED',
       agentVersion: '0.1.0',
+      localObsStorage: releaseFeatures.obs,
       platform:     platform() as 'darwin' | 'win32' | 'linux',
       userId:       this.licenseService.getUserId(),
     };
@@ -485,10 +493,12 @@ export class WsGateway implements OnGatewayConnection {
           return;
         }
 
+        const configured = releaseFeatures.obs && plugin.slug === 'obs' &&
+          await this.connectorService.getDeviceConnection(plugin.id);
         const statusMsg: PluginConnectionStatusMessage = {
           type: 'PLUGIN_CONNECTION_STATUS',
           pluginId: data.pluginId,
-          status: 'not_configured',
+          status: configured ? 'connected' : 'not_configured',
         };
         client.send(JSON.stringify(statusMsg));
         return;
@@ -516,6 +526,7 @@ export class WsGateway implements OnGatewayConnection {
         }
 
         await this.connectorService.clearDeviceConnection(data.pluginId);
+        if (plugin.slug === 'obs') this.obsService.reset();
         this.sendPluginConnectionStatus(client, {
           pluginId: data.pluginId,
           status: 'not_configured',
@@ -525,21 +536,23 @@ export class WsGateway implements OnGatewayConnection {
 
       if (data.type === 'SET_PLUGIN_CONNECTION') {
         const plugin = this.pluginCatalog.getPlugins().find((item) => item.id === data.pluginId);
-        if (plugin?.slug === 'obs') {
-          const testResult = await this.obsService.testConnection(data.metadata);
-          if (!testResult.success) {
-            const statusMsg: PluginConnectionStatusMessage = {
-              type: 'PLUGIN_CONNECTION_STATUS',
-              pluginId: data.pluginId,
-              status: 'error',
-              error: testResult.error,
-            };
-            client.send(JSON.stringify(statusMsg));
-            return;
-          }
+        const settings = obsSettings(data.metadata);
+        if (plugin?.slug !== 'obs' || plugin.connectorType !== 'local-websocket' || !settings ||
+            !client.identity.accountId || client.identity.accountId !== this.licenseService.getUserId()) {
+          this.sendPluginConnectionStatus(client, { pluginId: data.pluginId, status: 'error', error: 'Invalid OBS settings.' });
+          return;
         }
-
-        await this.connectorService.setDeviceConnection(data.pluginId, data.metadata);
+        try {
+          const test = await this.obsService.testConnection(settings);
+          if (!test.success || client.readyState !== WebSocket.OPEN ||
+              client.identity.accountId !== this.licenseService.getUserId()) throw new Error();
+          await this.connectorService.setDeviceConnection(data.pluginId, settings);
+          this.obsService.reset();
+        } catch {
+          this.sendPluginConnectionStatus(client, { pluginId: data.pluginId, status: 'error',
+            error: 'Could not connect or save securely. Check OBS and desktop key storage.' });
+          return;
+        }
         const statusMsg: PluginConnectionStatusMessage = {
           type: 'PLUGIN_CONNECTION_STATUS',
           pluginId: data.pluginId,
@@ -608,24 +621,14 @@ export class WsGateway implements OnGatewayConnection {
       }
 
       if (data.type === 'SEARCH_APPS') {
-        const startedAt = Date.now();
-        console.log(`[Agent] SEARCH_APPS "${data.query}"`);
         const results = await this.appSearch.searchApps(data.query);
-        const names = results.slice(0, 5).map((r) => r.name).join(', ');
-        console.log(
-          `[Agent] SEARCH_APPS_RESULT "${data.query}": ${results.length} result(s)` +
-            (names ? ` [${names}]` : '') +
-            ` in ${Date.now() - startedAt}ms`,
-        );
         const response: SearchAppsResultMessage = { type: 'SEARCH_APPS_RESULT', results };
         client.send(JSON.stringify(response));
         return;
       }
 
       if (data.type === 'VALIDATE_PATH') {
-        console.log(`[Agent] VALIDATE_PATH "${data.exePath}"`);
         const outcome = await this.appSearch.validatePath(data.exePath);
-        console.log(`[Agent] VALIDATE_PATH_RESULT "${data.exePath}": ${outcome.valid ? 'valid' : outcome.error}`);
         const response: ValidatePathResultMessage = { type: 'VALIDATE_PATH_RESULT', ...outcome };
         client.send(JSON.stringify(response));
         return;
@@ -664,20 +667,20 @@ export class WsGateway implements OnGatewayConnection {
             if (data.button === 'left') this.dragOwner = data.action === 'down' ? client : undefined;
           } else await this.mouseService.scrollMouse(data.dx, data.dy);
         } catch (error) {
-          console.warn('[agent] Mouse input failed', error);
+          console.warn('[agent] Mouse input failed');
         }
         return;
       }
 
       if (data.type === 'CONTEXT_PERMISSION_RESPONSE') {
         const d = data as ContextPermissionResponseMessage;
-        this.consentRequestService.handleResponse(d.requestId, d.granted, d.scope);
+        this.consentRequestService.handleResponse(client, d.requestId, d.granted, d.scope);
         return;
       }
 
       if (data.type === 'USER_CONTEXT_RESPONSE') {
         const d = data as UserContextResponseMessage;
-        this.userContextRequestService.handleResponse(d.requestId, d.canceled, d.text);
+        this.userContextRequestService.handleResponse(client, d.requestId, d.canceled, d.text);
         return;
       }
 
@@ -692,7 +695,6 @@ export class WsGateway implements OnGatewayConnection {
 
       if (data.type !== 'BUTTON_TAP') return;
 
-      console.log(`[Agent] BUTTON_TAP ${data.buttonId} (${data.action.kind})`);
       const result = await this.commandService.execute(data.action, client, data.buttonId);
 
       if (result.quotaExceeded) {
@@ -703,7 +705,7 @@ export class WsGateway implements OnGatewayConnection {
       }
 
       if (!result.success) {
-        console.error(`[Agent] Action failed: ${result.error}`);
+        console.error('[Agent] Action failed');
       }
 
       const response: ActionResultMessage = {

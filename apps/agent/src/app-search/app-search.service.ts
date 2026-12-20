@@ -54,7 +54,7 @@ ${script}
         console.log(`[AppSearch] ${source}: ${sourceResults.length} result(s)`);
         results.push(...sourceResults);
       } catch (err) {
-        console.warn(`[AppSearch] ${source} failed: ${this.formatError(err)}`);
+        console.warn(`[AppSearch] ${source} failed`);
       }
     }
 
@@ -64,7 +64,7 @@ ${script}
         console.log(`[AppSearch] filesystem: ${fallbackResults.length} fallback result(s)`);
         results.push(...fallbackResults);
       } catch (err) {
-        console.warn(`[AppSearch] filesystem failed: ${this.formatError(err)}`);
+        console.warn(`[AppSearch] filesystem failed`);
       }
     }
 
@@ -443,10 +443,6 @@ $bmp.Save($ms, [System.Drawing.Imaging.ImageFormat]::Png)
     if (parent && !/^(live|win64|x64|bin|binaries)$/i.test(parent)) return parent;
 
     return base.replace(/[-_]+/g, ' ');
-  }
-
-  private formatError(err: unknown): string {
-    return err instanceof Error ? err.message : String(err);
   }
 
   private processNameForTarget(target?: string): string | undefined {

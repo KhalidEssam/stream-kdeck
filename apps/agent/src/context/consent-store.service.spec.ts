@@ -22,41 +22,44 @@ describe('ConsentStoreService', () => {
     fs.rmSync(dir, { recursive: true, force: true });
   });
 
-  it('starts with no grants', () => {
+  const permission = {
+    accountId: 'one', phoneId: 'phone', sessionId: 'socket', packId: 'pack',
+    toolId: 'summarize', providerId: 'clipboard', purposeHash: 'purpose',
+  };
+
+  it('does not cache a one-time decision', () => {
+    service.grant(permission, 'once');
+    expect(service.isGranted(permission)).toBe(false);
     expect(service.getAll()).toHaveLength(0);
-    expect(service.isGranted('git-pack', 'project_files')).toBe(false);
   });
 
-  it('grant() registers a scope', () => {
-    service.grant('git-pack', 'project_files', 'session');
-    expect(service.isGranted('git-pack', 'project_files')).toBe(true);
+  it('ends a session on disconnect without affecting another connection', () => {
+    const second = { ...permission, sessionId: 'other' };
+    service.grant(permission, 'session');
+    service.grant(second, 'session');
+    service.clearSession(permission.sessionId);
+    expect(service.isGranted(permission)).toBe(false);
+    expect(service.isGranted(second)).toBe(true);
+    expect(new ConsentStoreService(dir).isGranted(second)).toBe(false);
   });
 
-  it('revoke() removes a grant', () => {
-    service.grant('git-pack', 'project_files', 'session');
-    service.revoke('git-pack', 'project_files');
-    expect(service.isGranted('git-pack', 'project_files')).toBe(false);
-  });
+  it.each(['accountId', 'phoneId', 'packId', 'toolId', 'providerId', 'purposeHash'])(
+    'does not share grants across a changed %s', field => {
+      service.grant(permission, 'permanent');
+      expect(service.isGranted({ ...permission, [field]: 'different' })).toBe(false);
+    },
+  );
 
-  it('clearSession() removes session and once grants but keeps permanent', () => {
-    service.grant('p1', 'clipboard', 'once');
-    service.grant('p2', 'active_window', 'session');
-    service.grant('p3', 'project_files', 'permanent');
-    service.clearSession();
-    expect(service.isGranted('p1', 'clipboard')).toBe(false);
-    expect(service.isGranted('p2', 'active_window')).toBe(false);
-    expect(service.isGranted('p3', 'project_files')).toBe(true);
-  });
-
-  it('permanent grants survive a reload from disk', () => {
-    service.grant('git-pack', 'project_files', 'permanent');
+  it('reuses permanent grants after reconnect until revoked', () => {
+    service.grant(permission, 'permanent');
     const reloaded = new ConsentStoreService(dir);
-    expect(reloaded.isGranted('git-pack', 'project_files')).toBe(true);
+    expect(reloaded.isGranted({ ...permission, sessionId: 'other' })).toBe(true);
+    reloaded.revokeAll();
+    expect(new ConsentStoreService(dir).isGranted(permission)).toBe(false);
   });
 
-  it('session grants are not persisted across reloads', () => {
-    service.grant('git-pack', 'project_files', 'session');
-    const reloaded = new ConsentStoreService(dir);
-    expect(reloaded.isGranted('git-pack', 'project_files')).toBe(false);
+  it('ignores legacy grants missing identity and purpose', () => {
+    fs.writeFileSync(path.join(dir, 'context-consent.json'), JSON.stringify([{ ...permission, scope: 'permanent' }]));
+    expect(new ConsentStoreService(dir).getAll()).toEqual([]);
   });
 });

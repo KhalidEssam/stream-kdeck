@@ -33,6 +33,7 @@ import { IntegrationsModule } from '../integrations/integrations.module';
     UserContextRequestService,
   ],
   exports: [
+    ConsentStoreService,
     ContextRegistryService,
     ConsentRequestService,
     ContextAssemblerService,

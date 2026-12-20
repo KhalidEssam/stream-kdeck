@@ -29,7 +29,7 @@ describe('CommandService', () => {
   let mockIntegrationRouter: { dispatch: jest.Mock };
   let mockPluginCatalog: { getPlugins: jest.Mock };
   let mockCloudClient: { execute: jest.Mock };
-  let mockAssembler: { assemble: jest.Mock };
+  let mockAssembler: { prepare: jest.Mock };
   let mockUserContextRequest: { capture: jest.Mock };
 
   beforeEach(async () => {
@@ -50,7 +50,9 @@ describe('CommandService', () => {
     mockIntegrationRouter = { dispatch: jest.fn().mockResolvedValue({ success: true }) };
     mockPluginCatalog = { getPlugins: jest.fn().mockReturnValue([]) };
     mockCloudClient = { execute: jest.fn().mockResolvedValue({ success: true }) };
-    mockAssembler = { assemble: jest.fn().mockResolvedValue('') };
+    mockAssembler = { prepare: jest.fn().mockImplementation((...args) => ({
+      prompt: args[6].prompt, context: 'some text', assertCurrent: jest.fn(),
+    })) };
     mockUserContextRequest = { capture: jest.fn().mockResolvedValue({ text: 'intent', modality: 'text' }) };
 
     const moduleRef = await Test.createTestingModule({
@@ -101,8 +103,29 @@ describe('CommandService', () => {
       outputMode: 'clipboard',
     }, client);
     expect(result.success).toBe(true);
-    expect(mockAiRouter.call).toHaveBeenCalledWith('Summarize this', 'original text');
+    expect(mockAssembler.prepare.mock.calls[0][0]).toEqual([
+      expect.objectContaining({ provider: 'clipboard', required: true }),
+    ]);
+    expect(mockAiRouter.call).toHaveBeenCalledWith('Summarize this', 'some text', expect.any(Function));
+    expect(history.getAll()).toEqual([]);
     expect(await clipboardService.read()).toBe('AI result text');
+  });
+
+  it('blocks denied AI in a legacy workflow without reading directly, charging or stopping local controls', async () => {
+    const directRead = jest.spyOn(clipboardService, 'read');
+    mockAssembler.prepare.mockRejectedValue(new ContextAssemblyError('Denied'));
+    const action = { kind: 'AI_CLIPBOARD', prompt: 'synthetic-private', outputMode: 'viewer' };
+    const result = await commandService.execute({
+      kind: 'WORKFLOW', stopOnError: true,
+      steps: [{ id: 'step', label: 'legacy', delayBefore: 0, action: action as never }],
+    }, client);
+    expect(result.success).toBe(false);
+    expect(mockAssembler.prepare).toHaveBeenCalled();
+    expect(directRead).not.toHaveBeenCalled();
+    expect(mockAiRouter.call).not.toHaveBeenCalled();
+    expect(mockLicenseService.decrementCredit).not.toHaveBeenCalled();
+    expect(history.getAll()).toEqual([]);
+    expect(await commandService.execute({ kind: 'KEYSTROKE', keys: ['a'] }, client)).toEqual({ success: true });
   });
 
   it('executes AI_CLIPBOARD in autopaste mode — writes result to clipboard', async () => {
@@ -265,7 +288,7 @@ describe('CommandService', () => {
         toolId: 'tool-uuid-1',
       }, client);
       expect(result.success).toBe(true);
-      expect(mockAiRouter.call).toHaveBeenCalledWith('Registry prompt', 'some text');
+      expect(mockAiRouter.call).toHaveBeenCalledWith('Registry prompt', 'some text', expect.any(Function));
       expect(result.output).toBe('AI result text');
     });
 
@@ -277,7 +300,7 @@ describe('CommandService', () => {
         prompt: 'Inline prompt',
         outputMode: 'clipboard',
       }, client);
-      expect(mockAiRouter.call).toHaveBeenCalledWith('Inline prompt', 'some text');
+      expect(mockAiRouter.call).toHaveBeenCalledWith('Inline prompt', 'some text', expect.any(Function));
     });
   });
 
@@ -341,7 +364,7 @@ describe('CommandService', () => {
         phase: 0,
         contextRequirements: [{ provider: 'git', required: true, reason: 'needs git' }],
       });
-      mockAssembler.assemble.mockRejectedValue(new ContextAssemblyError('Git required but unavailable: not a git repo'));
+      mockAssembler.prepare.mockRejectedValue(new ContextAssemblyError('Git required but unavailable: not a git repo'));
 
       const result = await commandService.execute(
         { kind: 'AI_CLIPBOARD', prompt: '', outputMode: 'clipboard', toolId: 'tool-1' },
@@ -365,24 +388,28 @@ describe('CommandService', () => {
         phase: 0,
         contextRequirements: [{ provider: 'project_files', required: true, reason: 'needs files' }],
       });
-      mockAssembler.assemble.mockResolvedValue('### Project Files\nREADME: hello world');
+      mockAssembler.prepare.mockResolvedValue({
+        prompt: 'what does this repo do?', context: '### Project Files\nREADME: hello world', assertCurrent: jest.fn(),
+      });
 
       const result = await commandService.execute(
         { kind: 'AI_CLIPBOARD', prompt: '', outputMode: 'viewer', toolId: 'tool-1' },
         client,
       );
 
-      expect(mockAssembler.assemble).toHaveBeenCalledWith(
+      expect(mockAssembler.prepare).toHaveBeenCalledWith(
         [{ provider: 'project_files', required: true, reason: 'needs files' }],
         client,
         'pack-1',
         'tool-1',
         undefined,
         undefined,
+        expect.objectContaining({ prompt: 'what does this repo do?' }),
       );
       expect(mockAiRouter.call).toHaveBeenCalledWith(
         'what does this repo do?',
         '### Project Files\nREADME: hello world',
+        expect.any(Function),
       );
       expect(result.success).toBe(true);
     });

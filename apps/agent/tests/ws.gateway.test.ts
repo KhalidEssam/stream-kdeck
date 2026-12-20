@@ -195,6 +195,7 @@ describe('WsGateway', () => {
           const connected = latestMessage<ConnectedMessage>(messages, 'CONNECTED');
           expect(connected?.type).toBe('CONNECTED');
           expect(connected?.userId).toBe('user-abc');
+          expect(connected?.localObsStorage).toBe(false);
           expect(mockLicenseService.getUserId).toHaveBeenCalled();
 
           const deckConfig = latestMessage<DeckConfigMessage>(messages, 'DECK_CONFIG');

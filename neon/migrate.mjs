@@ -43,6 +43,15 @@ export async function columns(client, table) {
   return JSON.stringify(rows);
 }
 
+// Project at the source so local settings never reach the migration client or its snapshots.
+export function sourceProjection(table) {
+  if (table === 'accounts') return 'id';
+  if (table === 'user_device_connections') {
+    return "user_id, device_id, plugin_id, 'not_configured'::text AS status, NULL::text AS display_name, '{}'::jsonb AS metadata, updated_at";
+  }
+  return '*';
+}
+
 async function copyTable(source, target, table) {
   const accounts = table === 'accounts';
   const from = accounts ? 'auth.users' : 'public.' + table;
@@ -53,7 +62,7 @@ async function copyTable(source, target, table) {
 
   // Keep timestamps, JSON numbers and arrays in Postgres' own representation.
   // Only UUIDs cross the auth boundary. No credentials or sessions are selected.
-  const projection = accounts ? 'id' : '*';
+  const projection = sourceProjection(table);
   await source.query(`DECLARE batch NO SCROLL CURSOR FOR
     SELECT to_jsonb(r)::text AS item FROM (SELECT ${projection} FROM ${from}) r`);
   let count = 0;

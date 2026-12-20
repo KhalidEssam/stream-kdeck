@@ -112,7 +112,7 @@ export class PairingService implements OnModuleInit {
         }
         clearTimeout(timeout);
         channel = session;
-        client = new PairedClient(socket, session);
+        client = new PairedClient(socket, session, { accountId: account, phoneId: phone, sessionId: challenge });
         ready(client);
       } catch {
         socket.close(4003, 'Invalid session');

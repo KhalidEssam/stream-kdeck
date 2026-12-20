@@ -26,7 +26,6 @@ export class TerminalCwdTrackerService implements OnModuleInit {
     if (isVsCodeProcessName(app)) {
       const root = resolveVsCodeWorkspace(title);
       if (root) {
-        console.log('[TerminalCwdTracker] VS Code workspace resolved:', root);
         this.shellRunner.setActiveCwd(root);
         return;
       }
@@ -34,7 +33,6 @@ export class TerminalCwdTrackerService implements OnModuleInit {
 
     const storedVsCodeRoot = resolveVsCodeWorkspace(title);
     if (storedVsCodeRoot && !app && this.shellRunner.getActiveCwd()) {
-      console.log('[TerminalCwdTracker] VS Code storage workspace resolved:', storedVsCodeRoot);
       this.shellRunner.setActiveCwd(storedVsCodeRoot);
       return;
     }

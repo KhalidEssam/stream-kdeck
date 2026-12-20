@@ -46,6 +46,9 @@ export async function activate(body: Record<string, unknown>, ip: string) {
 
 export async function deviceAction(action: string, user: SessionUser, body: Record<string, unknown>) {
   const { sub, deviceId } = user;
+  // Local connector settings must never round-trip through the API, even after OBS is enabled.
+  if (action === 'connect' || action === 'connection') return failure('LOCAL_ONLY', 403);
+  if ('metadata' in body) return failure('INVALID_METADATA');
   if (action === 'session') return Response.json({ claims: claims(user) });
   if (action === 'installed') {
     const rows = await sql`SELECT i.plugin_id FROM kdeck.user_plugin_installs i
@@ -68,23 +71,9 @@ export async function deviceAction(action: string, user: SessionUser, body: Reco
         updated_at=now() RETURNING plugin_id`;
     return result.length ? Response.json({ success: true }) : failure('INVALID_PLUGIN');
   }
-  if (action === 'connection') {
-    const [row] = await sql`SELECT metadata FROM kdeck.user_device_connections
-      WHERE user_id=${sub} AND device_id=${deviceId} AND plugin_id=${plugin} AND status='connected'`;
-    return Response.json(row?.metadata ?? null);
-  }
-  if (action === 'connect' || action === 'disconnect') {
-    const metadata = action === 'connect' ? body.metadata : {};
-    if (
-      !metadata ||
-      typeof metadata !== 'object' ||
-      Array.isArray(metadata) ||
-      JSON.stringify(metadata).length > 32768
-    )
-      return failure('INVALID_METADATA');
-    await sql`INSERT INTO kdeck.user_device_connections (user_id,device_id,plugin_id,status,metadata)
-      VALUES (${sub},${deviceId},${plugin},${action === 'connect' ? 'connected' : 'not_configured'},${metadata})
-      ON CONFLICT (user_id,device_id,plugin_id) DO UPDATE SET status=excluded.status,metadata=excluded.metadata,updated_at=now()`;
+  if (action === 'disconnect') {
+    await sql`UPDATE kdeck.user_device_connections SET status='not_configured',metadata='{}'::jsonb,updated_at=now()
+      WHERE user_id=${sub} AND device_id=${deviceId} AND plugin_id=${plugin}`;
     return Response.json({ success: true });
   }
   return failure('UNKNOWN_ACTION', 404);

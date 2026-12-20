@@ -11,10 +11,15 @@ export class SecureStorageService {
     this.filePath = path.join(app.getPath('userData'), 'agent-secrets.bin');
   }
 
+  isProtected(): boolean {
+    return safeStorage.isEncryptionAvailable() &&
+      (process.platform !== 'linux' || safeStorage.getSelectedStorageBackend() !== 'basic_text');
+  }
+
   set(key: string, value: string): void {
     const all = this.readAll();
     all[key] = safeStorage.encryptString(value).toString('base64');
-    fs.writeFileSync(this.filePath, JSON.stringify(all), 'utf-8');
+    fs.writeFileSync(this.filePath, JSON.stringify(all), { mode: 0o600 });
   }
 
   get(key: string): string | null {
@@ -30,7 +35,7 @@ export class SecureStorageService {
   delete(key: string): void {
     const all = this.readAll();
     delete all[key];
-    fs.writeFileSync(this.filePath, JSON.stringify(all), 'utf-8');
+    fs.writeFileSync(this.filePath, JSON.stringify(all), { mode: 0o600 });
   }
 
   private readAll(): Record<string, string> {

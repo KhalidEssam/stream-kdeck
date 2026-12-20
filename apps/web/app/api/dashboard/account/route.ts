@@ -28,7 +28,7 @@ export async function DELETE() {
     clearSessionCookies(response.cookies);
     return response;
   } catch (err) {
-    if (err instanceof Error) console.error('[web] Account delete failed', err);
+    if (err instanceof Error) console.error('[web] Account delete failed');
     return apiAuthErrorResponse(err);
   }
 }

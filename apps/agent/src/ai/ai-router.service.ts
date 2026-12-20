@@ -10,8 +10,9 @@ export class AiQuotaError extends Error {
 export class AiRouterService {
   constructor(private readonly licenseService: LicenseService) {}
 
-  async call(prompt: string, context: string): Promise<string> {
+  async call(prompt: string, context: string, assertCurrent: () => void): Promise<string> {
     const accessToken = await this.licenseService.getAccessToken();
+    assertCurrent();
     if (!accessToken) {
       throw new Error('Not authenticated. Activate your license first.');
     }
@@ -21,7 +22,7 @@ export class AiRouterService {
         return (await agentRequest<{text:string}>('ai',accessToken,{prompt,context})).text;
       } catch (error) {
         if (error instanceof BackendError && error.status === 402) throw new AiQuotaError();
-        throw error;
+        throw new Error('AI provider unavailable');
       }
     }
     const supabaseUrl = process.env.SUPABASE_URL ?? '';
@@ -43,8 +44,7 @@ export class AiRouterService {
     }
 
     if (!response.ok) {
-      const body = await response.json().catch(() => ({})) as { error?: string };
-      throw new Error(body.error ?? `AI proxy error: ${response.status}`);
+      throw new Error(`AI proxy error: ${response.status}`);
     }
 
     const data = await response.json() as { text?: string };

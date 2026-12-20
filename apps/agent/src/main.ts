@@ -1,3 +1,4 @@
+import { ConsentStoreService } from './context/consent-store.service';
 import { app, Tray, Menu, dialog, nativeImage, powerMonitor, screen } from 'electron';
 import { PairingService } from './websocket/pairing.service';
 import { WsGateway } from './websocket/ws.gateway';
@@ -42,6 +43,7 @@ async function startAgent(): Promise<void> {
     openConnectionInfoDialog(port, { pairing, showCode, stopLive: () => live.stop() })
       .catch(() => dialog.showErrorBox('KDeck', 'Could not open the pairing window. Restart KDeck Agent.'));
 
+  const consentStore = nestApp.get(ConsentStoreService);
   const licenseService   = nestApp.get(LicenseService);
   const activationDialog = nestApp.get(ActivationDialogService);
   const updateHandle = configureAgentAutoUpdates();
@@ -52,6 +54,22 @@ async function startAgent(): Promise<void> {
       { label: `KDeck Agent v${app.getVersion()}`, enabled: false },
       { label: 'Pair a phone…', enabled: pairing.available, click: () => void showConnection(true) },
       { label: 'Show address…', click: () => void showConnection(false) },
+      { label: 'Review AI permissions…', click: async () => {
+        const grants = consentStore.getAll().filter(p => p.accountId === licenseService.getUserId());
+        const detail = grants.map(p => [
+          'Phone …' + p.phoneId.slice(-6), p.providerId, p.packId, p.toolId, p.scope,
+        ].join(' · ')).join('\n');
+        const result = await dialog.showMessageBox({
+          message: 'AI read permissions on this desktop',
+          detail: (detail || 'No saved permissions for this account.') +
+            '\n\nEvery cloud send needs separate approval. Revoking clears all phones and cancels pending requests.',
+          buttons: ['Close', 'Revoke all'], cancelId: 0, defaultId: 0,
+        });
+        if (result.response === 1) {
+          try { gateway.revokePermissions(); }
+          catch { dialog.showErrorBox('KDeck', 'Could not remove saved permissions from disk. Check data folder access.'); }
+        }
+      } },
       { label: 'Forget all phones…', click: async () => {
         const result = await dialog.showMessageBox({
           message: 'Disconnect all phones and require a new pairing code?',
@@ -114,8 +132,8 @@ async function startAgent(): Promise<void> {
   }
 }
 
-function reportStartupFailure(error: unknown): void {
-  const detail = formatError(error);
+function reportStartupFailure(): void {
+  const detail = 'KDeck could not start. Check desktop permissions and restart the agent.';
   let message = detail;
   try {
     const logPath = path.join(app.getPath('userData'), 'startup-error.log');
@@ -128,13 +146,6 @@ function reportStartupFailure(error: unknown): void {
 
   dialog.showErrorBox('KDeck Agent failed to start', message);
   app.quit();
-}
-
-function formatError(error: unknown): string {
-  if (error instanceof Error) {
-    return error.stack || error.message;
-  }
-  return String(error);
 }
 
 app.on('window-all-closed', () => { /* tray-only - stay alive */ });

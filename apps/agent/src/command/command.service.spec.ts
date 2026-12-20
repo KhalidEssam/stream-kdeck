@@ -46,7 +46,7 @@ function makeService(overrides: {
   const shellRunner = { run: jest.fn() };
   const runHistory = { push: jest.fn() };
   const assembler = {
-    assemble: jest.fn().mockResolvedValue(overrides.assembleResult ?? '### Clipboard\ncontext'),
+    prepare: jest.fn().mockResolvedValue({ prompt: 'Explain this mechanic.', context: overrides.assembleResult ?? 'context', assertCurrent: jest.fn() }),
   } as unknown as ContextAssemblerService;
   const userContextRequest = {
     capture: jest.fn().mockImplementation(() => {
@@ -101,9 +101,9 @@ describe('CommandService - AI_CLIPBOARD + user_input', () => {
       client,
       expect.objectContaining({ toolId: 'tool-1', required: true }),
     );
-    expect(assembler.assemble).toHaveBeenCalled();
+    expect(assembler.prepare).toHaveBeenCalled();
     const captureOrder = (userContextRequest.capture as jest.Mock).mock.invocationCallOrder[0];
-    const assembleOrder = (assembler.assemble as jest.Mock).mock.invocationCallOrder[0];
+    const assembleOrder = (assembler.prepare as jest.Mock).mock.invocationCallOrder[0];
     expect(captureOrder).toBeLessThan(assembleOrder);
   });
 
@@ -112,7 +112,7 @@ describe('CommandService - AI_CLIPBOARD + user_input', () => {
 
     await service.execute(action, client);
 
-    const [requirements] = (assembler.assemble as jest.Mock).mock.calls[0] as [any[], ...any[]];
+    const [requirements] = (assembler.prepare as jest.Mock).mock.calls[0] as [any[], ...any[]];
     expect(requirements.every((req: any) => req.provider !== 'user_input')).toBe(true);
   });
 
@@ -121,13 +121,14 @@ describe('CommandService - AI_CLIPBOARD + user_input', () => {
 
     await service.execute(action, client);
 
-    expect(assembler.assemble).toHaveBeenCalledWith(
+    expect(assembler.prepare).toHaveBeenCalledWith(
       expect.any(Array),
       client,
       'pack-gamer',
       'tool-1',
       'What does Killjoy Alarmbot do?',
       'gamer',
+      expect.objectContaining({ label: 'Explain Mechanic' }),
     );
   });
 

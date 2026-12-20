@@ -67,6 +67,7 @@ export class CommandService {
     }
     const start = Date.now();
     const result = await this.executeAction(action, client, buttonId);
+    if (['AI_CLIPBOARD', 'WORKFLOW', 'CLIPBOARD_WRITE', 'INTEGRATION_ACTION'].includes(action.kind)) return result;
     this.runHistory.push({
       id: randomUUID(),
       timestamp: new Date().toISOString(),
@@ -97,68 +98,32 @@ export class CommandService {
             return { success: false, quotaExceeded: true };
           }
 
-          let prompt = action.prompt;
-          let outputMode = action.outputMode;
-          let context = '';
-
-          if (action.toolId) {
-            const tool = this.packRegistry.getById(action.toolId);
-            if (!tool) {
-              return { success: false, error: 'Pack tool not found — re-add the tile from the AI Tools tab' };
-            }
-            if (tool.kind === 'ai') {
-              prompt = tool.prompt;
-              outputMode = tool.outputMode;
-
-              let userIntent: string | undefined;
-              const userInputReq = tool.contextRequirements?.find((req) => (
-                req.provider === 'user_input' && req.required
-              ));
-              if (userInputReq) {
-                try {
-                  const captured = await this.userContextRequest.capture(client, {
-                    toolId: tool.id,
-                    packId: tool.packId,
-                    title: tool.label,
-                    prompt: userInputReq.reason,
-                    required: true,
-                    captureMode: userInputReq.captureMode ?? 'speech_or_text',
-                  });
-                  userIntent = captured.text;
-                } catch (err) {
-                  if (err instanceof UserContextCanceledError) return { success: false, error: 'Canceled' };
-                  throw err;
-                }
-              }
-
-              const inferredRequirements = tool.contextRequirements?.filter((req) => req.provider !== 'user_input') ?? [];
-              const packSlug = this.packRegistry.getPacks().find((pack) => pack.id === tool.packId)?.slug;
-
-              if (inferredRequirements.length || userIntent) {
-                try {
-                  context = await this.assembler.assemble(
-                    inferredRequirements,
-                    client,
-                    tool.packId,
-                    tool.id,
-                    userIntent,
-                    packSlug,
-                  );
-                } catch (err) {
-                  if (err instanceof ContextAssemblyError) return { success: false, error: err.message };
-                  throw err;
-                }
-              } else {
-                context = await this.clipboard.read();
-              }
-            } else {
-              context = await this.clipboard.read();
-            }
-          } else {
-            context = await this.clipboard.read();
+          const tool = action.toolId ? this.packRegistry.getById(action.toolId) : undefined;
+          if (action.toolId && tool?.kind !== 'ai') {
+            return { success: false, error: 'Pack tool not found — re-add the tile from the AI Tools tab' };
           }
-
-          const result = await this.aiRouter.call(prompt, context);
+          const ai = tool?.kind === 'ai' ? tool : undefined;
+          const outputMode = ai?.outputMode ?? action.outputMode;
+          const packId = ai?.packId ?? 'custom';
+          const toolId = ai?.id ?? action.toolId ?? 'clipboard';
+          const label = ai?.label ?? 'Custom clipboard task';
+          const userInput = ai?.contextRequirements?.find(req => req.provider === 'user_input' && req.required);
+          const userIntent = userInput ? (await this.userContextRequest.capture(client, {
+            packId, toolId, title: label, required: true,
+            prompt: userInput.reason + ' You can review before sending to KDeck cloud and Google Gemini.',
+            captureMode: userInput.captureMode ?? 'speech_or_text',
+          })).text : undefined;
+          const requirements = ai?.contextRequirements?.filter(req => req.provider !== 'user_input') ?? [];
+          if (!ai?.contextRequirements?.length) {
+            requirements.push({ provider: 'clipboard', required: true, reason: 'Apply the instruction to copied text.' });
+          }
+          const packSlug = ai && this.packRegistry.getPacks().find(pack => pack.id === packId)?.slug;
+          const { prompt, context, assertCurrent } = await this.assembler.prepare(
+            requirements, client, packId, toolId, userIntent, packSlug,
+            { label, prompt: ai?.prompt ?? action.prompt, outputMode },
+          );
+          const result = await this.aiRouter.call(prompt, context, assertCurrent);
+          assertCurrent();
           this.licenseService.decrementCredit();
           if (outputMode === 'viewer') {
             return { success: true, output: result };
@@ -245,7 +210,10 @@ export class CommandService {
         }
       }
     } catch (err: unknown) {
+      if (err instanceof UserContextCanceledError) return { success: false, error: 'Canceled' };
+      if (err instanceof ContextAssemblyError) return { success: false, error: err.message };
       if (err instanceof AiQuotaError) return { success: false, quotaExceeded: true };
+      if (action.kind === 'AI_CLIPBOARD') return { success: false, error: 'AI request failed' };
       return { success: false, error: err instanceof Error ? err.message : String(err) };
     }
   }
@@ -268,10 +236,7 @@ export class CommandService {
       try {
         await this.keystroke.execute([loop.key]);
       } catch (err) {
-        console.error(
-          `[CommandService] stopping spam key "${loop.key}":`,
-          err instanceof Error ? err.message : String(err),
-        );
+        console.error('[CommandService] Stopped repeating key');
         this.stopSpam(loopId);
         return;
       }

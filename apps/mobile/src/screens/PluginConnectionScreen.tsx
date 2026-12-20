@@ -1,3 +1,4 @@
+import { releaseFeatures } from '../../../../packages/shared/src/release-policy';
 import { ink } from '../theme';
 import React, { useEffect, useRef, useState } from 'react';
 import {
@@ -79,11 +80,12 @@ export function PluginConnectionScreen({ plugin, wsService, onDismiss }: Props) 
   }, [plugin, wsService]);
 
   useEffect(() => {
+    setPassword('');
     if (plugin) {
       setStatus('idle');
       setErrorMsg('');
       setConnectedName('');
-      if (plugin.connectorType === 'oauth2') {
+      if (plugin.connectorType === 'oauth2' || (releaseFeatures.obs && plugin.slug === 'obs')) {
         wsService?.sendGetPluginConnectionStatus(plugin.id);
       }
     }
@@ -91,17 +93,22 @@ export function PluginConnectionScreen({ plugin, wsService, onDismiss }: Props) 
       pendingOAuth.current = null;
       stopStatusPolling();
     };
-  }, [plugin]);
+  }, [plugin, wsService]);
 
   const handleSave = () => {
-    if (!wsService || !plugin) return;
+    if (!wsService || !releaseFeatures.obs || plugin?.slug !== 'obs') return;
+    setPassword('');
     setStatus('saving');
     setErrorMsg('');
-    wsService.sendSetPluginConnection(plugin.id, {
+    const sent = wsService.sendSetPluginConnection(plugin.id, {
       host: host.trim() || 'localhost',
-      port: Number.parseInt(port, 10) || 4455,
+      port: Number(port || '4455'),
       password,
     });
+    if (!sent) {
+      setStatus('error');
+      setErrorMsg('Reconnect to an updated KDeck Agent that supports local OBS storage.');
+    }
   };
 
   const handleOAuthConnect = () => {
@@ -188,7 +195,7 @@ export function PluginConnectionScreen({ plugin, wsService, onDismiss }: Props) 
               </TouchableOpacity>
             ) : null}
           </View>
-        ) : plugin.connectorType === 'local-websocket' ? (
+        ) : releaseFeatures.obs && plugin.slug === 'obs' && plugin.connectorType === 'local-websocket' ? (
           <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.keyboard}>
             <View style={styles.form}>
               <Text style={styles.label}>Host</Text>
@@ -220,6 +227,10 @@ export function PluginConnectionScreen({ plugin, wsService, onDismiss }: Props) 
                 placeholder="Optional"
                 placeholderTextColor={ink.muted}
                 secureTextEntry
+                autoComplete="off"
+                importantForAutofill="noExcludeDescendants"
+                textContentType="none"
+                autoCorrect={false}
                 autoCapitalize="none"
               />
 
@@ -238,10 +249,15 @@ export function PluginConnectionScreen({ plugin, wsService, onDismiss }: Props) 
                   <Text style={styles.saveBtnText}>Save and Connect</Text>
                 )}
               </TouchableOpacity>
+              {status === 'success' && (
+                <TouchableOpacity style={styles.secondaryBtn} onPress={handleDisconnect}>
+                  <Text style={styles.secondaryBtnText}>Disconnect and remove saved password</Text>
+                </TouchableOpacity>
+              )}
             </View>
 
             <Text style={styles.hint}>
-              Enter the WebSocket host, port, and optional password for {plugin.name}.
+              Your paired desktop uses these settings to connect to OBS. It saves them in encrypted local storage. KDeck does not upload the password to the cloud.
             </Text>
           </KeyboardAvoidingView>
         ) : (

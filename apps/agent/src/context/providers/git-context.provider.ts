@@ -35,7 +35,6 @@ export class GitContextProvider implements ContextProvider {
 
   async probe(_request: ContextRequest): Promise<ContextProbe> {
     const cwd = await this.resolveCwd();
-    console.log('[GitContextProvider] probe() cwd:', cwd);
     const check = await this.shellRunner.run({ command: 'git status', cwd, timeoutMs: 3_000 });
     return {
       available: check.success,
@@ -55,17 +54,11 @@ export class GitContextProvider implements ContextProvider {
 
   async read(_request: ContextRequest): Promise<ContextPayload> {
     const cwd = await this.resolveCwd();
-    console.log('[GitContextProvider] read() cwd:', cwd);
 
     const [statusResult, logResult] = await Promise.all([
       this.shellRunner.run({ command: 'git status', cwd, timeoutMs: 5_000 }),
       this.shellRunner.run({ command: 'git log --oneline -20', cwd, timeoutMs: 5_000 }),
     ]);
-
-    console.log('[GitContextProvider] git status success:', statusResult.success, '| stderr:', statusResult.stderr);
-    console.log('[GitContextProvider] git status stdout:\n', statusResult.stdout);
-    console.log('[GitContextProvider] git log success:', logResult.success, '| stderr:', logResult.stderr);
-    console.log('[GitContextProvider] git log stdout:\n', logResult.stdout);
 
     const sections: string[] = [];
     if (statusResult.success) sections.push(`--- git status ---\n${statusResult.stdout}`);

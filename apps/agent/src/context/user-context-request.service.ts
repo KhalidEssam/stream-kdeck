@@ -43,15 +43,15 @@ export class UserContextRequestService {
   private readonly pending = new Map<string, PendingEntry>();
   private readonly pendingByClient = new Map<AgentClient, Map<string, string>>();
 
-  handleResponse(requestId: string, canceled: boolean, text?: string): void {
+  handleResponse(client: AgentClient, requestId: string, canceled: boolean, text?: string): void {
     const entry = this.pending.get(requestId);
-    if (!entry) return;
+    if (!entry || entry.client !== client) return;
 
     this.pending.delete(requestId);
     this.clearClientTool(entry.client, entry.toolId);
     clearTimeout(entry.timer);
 
-    if (canceled || !text?.trim()) {
+    if (canceled !== false || typeof text !== 'string' || !text.trim()) {
       entry.reject(new UserContextCanceledError());
       return;
     }

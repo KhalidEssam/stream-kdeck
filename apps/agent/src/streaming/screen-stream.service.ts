@@ -78,9 +78,9 @@ export class ScreenStreamService implements OnModuleDestroy {
     if (msg.type === 'LIVE_POINTER' && s.state === 'connected') {
       try {
         this.pointer(s, msg);
-      } catch (error) {
+      } catch {
         this.releasePointer(s);
-        console.warn('[agent] Direct touch failed', error);
+        console.warn('[agent] Direct touch failed');
       }
       return;
     }
@@ -98,7 +98,7 @@ export class ScreenStreamService implements OnModuleDestroy {
   private releasePointer(s: Session) {
     if (!s.dragging) return;
     s.dragging = false;
-    void this.mouse.clickMouse('left', 'up').catch(error => console.warn('[agent] Cannot release direct touch', error));
+    void this.mouse.clickMouse('left', 'up').catch(() => console.warn('[agent] Cannot release direct touch'));
   }
 
   private pointer(s: Session, msg: LivePointer) {
@@ -110,9 +110,9 @@ export class ScreenStreamService implements OnModuleDestroy {
     if (!this.mouse.moveToPreviewPoint(s.displayId, msg.x, msg.y) || msg.action === 'move') return;
     s.dragging = msg.action === 'down';
     void this.mouse.clickMouse(msg.action === 'right' ? 'right' : 'left', s.dragging ? 'down' : 'click')
-      .catch(error => {
+      .catch(() => {
         this.releasePointer(s);
-        console.warn('[agent] Direct touch click failed', error);
+        console.warn('[agent] Direct touch click failed');
       });
   }
 
@@ -161,7 +161,7 @@ export class ScreenStreamService implements OnModuleDestroy {
           try {
             this.mouse.moveToDisplay(displayId);
           } catch (error) {
-            console.warn('[agent] Could not move the cursor to the shared display', error);
+            console.warn('[agent] Could not move the cursor to the shared display');
           }
         }
       } else fail();

@@ -34,7 +34,7 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.redirect(`${siteUrl}${statusPath}`);
   } catch (err) {
-    console.error('[web] Paymob return provisioning failed', err);
+    console.error('[web] Paymob return provisioning failed');
     return NextResponse.redirect(`${siteUrl}/checkout/failure?reason=provisioning_failed`);
   }
 }

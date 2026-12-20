@@ -67,6 +67,6 @@ async function tryRevokeToken(slug: string, accessToken: string): Promise<void> 
       body,
     });
   } catch (err) {
-    console.warn('[web] Provider token revoke failed during disconnect', err);
+    console.warn('[web] Provider token revoke failed during disconnect');
   }
 }

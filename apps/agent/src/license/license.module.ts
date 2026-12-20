@@ -11,6 +11,6 @@ import { ActivationDialogService } from './activation-dialog.service';
     LicenseService,
     ActivationDialogService,
   ],
-  exports: [LicenseService, ActivationDialogService, DeviceFingerprintService],
+  exports: [SecureStorageService, LicenseService, ActivationDialogService, DeviceFingerprintService],
 })
 export class LicenseModule {}

@@ -21,7 +21,7 @@ export async function POST() {
 
     return Response.json({ ok: true });
   } catch (err) {
-    if (err instanceof Error) console.error('[web] Resend license key failed', err);
+    if (err instanceof Error) console.error('[web] Resend license key failed');
     return apiAuthErrorResponse(err);
   }
 }

@@ -271,7 +271,7 @@ export class AppRegistryService extends EventEmitter implements OnModuleInit {
       fs.mkdirSync(path.dirname(this.configPath), { recursive: true });
       fs.writeFileSync(this.configPath, JSON.stringify(this.config, null, 2), 'utf-8');
     } catch (e) {
-      console.warn('[AppRegistry] persist failed:', e);
+      console.warn('[AppRegistry] persist failed');
     }
   }
 

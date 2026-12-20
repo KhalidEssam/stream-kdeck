@@ -40,7 +40,7 @@ describe('KDeck API mode', () => {
     expect(service.getUserId()).toBe('account');
     expect(await service.getAccessToken()).toBe('device-token');
     expect(await new PluginInstallService(service).install('plugin')).toEqual({ success: true });
-    expect(await new AiRouterService(service).call('ask', 'context')).toBe('answer');
+    expect(await new AiRouterService(service).call('ask', 'context', jest.fn())).toBe('answer');
     expect(mock.mock.calls.map((call) => call[0])).toEqual(
       ['activate', 'install', 'ai'].map((action) => 'https://example.invalid/api/agent/' + action),
     );

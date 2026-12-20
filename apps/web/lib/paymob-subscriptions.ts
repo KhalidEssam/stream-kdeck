@@ -19,7 +19,6 @@ export async function cancelPaymobSubscription(subscriptionId: string | null | u
   });
 
   if (!response.ok) {
-    const text = await response.text();
-    throw new Error(`Paymob subscription cancel failed (${response.status}): ${text.slice(0, 240)}`);
+    throw new Error(`Paymob subscription cancel failed (${response.status})`);
   }
 }

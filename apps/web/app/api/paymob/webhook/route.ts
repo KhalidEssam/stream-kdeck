@@ -24,10 +24,10 @@ export async function POST(request: NextRequest) {
     const result = await processPaymobTransactionPayload(payload);
     return Response.json({ ok: true, status: result.status });
   } catch (err) {
-    console.error('[web] Paymob webhook provisioning failed', err);
+    console.error('[web] Paymob webhook provisioning failed');
     const message = err instanceof Error ? err.message : 'PROVISIONING_FAILED';
     const status = message === 'INVALID_TRANSACTION' || message === 'MISSING_PROVISIONING_DATA' ? 400 : 500;
-    return Response.json({ error: message }, { status });
+    return Response.json({ error: status === 400 ? message : 'PROVISIONING_FAILED' }, { status });
   }
 }
 

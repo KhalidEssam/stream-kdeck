@@ -68,7 +68,7 @@ export async function getPlatformConfig(): Promise<Record<PlatformConfigKey, str
     }
   } catch (err) {
     if (!(err instanceof ConfigError)) {
-      console.warn('[web] Falling back to local platform config', err);
+      console.warn('[web] Falling back to local platform config');
     }
   }
 
@@ -88,7 +88,7 @@ export async function getPlatformConfigRows(): Promise<PlatformConfigRow[]> {
     }
   } catch (err) {
     if (!(err instanceof ConfigError)) {
-      console.warn('[web] Could not load platform config timestamps', err);
+      console.warn('[web] Could not load platform config timestamps');
     }
   }
 

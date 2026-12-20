@@ -231,6 +231,7 @@ export interface ActionResultMessage {
 
 export interface ConnectedMessage {
   type: 'CONNECTED';
+  localObsStorage?: boolean;
   agentVersion: string;
   platform: 'darwin' | 'win32' | 'linux';
   userId?: string | null;

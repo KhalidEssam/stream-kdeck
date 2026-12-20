@@ -52,14 +52,14 @@ export class PluginInstallService {
           .is('deleted_at', null),
       );
     } catch (err) {
-      console.warn('[PluginInstall] Failed to fetch installs:', this.formatRequestError(err, 'fetch'));
+      console.warn('[PluginInstall] Failed to fetch installs');
       return;
     }
 
     const { data, error } = response;
 
     if (error) {
-      console.warn('[PluginInstall] Failed to fetch installs:', error.message);
+      console.warn('[PluginInstall] Failed to fetch installs');
       return;
     }
 
@@ -85,14 +85,14 @@ export class PluginInstallService {
       );
     } catch (err) {
       const error = this.formatRequestError(err, 'install');
-      console.warn('[PluginInstall] Failed to install:', error);
+      console.warn('[PluginInstall] Failed to install');
       return { success: false, error };
     }
 
     const { error } = response;
 
     if (error) {
-      console.warn('[PluginInstall] Failed to install:', error.message);
+      console.warn('[PluginInstall] Failed to install');
       return { success: false, error: error.message };
     }
 
@@ -119,14 +119,14 @@ export class PluginInstallService {
       );
     } catch (err) {
       const error = this.formatRequestError(err, 'uninstall');
-      console.warn('[PluginInstall] Failed to uninstall:', error);
+      console.warn('[PluginInstall] Failed to uninstall');
       return { success: false, error };
     }
 
     const { error } = response;
 
     if (error) {
-      console.warn('[PluginInstall] Failed to uninstall:', error.message);
+      console.warn('[PluginInstall] Failed to uninstall');
       return { success: false, error: error.message };
     }
 
