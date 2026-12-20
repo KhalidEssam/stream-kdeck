@@ -449,7 +449,7 @@ export class WsGateway implements OnGatewayConnection {
         return;
       }
       if (data.type === 'LIVE_START' || data.type === 'LIVE_STOP' || data.type === 'LIVE_POINTER' ||
-          data.type === 'LIVE_FOLLOW' || data.type === 'LIVE_KEEPALIVE' || data.type === 'LIVE_ANSWER') {
+          data.type === 'LIVE_KEEPALIVE' || data.type === 'LIVE_ANSWER') {
         this.live.handle(client, data);
         return;
       }
