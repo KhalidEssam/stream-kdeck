@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getPluginBySlug, isPluginInstalled } from '@/lib/integrations/catalog';
 import { requireIntegrationApiSession, integrationApiErrorResponse } from '@/lib/integrations/session';
-import { getProvider, getProviderClientId } from '@/lib/integrations/oauth/providers';
+import { revokeGrant } from '@/lib/integrations/oauth/revoke';
 import {
   deleteCloudToken,
   getCloudToken,
@@ -30,7 +30,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
 
     const token = await getCloudToken(session.userId, plugin.id);
     if (token) {
-      await tryRevokeToken(plugin.slug, token.accessToken);
+      await revokeGrant(token);
     }
 
     await deleteCloudToken(session.userId, plugin.id);
@@ -45,28 +45,5 @@ export async function POST(request: NextRequest, context: RouteContext) {
     return NextResponse.json({ ok: true });
   } catch (err) {
     return integrationApiErrorResponse(err);
-  }
-}
-
-async function tryRevokeToken(slug: string, accessToken: string): Promise<void> {
-  try {
-    const provider = getProvider(slug);
-    if (!provider.revokeUrl) return;
-
-    const body = new URLSearchParams({
-      token: accessToken,
-      client_id: getProviderClientId(provider),
-    });
-
-    await fetch(provider.revokeUrl, {
-      method: 'POST',
-      headers: {
-        Accept: 'application/json',
-        'Content-Type': 'application/x-www-form-urlencoded',
-      },
-      body,
-    });
-  } catch (err) {
-    console.warn('[web] Provider token revoke failed during disconnect');
   }
 }

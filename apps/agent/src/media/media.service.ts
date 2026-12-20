@@ -45,6 +45,12 @@ export class MediaService implements OnModuleDestroy {
     this.loadConfig();
   }
 
+  clearProfile(): void {
+    this.config = { pinnedMediaApps: [] };
+    this.prevSnapshot = [];
+    this.persistConfig();
+  }
+
   setBroadcastFn(fn: (sessions: MediaSession[], plt: 'win32' | 'darwin') => void): void {
     this.broadcastFn = fn;
   }

@@ -1,3 +1,4 @@
+import { indexDesktop } from '../lib/pairedDevices';
 import { getPairingCrypto } from './native-features';
 import * as SecureStore from 'expo-secure-store';
 import { Hello, Invite, PairedChannel, hex, isHex, publicKey } from '../../../../packages/shared/src/paired-channel';
@@ -35,11 +36,13 @@ export class PhonePairing {
       const phone = publicKey(secret);
       const prefix = random(16);
       this.channel = new PairedChannel(false, secret, desktop, prefix, hello.challenge);
-      if (!saved) {
-        this.save = () => SecureStore.setItem(key, secret, {
+      this.save = () => {
+        if (currentUserId() !== account) throw new Error('Account changed during pairing');
+        indexDesktop(account, desktop);
+        if (!saved) SecureStore.setItem(key, secret, {
           keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
         });
-      }
+      };
       const proof = this.channel.seal(JSON.stringify({ type: 'AUTH', phone, desktop, account, token: invite?.token }));
       send(JSON.stringify({ phone, prefix, proof }));
       return null;

@@ -1,3 +1,4 @@
+import { AccountHelp } from '../components/AccountHelp';
 import React, { useRef, useState } from 'react';
 import { Linking, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -25,6 +26,7 @@ export function PairPhoneScreen(props: Props) {
       <TouchableOpacity accessibilityRole="button" style={styles.cancel} onPress={props.onCancel}>
         <Text style={styles.action}>Back to desktop search</Text>
       </TouchableOpacity>
+      <AccountHelp />
     </SafeAreaView>
   );
 }
@@ -63,6 +65,7 @@ function PairScanner({ desktop, onPair, onCancel, error, camera }: Props & { cam
       <TouchableOpacity accessibilityRole="button" style={styles.cancel} onPress={onCancel}>
         <Text style={styles.action}>Choose another desktop</Text>
       </TouchableOpacity>
+      <AccountHelp />
     </SafeAreaView>
   );
 }

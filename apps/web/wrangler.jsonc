@@ -1,7 +1,8 @@
 {
   "$schema": "../../node_modules/wrangler/config-schema.json",
   "name": "kdeck-web",
-  "main": ".open-next/worker.js",
+  "main": "worker.mjs",
+  "triggers": { "crons": ["*/5 * * * *"] },
   "compatibility_date": "2026-11-01",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "workers_dev": false,
@@ -11,6 +12,7 @@
   "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "kdeck-web" }],
   "vars": {
     "NEXT_PUBLIC_SITE_URL": "https://kdeck.rwaq.app",
+    "GOOGLE_WEB_CLIENT_ID": "1089764679158-cekma07lbnedghvnjdps29l4dlrcddp4.apps.googleusercontent.com",
     "EMAIL_FROM": "KDeck <kdeck@rwaq-meet.com>",
     "PAYMOB_CURRENCY": "EGP",
     "KDECK_PAYMENTS_PAUSED": "true",

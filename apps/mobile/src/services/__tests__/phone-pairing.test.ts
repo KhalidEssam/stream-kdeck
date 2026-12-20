@@ -9,7 +9,7 @@ jest.mock('expo-crypto', () => ({ getRandomValues: (data: Uint8Array) => require
 jest.mock('../../lib/auth', () => ({ currentUserId: () => 'user-abc' }));
 jest.mock('expo-secure-store', () => {
   const store = new Map();
-  return { getItem: (k: string) => store.get(k), setItem: (k: string, v: string) => store.set(k, v) };
+  return { deleteItemAsync: async (k: string) => store.delete(k), getItem: (k: string) => store.get(k), setItem: (k: string, v: string) => store.set(k, v) };
 });
 
 const secret = randomBytes(32).toString('hex');
@@ -60,4 +60,16 @@ it('persists the phone after desktop proof, renews nonces and rejects replay and
     previousPhone = phone;
     previousRecord = record;
   }
+});
+
+it('removes indexed current-account desktop keys without removing another account', async () => {
+  const { forgetDesktops, indexDesktop } = require('../../lib/pairedDevices');
+  const storage = require('expo-secure-store');
+  for (const account of ['a','b']) {
+    indexDesktop(account,desktop);
+    storage.setItem('kdeck.phone.' + account + '.' + desktop,'synthetic');
+  }
+  await forgetDesktops('a');
+  expect(storage.getItem('kdeck.phone.a.' + desktop)).toBeUndefined();
+  expect(storage.getItem('kdeck.phone.b.' + desktop)).toBe('synthetic');
 });

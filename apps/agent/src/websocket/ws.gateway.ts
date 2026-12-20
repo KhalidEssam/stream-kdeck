@@ -106,14 +106,21 @@ export class WsGateway implements OnGatewayConnection {
     private readonly userContextRequestService: UserContextRequestService,
   ) {
     this.activationDialog.onActivated?.(() => this.broadcastLicenseStatus());
+    this.licenseService.onAccountDeleted?.(() => {
+      this.forgetPhones();
+      this.runHistoryService.clear();
+      this.appRegistry.clearProfile();
+      this.contextProfile.clearProfile();
+      this.mediaService.clearProfile();
+    });
     let account = this.licenseService.getUserId();
     this.licenseService.onClaimsChanged?.(() => {
       const current = this.licenseService.getUserId();
       const switched = account !== null && current !== account;
       account = current;
-      if (switched || !this.licenseService.isLicensed() ||
+      if (switched || !this.licenseService.canControl() ||
           [...this.clients].some(client => client.identity.accountId !== current)) {
-        for (const client of this.clients) client.close();
+        this.stopControls();
         this.obsService.reset();
         try { this.revokePermissions(); }
         catch { console.warn('[Agent] Could not clear saved permissions'); }
@@ -150,10 +157,15 @@ export class WsGateway implements OnGatewayConnection {
     client.send(JSON.stringify(this.deckConfig()));
   }
 
+  private canSendData(client: PairedClient) {
+    return client.readyState === WebSocket.OPEN && this.licenseService.canControl() &&
+      client.identity.accountId === this.licenseService.getUserId();
+  }
+
   private broadcastDeckConfig(): void {
     const payload = JSON.stringify(this.deckConfig());
     this.clients.forEach((client) => {
-      if (client.readyState === WebSocket.OPEN) client.send(payload);
+      if (this.canSendData(client)) client.send(payload);
     });
   }
 
@@ -170,7 +182,7 @@ export class WsGateway implements OnGatewayConnection {
     const claims = this.licenseService.getClaims();
     return {
       type:             'LICENSE_STATUS',
-      licensed:         claims.licensed,
+      licensed:         this.licenseService.canControl(),
       aiPro:            claims.ai_pro,
       creditsRemaining: claims.credits_remaining,
       creditQuota:      claims.credit_quota,
@@ -207,7 +219,7 @@ export class WsGateway implements OnGatewayConnection {
   ): void {
     const payload = JSON.stringify(this.buildContextMsg(processName, profile));
     this.clients.forEach((client) => {
-      if (client.readyState === WebSocket.OPEN) client.send(payload);
+      if (this.canSendData(client)) client.send(payload);
     });
   }
 
@@ -242,7 +254,7 @@ export class WsGateway implements OnGatewayConnection {
     };
     const payload = JSON.stringify(msg);
     this.clients.forEach((client) => {
-      if (client.readyState === WebSocket.OPEN) client.send(payload);
+      if (this.canSendData(client)) client.send(payload);
     });
   }
 
@@ -253,7 +265,7 @@ export class WsGateway implements OnGatewayConnection {
   private broadcastIntegrationState(msg: IntegrationStateMessage): void {
     const payload = JSON.stringify(msg);
     this.clients.forEach((client) => {
-      if (client.readyState === WebSocket.OPEN) client.send(payload);
+      if (this.canSendData(client)) client.send(payload);
     });
   }
 
@@ -261,13 +273,14 @@ export class WsGateway implements OnGatewayConnection {
     const msg: MediaStateMessage = { type: 'MEDIA_STATE', sessions, platform: plt };
     const payload = JSON.stringify(msg);
     this.clients.forEach((client) => {
-      if (client.readyState === WebSocket.OPEN) client.send(payload);
+      if (this.canSendData(client)) client.send(payload);
     });
   }
 
   private sendMediaState(client: PairedClient): void {
     this.mediaService.startPolling();
     void this.mediaService.getSessions().then((sessions) => {
+      if (!this.canSendData(client)) return;
       const msg: MediaStateMessage = {
         type: 'MEDIA_STATE',
         sessions: this.mediaService.buildMediaState(sessions),
@@ -303,10 +316,19 @@ export class WsGateway implements OnGatewayConnection {
     this.consentStore.revokeAll();
   }
 
-  forgetPhones() {
-    this.pairing.forgetAll();
+  enforceOfflineLimit() {
+    if (!this.licenseService.canControl() && this.licenseService.isLicensed()) this.stopControls();
+  }
+
+  private stopControls() {
     this.live.stop();
+    this.commandService.stopAllSpam();
     for (const client of this.clients) client.close();
+  }
+
+  forgetPhones() {
+    this.stopControls();
+    this.pairing.forgetAll();
     this.revokePermissions();
   }
 
@@ -321,20 +343,21 @@ export class WsGateway implements OnGatewayConnection {
       userId:       this.licenseService.getUserId(),
     };
     client.send(JSON.stringify(connected));
-    this.sendDeckConfig(client);
     this.sendLicenseStatus(client);
+    if (!this.licenseService.canControl()) return;
+    this.sendDeckConfig(client);
     this.sendContextShortcuts(client);
     this.sendPackRegistry(client);
     this.sendPluginCatalog(client);
     this.sendInstalledPlugins(client);
     this.sendMediaState(client);
     void this.pluginsReady.then(() => {
-      if (client.readyState !== WebSocket.OPEN) return;
+      if (!this.canSendData(client)) return;
       this.sendPluginCatalog(client);
       this.sendInstalledPlugins(client);
     });
     void this.pluginInstall.fetchInstalled().then(() => {
-      if (client.readyState === WebSocket.OPEN) this.sendInstalledPlugins(client);
+      if (this.canSendData(client)) this.sendInstalledPlugins(client);
     });
 
     console.log('[Agent] Mobile client connected');
@@ -342,7 +365,12 @@ export class WsGateway implements OnGatewayConnection {
 
   private async receive(client: PairedClient, raw: string) {
     try {
+      if (client.identity.accountId !== this.licenseService.getUserId()) return client.close();
       const data = JSON.parse(raw) as MobileMessage | LiveCommand;
+      if (!this.licenseService.canControl() && !['OPEN_ACTIVATION_DIALOG','REVALIDATE_LICENSE','GET_LICENSE_STATUS'].includes(data.type)) {
+        this.sendLicenseStatus(client);
+        return;
+      }
       if (data.type === 'BUTTON_TAP' && !isActionEnabled(data.action)) {
         client.send(JSON.stringify({ type: 'ACTION_RESULT', buttonId: data.buttonId,
           success: false, error: 'This tool is temporarily unavailable.' } satisfies ActionResultMessage));
@@ -358,7 +386,7 @@ export class WsGateway implements OnGatewayConnection {
         return;
       }
       if (data.type === 'LIVE_START' || data.type === 'LIVE_STOP' || data.type === 'LIVE_POINTER' ||
-          data.type === 'LIVE_KEEPALIVE' || data.type === 'LIVE_ANSWER') {
+          data.type === 'LIVE_FOLLOW' || data.type === 'LIVE_KEEPALIVE' || data.type === 'LIVE_ANSWER') {
         this.live.handle(client, data);
         return;
       }

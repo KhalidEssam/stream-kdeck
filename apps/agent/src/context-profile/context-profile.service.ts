@@ -62,6 +62,11 @@ export class ContextProfileService {
     this.load();
   }
 
+  clearProfile(): void {
+    this.data = { profiles: {} };
+    this.persist();
+  }
+
   private load(): void {
     if (!fs.existsSync(this.filePath)) return;
     try {

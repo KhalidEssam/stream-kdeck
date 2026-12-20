@@ -44,8 +44,8 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    "/dashboard/:path*", "/admin/:path*", "/api/paymob/:path*",
-    "/api/auth/purchase-session", "/api/dashboard/cancel-subscription",
+    "/dashboard/:path*", "/admin/:path*", "/api/paymob/create-order",
+    "/api/auth/purchase-session",
   ],
 };
 

@@ -1,3 +1,4 @@
+import { sql } from './db';
 import crypto from 'crypto';
 import { getEnv, getOptionalEnv, getSiteUrl } from './env';
 import { getPlanConfig, PlanId } from './plans';
@@ -16,6 +17,7 @@ interface PaymobIntentionResponse {
 }
 
 export async function createPaymobCheckoutSession(input: {
+  userId: string;
   plan: PlanId;
   email: string;
   /** Pass false when the user already owns a desktop license (upgrade flow). */
@@ -50,10 +52,7 @@ export async function createPaymobCheckoutSession(input: {
     special_reference: reference,
     merchant_order_id: reference,
     notification_url: `${siteUrl}/api/paymob/webhook`,
-    redirection_url:
-      `${siteUrl}/api/paymob/return?reference=${encodeURIComponent(reference)}` +
-      `&plan=${encodeURIComponent(input.plan)}` +
-      `&email=${encodeURIComponent(input.email)}`,
+    redirection_url: siteUrl + '/api/paymob/return',
     extras: {
       plan: input.plan,
       email: input.email,
@@ -108,6 +107,10 @@ export async function createPaymobCheckoutSession(input: {
     throw new Error('Paymob intention response did not include client_secret.');
   }
 
+  const order = String(data?.intention_order_id ?? '');
+  if (!/^\d+$/.test(order)) throw new Error('Paymob order unavailable');
+  await sql`INSERT INTO kdeck.checkout_orders(order_id,user_id,plan,amount_cents,currency)
+    VALUES (${order},${input.userId},${input.plan},${totalAmount},${currency})`;
   return {
     reference,
     clientSecret,

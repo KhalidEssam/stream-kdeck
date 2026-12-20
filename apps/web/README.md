@@ -20,10 +20,12 @@ role, `KDECK_AUTH_SECRET`, `CRON_SECRET`, `RESEND_API_KEY`, `LICENSE_KEY_SECRET`
 `OAUTH_TOKEN_ENCRYPTION_KEY` and the GitHub and Spotify client IDs and secrets.
 The Worker queries Neon over HTTP and sends real mail through Resend.
 
-Public settings live in `wrangler.jsonc`. While `KDECK_PAYMENTS_PAUSED` is
-`true`, the site disables checkout and returns HTTP 503 for Paymob routes,
-purchase sessions and subscription cancellation. Paymob credentials are
-absent. Cloudflare has no scheduled maintenance trigger configured.
+The Phase 1B candidate remains on hold. In this source tree, `KDECK_PAYMENTS_PAUSED=true`
+blocks new purchase sessions and checkout. Cancellation and signed Paymob callbacks
+remain reachable. Supply the server-side Paymob API key and HMAC secret before rollout.
+The [deletion runbook](../../docs/google-play-phase-1b.md) covers migration, secrets,
+support escalation and verification. Deploying this version would register a five-minute
+Cloudflare trigger via `worker.mjs`. Keep it off the staged snapshot.
 
 ## Local setup
 
@@ -48,6 +50,36 @@ and desktop clients activate through `/api/agent/activate`. Imported users
 must verify their email before setting a password. Staff use `/admin/login`
 after password setup. Keep all database and email credentials server-side.
 
+### Sign in with Google
+
+The [KDeck Google Cloud project](https://console.cloud.google.com/auth/clients?project=kdeck-pcstream)
+is in external testing. Google sign-in is for existing, active KDeck users.
+Choose the Gmail or Google Workspace account matching the KDeck email.
+The API verifies the Google signature, issuer, audience, expiry and email.
+Web sign-in also checks a one-time browser nonce. The first successful
+login binds the Google subject to the existing account UUID. Future logins
+must match both. Email remains available for other addresses and password
+setup. Google sessions have no staff privileges.
+
+- For web development use `http://localhost:3000/login`. Register
+  `http://localhost`, `http://localhost:3000` and `https://kdeck.rwaq.app`
+  as JavaScript origins. Set `GOOGLE_WEB_CLIENT_ID` in `apps/web/.env.local`
+  to the public KDeck Web ID in `wrangler.jsonc`. No client secret is needed.
+- For Expo copy the two public Google IDs from the development profile in
+  `apps/mobile/eas.json` to `apps/mobile/.env.local`. Rebuild the native
+  development client for runtime 1.5.0. Expo Go lacks this native module.
+  Use the same public IDs for any separately approved preview or release.
+  The iOS scheme is derived from the iOS ID in `apps/mobile/app.config.js`.
+  The Android client covers the local debug certificate for
+  `com.khalid.kdeck`. Register any different EAS and Google Play signing
+  certificates separately before testing builds signed with them.
+- For existing databases, run `neon/google-signin.sql` once as schema
+  owner. KDeck's staged database already has this change. Fresh databases
+  receive the session scope and grant through `auth.sql` and `runtime.sql`.
+- Run `npm run test:neon --workspace apps/web` with `KDECK_TEST_URL`
+  pointing at disposable local PostgreSQL. Tests use synthetic Google
+  credentials and locally generated signing keys.
+
 ## Payment routes
 
 - `POST /api/paymob/create-order`
@@ -57,7 +89,7 @@ after password setup. Keep all database and email credentials server-side.
 
 - `POST /api/paymob/webhook?hmac=...`
   - Verifies Paymob HMAC-SHA512.
-  - Provisions the KDeck identity.
+  - Requires an active identity and the server-side order binding. Unmatched payments go to support review.
   - Inserts the `licenses` row.
   - Sends the deterministic license key by email.
 
@@ -70,7 +102,7 @@ after password setup. Keep all database and email credentials server-side.
 
 - `POST /api/paymob/subscription-webhook?hmac=...`
   - Verifies Paymob HMAC-SHA512.
-  - Updates existing `subscriptions` rows for renewal/cancel/past-due events.
+  - Checks the current provider state before updating an existing subscription. Cancelled records stay closed.
 
 The webhook derives the same license key for webhook retries using `LICENSE_KEY_SECRET`,
 Paymob order id, email, and plan, while storing only `SHA-256(licenseKey)` in Neon.

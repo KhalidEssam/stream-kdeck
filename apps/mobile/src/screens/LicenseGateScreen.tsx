@@ -1,3 +1,4 @@
+import { AccountHelp } from '../components/AccountHelp';
 import { ink } from '../theme';
 import React from 'react';
 import {
@@ -36,6 +37,7 @@ export function LicenseGateScreen({ onRequestActivation, onSwitchAccount, onChan
           <Text style={styles.secondaryButtonText}>Switch account</Text>
         </TouchableOpacity>
         <Text style={styles.hint}>You can sign in with a code sent to your account email.</Text>
+        <AccountHelp />
       </ScrollView>
     </SafeAreaView>
   );

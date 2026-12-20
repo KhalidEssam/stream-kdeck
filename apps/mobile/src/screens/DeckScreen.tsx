@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState, useRef } from 'react';
 import {
   Animated,
+  AppState,
   BackHandler,
   View,
   Text,
@@ -28,7 +29,8 @@ import {
   PackRegistryMessage,
   MediaSession,
 } from '../types/schema';
-import { currentUserId, restoreUser, signOut } from '../lib/auth';
+import { currentUserId, restoreUser, signOut, invalidateLocalSession, validateCurrentSession } from '../lib/auth';
+import { ClearAccountContext } from '../components/AccountHelp';
 import { ContextStrip, ShortcutMode } from '../components/ContextStrip';
 import { ContextShortcutsMessage, ContextShortcut } from '../types/schema';
 import { ContextShortcutsScreen } from './ContextShortcutsScreen';
@@ -237,6 +239,11 @@ function mergeReorderedTiles(
 }
 
 export function DeckScreen() {
+  const [generation, reset] = useState(0);
+  return <AccountDeck key={generation} reset={() => reset(value => value + 1)} />;
+}
+
+function AccountDeck({ reset }: { reset: () => void }) {
   const [authenticated, setAuthenticated] = useState<boolean | null>(null);
   const [licensed, setLicensed] = useState<boolean | null>(null);
   const [creditsRemaining, setCreditsRemaining] = useState(0);
@@ -305,6 +312,37 @@ export function DeckScreen() {
     menu: menuRef,
     contextStrip: contextStripRef,
   }), []);
+
+  const clearAccount = async () => {
+    retryCancelRef.current?.();
+    wsRef.current?.disconnect();
+    setAuthenticated(false);
+    try {
+      await invalidateLocalSession();
+    } finally { reset(); }
+  };
+
+  useEffect(() => {
+    if (!authenticated) return;
+    let active = true;
+    let checking = false;
+    let verified = Date.now();
+    const verify = async () => {
+      if (!active || checking || !currentUserId()) return;
+      checking = true;
+      try {
+        const valid = await validateCurrentSession();
+        if (!active) return;
+        if (valid) verified = Date.now();
+        else await clearAccount();
+      } catch {
+        if (active && Date.now() - verified >= 15 * 60_000) handleSwitchAccount();
+      } finally { checking = false; }
+    };
+    const interval = setInterval(() => void verify(), 60_000);
+    const subscription = AppState.addEventListener('change', state => { if (state === 'active') void verify(); });
+    return () => { active = false; clearInterval(interval); subscription.remove(); };
+  }, [authenticated]);
 
   useEffect(() => {
     let active = true;
@@ -863,6 +901,9 @@ export function DeckScreen() {
       ? `Tap a tool to run it · ${creditsRemaining} ${creditsRemaining === 1 ? 'credit' : 'credits'} left`
       : 'Tap a key to run it on your desktop.';
 
+  const withAccount = (screen: React.ReactNode) =>
+    <ClearAccountContext.Provider value={clearAccount}>{screen}</ClearAccountContext.Provider>;
+
   if (authenticated === null) {
     return (
       <SafeAreaView style={styles.container}>
@@ -875,21 +916,21 @@ export function DeckScreen() {
   }
 
   if (!authenticated) {
-    return <AuthScreen onAuthenticated={() => setAuthenticated(true)} />;
+    return withAccount(<AuthScreen onAuthenticated={() => setAuthenticated(true)} />);
   }
 
   if (pairing && wsService) {
-    return <PairPhoneScreen {...pairing}
+    return withAccount(<PairPhoneScreen {...pairing}
       onPair={invite => {
         setPairing(null);
         wsService.reconnect(invite);
       }}
       onCancel={chooseAnotherDesktop}
-    />;
+    />);
   }
 
   if (!agentUrl || discoveryError) {
-    return (
+    return withAccount(
       <PairingScreen
         error={discoveryError}
         address={manualIpInput}
@@ -917,11 +958,11 @@ export function DeckScreen() {
   }
 
   if (licensed === false) {
-    return <LicenseGateScreen onRequestActivation={handleRequestActivation}
-      onSwitchAccount={handleSwitchAccount} onChangeAgent={chooseAnotherDesktop} />;
+    return withAccount(<LicenseGateScreen onRequestActivation={handleRequestActivation}
+      onSwitchAccount={handleSwitchAccount} onChangeAgent={chooseAnotherDesktop} />);
   }
 
-  return (
+  return withAccount(
     <SafeAreaView style={styles.container}>
       <StatusBar style="light" />
 

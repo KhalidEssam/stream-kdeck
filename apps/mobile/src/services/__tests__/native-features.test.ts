@@ -1,11 +1,12 @@
 // Simulate an iOS binary without the optional native modules. Every package
 // below would fail during JS evaluation if the app imported it unconditionally.
-jest.mock('react-native', () => ({ NativeModules: {}, StyleSheet: { create: (styles: object) => styles } }));
+jest.mock('react-native', () => ({ NativeModules: {}, Platform: { OS: 'ios' }, StyleSheet: { create: (styles: object) => styles } }));
 jest.mock('expo', () => ({ requireOptionalNativeModule: () => null }));
 jest.mock('react-native-webrtc', () => { throw new Error('NativeEventEmitter missing'); });
 jest.mock('expo-camera', () => { throw new Error('No camera module'); });
 jest.mock('expo-crypto', () => { throw new Error('No crypto module'); });
 jest.mock('expo-secure-store', () => ({}));
+jest.mock('../../lib/webBase', () => ({ webBase: 'https://example.invalid' }));
 jest.mock('../../lib/auth', () => ({}));
 jest.mock('../../components/Brand', () => ({}));
 jest.mock('react-native-safe-area-context', () => ({}));

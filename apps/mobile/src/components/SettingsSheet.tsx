@@ -1,3 +1,4 @@
+import { AccountHelp } from './AccountHelp';
 import { releaseFeatures } from '../../../../packages/shared/src/release-policy';
 import { ink } from '../theme';
 import React, { useState, useEffect, useRef } from 'react';
@@ -235,6 +236,7 @@ export function SettingsSheet({
             <Text style={styles.navRowArrow}>→</Text>
           </TouchableOpacity>
         </View>
+          <AccountHelp />
         </ScrollView>
       </SafeAreaView>
     </Modal>

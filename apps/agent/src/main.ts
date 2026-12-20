@@ -46,6 +46,14 @@ async function startAgent(): Promise<void> {
   const consentStore = nestApp.get(ConsentStoreService);
   const licenseService   = nestApp.get(LicenseService);
   const activationDialog = nestApp.get(ActivationDialogService);
+  const recheck = () => {
+    gateway.enforceOfflineLimit();
+    void licenseService.refreshSession().catch(() => console.warn('[Agent] Account check unavailable'))
+      .finally(() => gateway.enforceOfflineLimit());
+  };
+  const timer = setInterval(recheck, 60_000);
+  powerMonitor.on('resume', recheck);
+  app.on('before-quit', () => clearInterval(timer));
   const updateHandle = configureAgentAutoUpdates();
   updater = updateHandle;
 

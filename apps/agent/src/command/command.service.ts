@@ -158,6 +158,10 @@ export class CommandService {
             if (step.delayBefore > 0) {
               await new Promise<void>(resolve => setTimeout(resolve, step.delayBefore));
             }
+            if (client.identity && (client.readyState !== 1 || !this.licenseService.canControl() ||
+                client.identity.accountId !== this.licenseService.getUserId())) {
+              return { success: false, error: 'Desktop control disconnected' };
+            }
             const result = await this.execute(step.action, client, buttonId);
             if (!result.success && action.stopOnError) {
               return { success: false, error: `Step "${step.label}" failed: ${result.error}` };

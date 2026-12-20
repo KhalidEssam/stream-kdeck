@@ -117,6 +117,7 @@ export async function migrate({ source, target, mode, commit = false }) {
       if (mode === 'copy') counts[table] = await copyTable(source, target, table);
       else counts[table] = Number((await target.query('SELECT count(*) FROM kdeck.' + table)).rows[0].count);
     }
+    await target.query(await sql('./deletion.sql'));
     if (mode === 'copy') await source.query('ROLLBACK');
     await target.query(commit ? 'COMMIT' : 'ROLLBACK');
     return counts;

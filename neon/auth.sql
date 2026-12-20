@@ -12,7 +12,7 @@ CREATE TABLE kdeck.identities (
 CREATE TABLE kdeck.sessions (
   digest text PRIMARY KEY,
   user_id uuid NOT NULL REFERENCES kdeck.identities ON DELETE CASCADE,
-  scope text NOT NULL CHECK (scope IN ('account','staff','device','support')),
+  scope text NOT NULL CHECK (scope IN ('account','google','staff','device','support')),
   license_id uuid REFERENCES kdeck.licenses ON DELETE CASCADE,
   device_id text,
   expires_at timestamptz NOT NULL,

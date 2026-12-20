@@ -1,3 +1,7 @@
+import { deletionRequest } from '../lib/deletion-request';
+import { processDeletion, deletionMaintenance } from '../lib/deletion-worker';
+import { reconcileSubscription } from '../lib/paymob-subscriptions';
+import { processPaymobTransactionPayload } from '../lib/paymob-processing';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -49,7 +53,7 @@ test('Neon server flows', async (t) => {
       await admin.end();
     }
   });
-  for (const file of ['schema.sql', 'auth.sql']) {
+  for (const file of ['schema.sql', 'auth.sql', 'deletion.sql']) {
     await database().query(await readFile(new URL('../../../neon/' + file, import.meta.url), 'utf8'));
   }
   const email = 'test@example.invalid';
@@ -175,8 +179,8 @@ test('Neon server flows', async (t) => {
     process.env.LICENSE_KEY_SECRET = randomUUID();
     const email = 'buyer@example.invalid';
     const buyer = await ensureAccount(email);
-    const order = { email, plan: 'desktop_license' as const, paymobOrderId: 'order-1' };
-    const upgrade = { email, plan: 'ai_pro_yearly' as const, paymobOrderId: 'order-2' };
+    const order = { userId: buyer, email, plan: 'desktop_license' as const, paymobOrderId: 'order-1' };
+    const upgrade = { userId: buyer, email, plan: 'ai_pro_yearly' as const, paymobOrderId: 'order-2' };
     const keys = new Set<string>();
     global.fetch = async (_url, options) => {
       const message = JSON.parse(String(options?.body));
@@ -213,5 +217,196 @@ test('Neon server flows', async (t) => {
       fallbackScopes: ['read'],
     });
     assert.equal((await getCloudToken(id, plugin.id))?.accessToken, 'dummy');
+  });
+  process.env.NEXT_PUBLIC_SITE_URL = 'https://example.invalid';
+  const request = (method: string, body: object, origin = 'https://example.invalid') =>
+    new Request('https://example.invalid/api/dashboard/account', {
+      method, headers: { origin, 'Content-Type':'application/json' }, body:JSON.stringify(body),
+    });
+  async function getCode(email: string) {
+    let code = '';
+    global.fetch = async (_url, options) => {
+      const message = JSON.parse(String(options?.body));
+      assert.equal(message.to, email);
+      code = message.text.match(/\b\d{8}\b/)[0];
+      return Response.json({});
+    };
+    assert.equal((await deletionRequest(request('POST',{ action:'code', email }),null)).status,202);
+    assert.ok(code);
+    return { email, code, confirmed:true };
+  }
+
+  await t.test('signed-out unlicensed account, recent proof, scope, origin, idempotency and retention', async () => {
+    const email = 'abandoned@example.invalid';
+    const sub = await ensureAccount(email);
+    const session = await createSession(sub,'account');
+    const support = await createSession(sub,'support');
+    const credentials = await getCode(email);
+    const confirm = () => deletionRequest(request('DELETE',credentials),null);
+    assert.equal((await deletionRequest(request('DELETE',credentials,'https://other.invalid'),null)).status,403);
+    assert.equal((await deletionRequest(request('DELETE',credentials),await readSession(support.token))).status,403);
+    assert.equal((await deletionRequest(request('DELETE',{...credentials,userId:id}),null)).status,400);
+    assert.equal((await deletionRequest(request('DELETE',{...credentials,confirmed:false}),null)).status,400);
+    await sql`UPDATE kdeck.deletion_codes SET expires_at=now() WHERE user_id=${sub}`;
+    assert.equal((await confirm()).status,401);
+    Object.assign(credentials,await getCode(email));
+    const challenge = await issueChallenge(sub,'link');
+    const first = await confirm();
+    assert.equal(first.status,202);
+    const {receipt} = await first.json();
+    assert.equal((await (await confirm()).json()).receipt,receipt);
+    assert.equal(await readSession(session.token),null);
+    assert.equal(await consumeChallenge('link',challenge),null);
+    assert.equal(await processDeletion(),'complete');
+    const check = () => deletionRequest(request('POST',{action:'status',receipt}),null);
+    assert.equal((await (await check()).json()).complete,true);
+    assert.equal((await sql`SELECT id FROM kdeck.accounts WHERE id=${sub}`).length,0);
+    assert.notEqual(await ensureAccount(email),sub);
+    await sql`UPDATE kdeck.deletions SET completed_at=now()-interval '91 days' WHERE receipt=${receipt}`;
+    await deletionMaintenance();
+    assert.equal((await check()).status,404);
+  });
+
+  await t.test('paid device invalidation, OAuth outage, retry, scoped purge and late payment', async () => {
+    const email='paid@example.invalid';
+    const sub=await ensureAccount(email);
+    await sql`INSERT INTO kdeck.licenses(user_id,key_hash,paymob_order_id) VALUES(${sub},${digest('paid-key')},'777')`;
+    await sql`INSERT INTO kdeck.checkout_orders(order_id,user_id,plan,amount_cents,currency)
+      VALUES('777',${sub},'desktop_license',1900,'EGP')`;
+    const {token}=await (await activate({key:'paid-key',deviceFingerprint:'pc'},'test')).json();
+    const user=(await readSession(token))!;
+    await deviceAction('install',user,{pluginId:plugin.id});
+    await sql`INSERT INTO kdeck.user_device_connections(user_id,device_id,plugin_id,status)
+      VALUES(${sub},'pc',${plugin.id},'connected')`;
+    await sql`INSERT INTO kdeck.user_cloud_connections(user_id,plugin_id,status) VALUES(${sub},${plugin.id},'connected')`;
+    await sql`INSERT INTO kdeck.ai_usage_log(user_id) VALUES(${sub})`;
+    await upsertCloudTokens({userId:sub,pluginId:plugin.id,provider:'twitch',tokenResponse:{access_token:'fake'},fallbackScopes:[]});
+    const credentials=await getCode(email);
+    assert.equal((await deletionRequest(request('DELETE',credentials),user)).status,403);
+    assert.equal((await deletionRequest(request('DELETE',credentials),null)).status,202);
+    const revoked = await agentPost(new Request('https://example.invalid/api/agent/session',{
+      method:'POST',headers:{authorization:'Bearer '+token},body:'{}',
+    }),{params:Promise.resolve({action:'session'})});
+    assert.equal(revoked.status,410);
+    assert.equal(await readSession(token),null);
+    process.env.TWITCH_CLIENT_ID='test';
+    global.fetch=async()=>new Response('',{status:503});
+    assert.equal(await processDeletion(),'connections');
+    assert.ok(await getCloudToken(sub,plugin.id));
+    await sql`UPDATE kdeck.deletions SET next_attempt=now() WHERE user_id=${sub}`;
+    global.fetch=async()=>Response.json({});
+    assert.equal(await processDeletion(),'complete');
+    for (const table of ['licenses','ai_usage_log','user_device_connections','user_cloud_connections',
+      'user_plugin_installs','user_cloud_connection_tokens','checkout_orders']) {
+      assert.equal((await database().query('SELECT 1 FROM kdeck.'+table+' WHERE user_id=$1',[sub])).rowCount,0);
+    }
+    assert.ok(await getCloudToken(id,plugin.id));
+    const late=()=>processPaymobTransactionPayload({obj:{success:true,order:{id:777},currency:'EGP',amount_cents:1900,email}});
+    assert.equal((await late()).status,'ignored_unbound_order');
+    assert.equal((await sql`SELECT 1 FROM kdeck.identities WHERE email=${email}`).length,0);
+    const replacement=await ensureAccount(email);
+    assert.equal((await late()).status,'ignored_unbound_order');
+    assert.equal((await sql`SELECT 1 FROM kdeck.licenses WHERE user_id=${replacement}`).length,0);
+    global.fetch = async () => new Response('', { status: 503 });
+    await assert.rejects(deletionMaintenance(), /Support notification pending/);
+    let notices = 0;
+    global.fetch = async (url, options) => {
+      assert.equal(String(url), 'https://api.resend.com/emails');
+      const alert = JSON.parse(String(options?.body));
+      assert.equal(alert.to, 'support@kdeck.rwaq.app');
+      assert.match(alert.text,/1 unmatched/);
+      assert.ok(!alert.text.includes(email) && !alert.text.includes('777'));
+      notices++;
+      return Response.json({});
+    };
+    await deletionMaintenance();
+    await deletionMaintenance();
+    assert.equal(notices,1);
+  });
+
+  await t.test('active, past due, missing references, cancellation readback, out-of-order events and worker lease', async () => {
+    const email='subscriber@example.invalid';
+    const sub=await ensureAccount(email);
+    await sql`INSERT INTO kdeck.subscriptions(user_id,status,paymob_subscription_id,paymob_order_id)
+      VALUES(${sub},'past_due','21','121'),(${sub},'active',NULL,'122')`;
+    const credentials=await getCode(email);
+    const {receipt}=await (await deletionRequest(request('DELETE',credentials),null)).json();
+    process.env.PAYMOB_API_KEY='synthetic';
+    global.fetch=async()=>new Response('',{status:503});
+    assert.equal(await processDeletion(),'billing');
+    const retry=async()=>{await sql`UPDATE kdeck.deletions SET next_attempt=now() WHERE receipt=${receipt}`;};
+    const stopped=new Set(['22']);
+    let posts=0;
+    global.fetch=async (url) => {
+      if(String(url).endsWith('/auth/tokens')) return Response.json({token:'test'});
+      const id=String(url).match(/subscriptions\/(\d+)/)![1];
+      if(String(url).endsWith('/cancel')) {
+        posts++;
+        stopped.add(id);
+        return new Response('',{status:409});
+      }
+      return Response.json({id,client_info:{email},state:stopped.has(id)?'canceled':'active'});
+    };
+    await retry();
+    assert.equal(await processDeletion(),'billing');
+    assert.equal(posts,1);
+    const billing = global.fetch;
+    let alerted = false;
+    global.fetch = async (_url, options) => {
+      assert.match(String(options?.body),/1 delayed/);
+      assert.ok(!String(options?.body).includes(receipt));
+      alerted = true;
+      return Response.json({});
+    };
+    await sql`UPDATE kdeck.deletions SET requested_at=now()-interval '25 hours' WHERE receipt=${receipt}`;
+    assert.equal((await deletionMaintenance()).overdue,1);
+    assert.equal(alerted,true);
+    global.fetch = billing;
+    assert.equal(await reconcileSubscription('121','21','1'),'ignored');
+    await sql`UPDATE kdeck.subscriptions SET paymob_subscription_id='22' WHERE user_id=${sub} AND paymob_order_id='122'`;
+    await retry();
+    const outcomes=await Promise.all([processDeletion(),processDeletion()]);
+    assert.deepEqual(outcomes.sort(),['complete','idle']);
+    assert.equal(posts,1);
+    assert.equal((await sql`SELECT id FROM kdeck.subscriptions WHERE user_id=${sub}`).length,0);
+  });
+  await t.test('rate limits apply even when there is no account', async () => {
+    const email = 'missing@example.invalid';
+    const send = () => deletionRequest(request('POST', { action: 'code', email }), null);
+    const check = () => deletionRequest(request('DELETE', { email, code: '12345678', confirmed: true }), null);
+    for (let n = 0; n < 4; n++) assert.equal((await send()).status, 202);
+    assert.equal((await send()).status, 429);
+    for (let n = 0; n < 6; n++) assert.equal((await check()).status, 401);
+    assert.equal((await check()).status, 429);
+  });
+
+  await t.test('restricted runtime can finalize only the leased request and a rollback restores the fixture', async t => {
+    const [role] = await sql`SELECT rolsuper FROM pg_roles WHERE rolname=current_user`;
+    if (!role.rolsuper) return t.skip('Requires a disposable local cluster with test role creation');
+    const sub = await ensureAccount('runtime@example.invalid');
+    const session = await createSession(sub,'account');
+    const client = await database().connect();
+    const runtime = 'test_' + randomUUID().replaceAll('-', '');
+    try {
+      await client.query('BEGIN');
+      await client.query('CREATE ROLE ' + runtime + ' NOLOGIN');
+      const grants = await readFile(new URL('../../../neon/runtime.sql', import.meta.url), 'utf8');
+      await client.query(grants.replaceAll('kdeck_runtime', runtime));
+      await client.query('SET LOCAL ROLE ' + runtime);
+      await client.query("INSERT INTO kdeck.deletion_codes VALUES ($1,'test-proof',now()+interval '1 minute')", [sub]);
+      const result = await client.query("SELECT kdeck.request_deletion('test-proof', $1) AS receipt", [sub]);
+      const receipt = result.rows[0].receipt;
+      const lease = randomUUID();
+      await client.query('UPDATE kdeck.deletions SET lease=$1 WHERE receipt=$2', [lease, receipt]);
+      const finish = async (key: string) =>
+        (await client.query('SELECT kdeck.finish_deletion($1,$2) AS done', [receipt,key])).rows[0].done;
+      assert.equal(await finish(randomUUID()),false);
+      assert.equal(await finish(lease),true);
+      assert.equal((await client.query('SELECT id FROM kdeck.accounts WHERE id=$1',[sub])).rowCount,0);
+    } finally {
+      await client.query('ROLLBACK');
+      client.release();
+    }
+    assert.equal((await readSession(session.token))?.sub,sub);
   });
 });

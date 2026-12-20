@@ -1,6 +1,7 @@
 'use client';
 
 import { Brand } from '../components/brand';
+import { GoogleSignIn } from './google-sign-in';
 import Link from 'next/link';
 import { FormEvent, useState } from 'react';
 
@@ -73,6 +74,7 @@ export default function LoginPage() {
       <form className="status-card" onSubmit={submit}>
         <Brand />
         <h1>Open your dashboard</h1>
+        <GoogleSignIn />
         <p>
           {status === 'loading'
             ? 'Finishing secure sign-in...'

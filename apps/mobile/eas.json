@@ -6,6 +6,10 @@
   "build": {
     "development": {
       "developmentClient": true,
+      "env": {
+        "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID": "1089764679158-cekma07lbnedghvnjdps29l4dlrcddp4.apps.googleusercontent.com",
+        "EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID": "1089764679158-sh97pnb147dkrpnbgj57nlnhmsmss0jk.apps.googleusercontent.com"
+      },
       "distribution": "internal"
     },
     "preview": {

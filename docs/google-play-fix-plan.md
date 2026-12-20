@@ -52,6 +52,15 @@ Original acceptance criteria follow. Keep each open until the relevant release e
 
 ### 1B · One deletion service for every account
 
+See the [Phase 1B implementation and operations record](google-play-phase-1b.md). Phase 1A is checkpointed at `e78676f`. Egypt remains the intended market. Production is on hold.
+
+- [x] Implement shared public, dashboard and Android deletion entry points with fresh email proof, explicit confirmation and a private receipt.
+- [x] Implement immediate access revocation, retryable billing and OAuth cleanup, transactional purge and 90-day receipt retention. Rehearse on disposable PostgreSQL.
+- [x] Add device cleanup, offline limits, scheduler configuration and count-only support alerts for `support@kdeck.rwaq.app`.
+- [ ] Verify the deployed scheduler and alert path, real provider sandbox responses, legacy records, backup recovery and paired physical devices before release.
+
+The original acceptance criteria remain open until the staging evidence is available.
+
 - [ ] Refactor `apps/web/app/api/dashboard/account/route.ts` into one server-side workflow shared by the dashboard and a new public `apps/web/app/delete-account/page.tsx`. Allow initiation from outside the app with no license, pairing or reinstall. Offer verified recovery/support for users who cannot sign in. Protect requests with recent identity proof, explicit confirmation, scope checks, rate limiting and request forgery defenses. Never accept a target account ID as authority.
 - [ ] Explain license loss, subscription consequences, data erased, exceptions, timing and support before confirmation. Persist one retryable request per account. Acknowledge receipt without claiming completion. Disable access, invalidate account/device sessions and challenges, and stop active paired capabilities as clients reconnect. Set a bounded offline policy.
 - [ ] Fix `apps/web/proxy.ts`, `apps/web/lib/paymob-subscriptions.ts`, cancellation and webhook routes. Keep cancellation and authenticated provider callbacks available during sales pauses. Reconcile active and past-due plans, provider IDs, already-cancelled responses, retries and out-of-order webhooks. Mark uncertain billing pending and escalate to support. Never report stopped charges based on a local flag. Prevent a later payment event from recreating an erased profile.

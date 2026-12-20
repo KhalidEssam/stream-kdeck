@@ -1,3 +1,4 @@
+import { AccountHelp } from '../components/AccountHelp';
 import React from 'react';
 import {
   ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View,
@@ -49,6 +50,7 @@ export function PairingScreen({ error, address, onAddress, onConnect, onRetry, o
           {error && <TouchableOpacity accessibilityRole="button" onPress={onSwitchAccount} style={styles.secondary}>
             <Text style={styles.action}>Switch account</Text>
           </TouchableOpacity>}
+          <AccountHelp />
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>

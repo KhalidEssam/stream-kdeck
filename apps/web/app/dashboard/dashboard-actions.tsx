@@ -130,31 +130,7 @@ export function CancelSubscriptionButton({ disabled }: { disabled: boolean }) {
 }
 
 export function DeleteAccountButton() {
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  async function remove() {
-    if (!window.confirm('Revoke your license and delete this account session?')) return;
-    setLoading(true);
-    setError(null);
-    const response = await fetch('/api/dashboard/account', { method: 'DELETE' });
-    if (!response.ok) {
-      const data = (await response.json()) as { error?: string; message?: string };
-      setError(data.message ?? data.error ?? 'Could not delete account.');
-      setLoading(false);
-      return;
-    }
-    window.location.assign('/');
-  }
-
-  return (
-    <div>
-      <button className="secondary danger" type="button" onClick={remove} disabled={loading}>
-        {loading ? 'Deleting...' : 'Delete account'}
-      </button>
-      {error && <p className="error">{error}</p>}
-    </div>
-  );
+  return <a className="secondary danger" href="/delete-account">Delete account</a>;
 }
 
 export function PasswordSetupForm({ required }: { required?: boolean }) {

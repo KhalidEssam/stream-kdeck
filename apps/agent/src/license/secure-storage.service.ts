@@ -32,6 +32,14 @@ export class SecureStorageService {
     }
   }
 
+  deleteObsForAccount(account: string | null): void {
+    if (!account) return;
+    const prefix = JSON.stringify(['obs',account]).slice(0,-1) + ',';
+    for (const key of Object.keys(this.readAll())) {
+      if (key.startsWith(prefix)) this.delete(key);
+    }
+  }
+
   delete(key: string): void {
     const all = this.readAll();
     delete all[key];

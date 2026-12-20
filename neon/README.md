@@ -97,6 +97,15 @@ They omit identities and auth tables. Copy needs `SUPABASE_DATABASE_URL` and
 uses a read-only transaction. Seed generates fresh catalog IDs. Both roll
 back unless explicitly committed. Neither prepares a complete web database.
 
+## Phase 1B deletion schema
+
+New imports include [deletion.sql](deletion.sql) after loading the application tables.
+For an existing schema with `auth.sql` already installed, rehearse [deletion.sql](deletion.sql)
+once followed by [runtime.sql](runtime.sql) as the schema owner in a single transaction.
+Verify the restricted login and roll back the rehearsal. Do not replay the initial schema
+or import over an existing database. A live change needs a separate cutover decision.
+See the [deletion runbook](../docs/google-play-phase-1b.md) for backup and legacy coverage.
+
 ## Release checklist
 
 1. Configure the web deployment from [apps/web/.env.example](../apps/web/.env.example).
@@ -109,9 +118,9 @@ back unless explicitly committed. Neither prepares a complete web database.
    checkout, webhook retries, OAuth refresh, activation and AI on staging.
    Check both active subscriptions with Paymob. Both have order IDs but no
    subscription ID and one is past its recorded period end. Five credit
-   resets were overdue at import. The daily Vercel maintenance job resets
-   due credits and cleans up expired auth records. Keep it off the snapshot
-   until ready to start accepting writes.
+   resets were overdue at import. The candidate Worker runs deletion and expired attempt cleanup every
+   five minutes. Keep the separate credit reset and session expiry schedule
+   off the staged snapshot until cutover.
 3. Build desktop with `KDECK_API_URL` and mobile with
    `EXPO_PUBLIC_KDECK_WEB_URL` pointing to the HTTPS web API. Mobile runtime
    1.3.0 includes SecureStore and requires a new native build. Test upgrades

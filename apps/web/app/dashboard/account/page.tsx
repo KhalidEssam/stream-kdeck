@@ -24,16 +24,20 @@ export default async function AccountPage({
       </p>
       <div className="danger-zone">
         <h3>{passwordRequired ? 'Create password' : 'Password'}</h3>
+        {session.user.scope === 'google' ? (
+          <p><a href="/login">Sign in by email</a> to set or change your password.</p>
+        ) : <>
         <p>
           {passwordRequired
             ? 'Your account was signed in by email link. Create a password to use the default sign-in method next time.'
             : 'Create or update the password used for email and password sign-in.'}
         </p>
         <PasswordSetupForm required={passwordRequired} />
+        </>}
       </div>
       <div className="danger-zone">
         <h3>Danger zone</h3>
-        <p>Deleting this account revokes the license and cancels AI Pro in this system.</p>
+        <p>Review data removal, license loss and subscription cancellation before confirming by email.</p>
         <DeleteAccountButton />
       </div>
     </section>

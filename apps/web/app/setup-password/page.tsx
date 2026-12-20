@@ -8,7 +8,9 @@ export default async function SetupPassword() {
       <section className="status-card">
         <h1>Set your password</h1>
         <p>{session.user.email}</p>
-        <PasswordSetupForm required />
+        {session.user.scope === 'google'
+          ? <a href="/login">Sign in by email to set your password</a>
+          : <PasswordSetupForm required />}
       </section>
     </main>
   );

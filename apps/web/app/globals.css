@@ -429,6 +429,21 @@ button { color: inherit; }
   line-height: 1.6;
 }
 
+.google-sign-in { margin-top: 20px; }
+.login-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 18px 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+.login-divider::before, .login-divider::after {
+  content: '';
+  flex: 1;
+  border-top: 1px solid var(--line);
+}
+
 .workspace-page {
   min-height: 100vh;
   background: var(--background);

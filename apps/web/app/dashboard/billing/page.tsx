@@ -1,7 +1,6 @@
 import { requireSession } from '@/lib/auth/session';
 import { getCustomerDashboard } from '@/lib/dashboard-data';
 import { CancelSubscriptionButton } from '../dashboard-actions';
-import { paymentsPaused } from '@/lib/env';
 
 export default async function BillingPage() {
   const session = await requireSession();
@@ -30,7 +29,7 @@ export default async function BillingPage() {
           <strong>{subscription?.paymobOrderId ?? 'not available'}</strong>
         </div>
       </div>
-      {paymentsPaused() ? <p>Billing changes are temporarily paused.</p> : <CancelSubscriptionButton disabled={!canCancel} />}
+      <CancelSubscriptionButton disabled={!canCancel} />
     </section>
   );
 }

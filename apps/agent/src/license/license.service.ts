@@ -5,6 +5,8 @@ import WebSocket from 'ws';
 import { DeviceFingerprintService } from './device-fingerprint.service';
 import { SecureStorageService } from './secure-storage.service';
 
+const LAST_CHECK = 'kdeck_verified_at';
+const OFFLINE_LIMIT = 15 * 60_000;
 const DEVICE_TOKEN = 'kdeck_device_session';
 const REFRESH_TOKEN_KEY = 'refresh_token';
 const CACHED_CLAIMS_KEY = 'cached_claims';
@@ -47,6 +49,8 @@ export class LicenseService implements OnApplicationBootstrap {
   private claims: LicenseClaims = { ...DEFAULT_CLAIMS };
   private readonly supabase?: SupabaseClient;
   private readonly claimsChangedCallbacks: Array<() => void> = [];
+  private verifiedAt = 0;
+  private deleted?: () => void;
   private initialRefresh: Promise<void> | null = null;
 
   constructor(
@@ -66,9 +70,17 @@ export class LicenseService implements OnApplicationBootstrap {
 
   onApplicationBootstrap(): void {
     this.loadCachedClaims();
+    if (!this.supabase) this.verifiedAt = Number(this.storage.get(LAST_CHECK)) || 0;
     this.initialRefresh = this.refreshSession().catch(() => {
       console.warn('[License] Background refresh failed');
     });
+  }
+
+  onAccountDeleted(cleanup: () => void) { this.deleted = cleanup; }
+
+  canControl() {
+    const age = Date.now() - this.verifiedAt;
+    return this.isLicensed() && (!!this.supabase || (age >= 0 && age < OFFLINE_LIMIT));
   }
 
   onClaimsChanged(cb: () => void): void {
@@ -89,10 +101,24 @@ export class LicenseService implements OnApplicationBootstrap {
       }
       try {
         const { claims } = await agentRequest<{claims:LicenseClaims}>('session',token);
-        this.cacheClaims(claims);
+        if (this.storage.get(DEVICE_TOKEN) === token) this.cacheClaims(claims);
       } catch (error) {
+        if (this.storage.get(DEVICE_TOKEN) !== token) return;
+        if (error instanceof BackendError && error.status === 410 && error.message === 'ACCOUNT_DELETED') {
+          this.verifiedAt = 0;
+          // Block control first. Preserve the revoked device token for a retry if disk cleanup fails.
+          this.notifyClaimsChanged();
+          this.storage.delete(LAST_CHECK);
+          this.storage.deleteObsForAccount?.(this.getUserId());
+          this.deleted?.();
+          await this.clearTokens();
+          return;
+        }
         if (error instanceof BackendError && error.status === 401) {
+          this.verifiedAt = 0;
+          this.storage.delete(LAST_CHECK);
           this.storage.delete(DEVICE_TOKEN);
+          this.notifyClaimsChanged();
           await this.handleRefreshFailure();
         }
       }
@@ -171,6 +197,8 @@ export class LicenseService implements OnApplicationBootstrap {
   }
 
   async clearTokens(): Promise<void> {
+    this.verifiedAt = 0;
+    this.storage.delete(LAST_CHECK);
     if (!this.supabase) {
       const token = this.storage.get(DEVICE_TOKEN);
       this.storage.delete(DEVICE_TOKEN);
@@ -207,6 +235,8 @@ export class LicenseService implements OnApplicationBootstrap {
   getUserId(): string | null     { return this.claims.sub.trim() || null; }
 
   private cacheClaims(claims: LicenseClaims) {
+    this.verifiedAt = Date.now();
+    this.storage.set(LAST_CHECK, String(this.verifiedAt));
     this.claims = claims;
     this.storage.set(CACHED_CLAIMS_KEY,JSON.stringify(claims));
     this.notifyClaimsChanged();

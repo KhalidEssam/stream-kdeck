@@ -10,6 +10,36 @@ describe('KDeck API mode', () => {
     global.fetch = fetchBefore;
   });
 
+  it('bounds offline controls and processes a deletion notice without reactivation', async () => {
+    process.env = { ...original, KDECK_API_URL: 'https://example.invalid' };
+    const claims = { sub: 'account', licensed: true, ai_pro: false, credits_remaining: 0, credit_quota: 0 };
+    const store = new Map([['kdeck_device_session','device'],['license_key','key'],['cached_claims',JSON.stringify(claims)],
+      ['kdeck_verified_at',String(Date.now()-16*60000)]]);
+    const storage = {
+      get: (key: string) => store.get(key) ?? null, delete: (key: string) => store.delete(key),
+      set: (key: string,value: string) => store.set(key,value), deleteObsForAccount: jest.fn(),
+    };
+    const service = new LicenseService(storage as never, {} as never);
+    const cleanup = jest.fn();
+    service.onAccountDeleted(cleanup);
+    const network = jest.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(Response.json({claims}))
+      .mockResolvedValueOnce(Response.json({error:'ACCOUNT_DELETED'},{status:410})).mockResolvedValue(Response.json({}));
+    global.fetch = network;
+    service.onApplicationBootstrap();
+    await service.waitForInitialRefresh();
+    expect(service.canControl()).toBe(false);
+    expect(cleanup).not.toHaveBeenCalled();
+    await service.refreshSession();
+    expect(service.canControl()).toBe(true);
+    await service.refreshSession();
+    expect(service.canControl()).toBe(false);
+    expect(storage.deleteObsForAccount).toHaveBeenCalledWith('account');
+    expect(cleanup).toHaveBeenCalledTimes(1);
+    expect(service.hasRefreshToken()).toBe(false);
+    expect(store.size).toBe(0);
+    expect(network.mock.calls.some(([url]) => url.endsWith('/activate'))).toBe(false);
+  });
+
   it('reactivates a stored license without forwarding Supabase credentials', async () => {
     process.env = { ...original, KDECK_API_URL: 'https://example.invalid' };
     const store = new Map([

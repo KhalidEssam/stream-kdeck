@@ -2,9 +2,10 @@ import crypto from 'crypto';
 import { getEnv } from './env';
 import { sendLicenseEmail } from './mail';
 import { getPlanConfig, PlanId } from './plans';
-import { sql, ensureAccount, findAuthUserByEmail } from './db';
+import { sql, findAuthUserByEmail } from './db';
 
 interface ProvisionInput {
+  userId: string;
   email: string;
   plan: PlanId;
   paymobOrderId: string;
@@ -40,12 +41,16 @@ export async function getUserLicenseByUserId(
 }
 
 export async function provisionPaidOrder(input: ProvisionInput): Promise<{ status: 'created' | 'already_processed' }> {
+  const { userId } = input;
+  const owner = await findAuthUserByEmail(input.email);
+  if (!owner || owner.id !== userId) throw new Error('Inactive buyer');
   const plan = await getPlanConfig(input.plan);
 
   // Idempotency: order already produced a license row
   const [existingByOrder] = await sql`SELECT id, user_id FROM kdeck.licenses WHERE paymob_order_id = ${input.paymobOrderId}`;
 
   if (existingByOrder) {
+    if (existingByOrder.user_id !== userId) throw new Error('Order mismatch');
     if (plan.includesAiPro) {
       await ensureSubscription({
         userId: existingByOrder.user_id,
@@ -62,10 +67,12 @@ export async function provisionPaidOrder(input: ProvisionInput): Promise<{ statu
   // Idempotency for upgrade orders (no license row expected): check subscriptions table
   if (plan.includesAiPro) {
     const [existingSub] = await sql`SELECT id FROM kdeck.subscriptions WHERE paymob_order_id = ${input.paymobOrderId}`;
-    if (existingSub) return { status: 'already_processed' };
+    if (existingSub) {
+      if (input.paymobSubscriptionId) await ensureSubscription(input);
+      return { status: 'already_processed' };
+    }
   }
 
-  const userId = await ensureAccount(input.email);
   const existingLicenseRow = await getUserLicenseByUserId(userId);
 
   const isUpgrade = plan.includesAiPro && !!existingLicenseRow;
@@ -124,7 +131,9 @@ async function ensureSubscription(input: {
     (user_id,paymob_subscription_id,paymob_order_id,credits_remaining,credits_reset_at,current_period_end)
     VALUES (${input.userId},${input.paymobSubscriptionId ?? null},${input.paymobOrderId},
       ${plan.monthlyAiCredits},${nextMonthlyReset()},${currentPeriodEnd})
-    ON CONFLICT (paymob_order_id) DO NOTHING`;
+    ON CONFLICT (paymob_order_id) DO UPDATE SET paymob_subscription_id=excluded.paymob_subscription_id
+      WHERE subscriptions.user_id=excluded.user_id AND subscriptions.paymob_subscription_id IS NULL
+        AND excluded.paymob_subscription_id IS NOT NULL AND subscriptions.status<>'cancelled'`;
 }
 
 export function deriveLicenseKey(input: Pick<ProvisionInput, 'email' | 'plan' | 'paymobOrderId'>): string {

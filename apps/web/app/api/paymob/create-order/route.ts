@@ -51,7 +51,7 @@ export async function POST(request: NextRequest) {
       bundleDesktopLicense = existingLicense === null;
     }
 
-    const checkoutSession = await createPaymobCheckoutSession({ plan: body.plan, email, bundleDesktopLicense });
+    const checkoutSession = await createPaymobCheckoutSession({ userId: session.user.sub, plan: body.plan, email, bundleDesktopLicense });
     return Response.json(checkoutSession);
   } catch (err) {
     if (err instanceof ApiAuthError) {

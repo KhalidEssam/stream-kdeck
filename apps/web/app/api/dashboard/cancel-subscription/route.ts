@@ -1,24 +1,17 @@
 import { apiAuthErrorResponse, requireApiSession } from '@/lib/auth/guards';
-import { cancelPaymobSubscription } from '@/lib/paymob-subscriptions';
-import { sql } from '@/lib/db';
+import { allowAttempt } from '@/lib/auth/store';
+import { sameOrigin } from '@/lib/deletion-request';
+import { cancelSubscriptions } from '@/lib/paymob-subscriptions';
 
-export const runtime = 'nodejs';
-export const dynamic = 'force-dynamic';
-
-export async function POST() {
+export async function POST(request: Request) {
+  if (!sameOrigin(request)) return Response.json({ error: 'FORBIDDEN' }, { status: 403 });
   try {
-    const session = await requireApiSession();
-      const [data] = await sql`SELECT id,paymob_subscription_id FROM kdeck.subscriptions
-      WHERE user_id=${session.user.sub} AND status IN ('active','past_due') ORDER BY created_at DESC LIMIT 1`;
-
-    if (data) {
-      await cancelPaymobSubscription(data.paymob_subscription_id);
-      await sql`UPDATE kdeck.subscriptions SET status='cancelled' WHERE id=${data.id}`;
+    const { user } = await requireApiSession();
+    if (!['account','google'].includes(user.scope)) return Response.json({ error: 'FORBIDDEN' }, { status: 403 });
+    if (!await allowAttempt('cancel:' + user.sub, 5)) return Response.json({ error: 'RATE_LIMITED' }, { status: 429 });
+    if (!await cancelSubscriptions(user.sub)) {
+      return Response.json({ error: 'BILLING_PENDING', message: 'Cancellation is unconfirmed. Charges may continue. Retry or contact support@kdeck.rwaq.app.' }, { status: 503 });
     }
-
     return Response.json({ ok: true });
-  } catch (err) {
-    if (err instanceof Error) console.error('[web] Cancel subscription failed');
-    return apiAuthErrorResponse(err);
-  }
+  } catch (err) { return apiAuthErrorResponse(err); }
 }

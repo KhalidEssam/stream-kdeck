@@ -4,7 +4,7 @@ import { sql } from '../db';
 import { getEnv, getSiteUrl } from '../env';
 
 export type StaffRole = 'admin' | 'owner';
-type Scope = 'account' | 'staff' | 'device' | 'support';
+type Scope = 'account' | 'google' | 'staff' | 'device' | 'support';
 type Purpose = 'link' | 'code' | 'staff' | 'support';
 export interface SessionUser {
   sub: string;

@@ -25,7 +25,7 @@ const TRANSACTION_HMAC_FIELDS = [
 ] as const;
 
 export function verifyPaymobHmac(payload: unknown, receivedHmac: string | null): boolean {
-  if (!receivedHmac) return false;
+  if (!receivedHmac || !process.env.PAYMOB_HMAC_SECRET) return false;
   const calculated = calculatePaymobTransactionHmac(payload);
   const actual = Buffer.from(receivedHmac.toLowerCase(), 'hex');
   const expected = Buffer.from(calculated, 'hex');

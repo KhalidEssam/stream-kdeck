@@ -1,7 +1,8 @@
 import { getSiteUrl } from '../env';
 import { cookies } from 'next/headers';
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { ACCESS_TOKEN_COOKIE, sessionResponse } from './cookies';
+import { googleAccount, googleClientId, googleNonceCookie, verifyGoogleToken } from './google';
 import {
   allowAttempt,
   consumeChallenge,
@@ -14,6 +15,7 @@ import {
 } from './store';
 
 type Action =
+  | 'google'
   | 'admin-login'
   | 'admin-mfa-verify'
   | 'password-login'
@@ -38,15 +40,16 @@ export function handler(action: Action, mobile = false) {
       if (origin && origin !== new URL(getSiteUrl()).origin && origin !== new URL(request.url).origin) {
         return failure('INVALID_ORIGIN', 403);
       }
-      const token = mobile ? bearer(request) : ((await cookies()).get(ACCESS_TOKEN_COOKIE)?.value ?? '');
+      const jar = mobile ? null : request instanceof NextRequest ? request.cookies : await cookies();
+      const token = mobile ? bearer(request) : (jar?.get(ACCESS_TOKEN_COOKIE)?.value ?? '');
       if (action === 'logout') {
         if (token) await revoke(token);
         return mobile ? Response.json({ ok: true }) : sessionResponse({ token: '', ttl: 0 }, { ok: true });
       }
       if (action === 'session') {
         const user = await readSession(token);
-        return user?.scope === 'account'
-          ? Response.json({ id: user.sub, passwordSet: user.passwordSet })
+        return user?.scope === 'account' || user?.scope === 'google'
+          ? Response.json({ id: user.sub, passwordSet: user.passwordSet, google: user.scope === 'google' })
           : failure('UNAUTHENTICATED', 401);
       }
       if (!request.headers.get('content-type')?.includes('application/json')) return failure('INVALID_BODY');
@@ -66,10 +69,28 @@ export function handler(action: Action, mobile = false) {
           next: account.ready || support ? '/dashboard' : '/setup-password',
         });
       }
-      const email = get('email').trim().toLowerCase();
-      if (email.length > 320 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return failure('INVALID_EMAIL');
       const ip = request.headers.get('cf-connecting-ip') ?? request.headers.get('x-vercel-forwarded-for')?.split(',')[0];
       if (ip && !(await allowAttempt('ip:' + ip, 60))) return failure('RATE_LIMITED', 429);
+      if (action === 'google') {
+        if (!googleClientId()) return failure('GOOGLE_NOT_CONFIGURED', 503);
+        if (!mobile && !origin) return failure('INVALID_ORIGIN', 403);
+        const nonce = mobile ? null : jar?.get(googleNonceCookie)?.value ?? '';
+        const identity = await verifyGoogleToken(get('credential'), nonce);
+        if (!identity) return failure('GOOGLE_INVALID', 401);
+        if (nonce && !(await allowAttempt('google:' + nonce + ':' + identity.subject, 1))) return failure('GOOGLE_INVALID', 401);
+        const user = await googleAccount(identity);
+        if (!user) return failure('GOOGLE_NOT_LINKED', 403);
+        const session = await createSession(user.id, 'google');
+        if (mobile) return NextResponse.json(
+          { token: session.token, id: user.id, passwordSet: user.ready, google: true },
+          { headers: { 'Cache-Control': 'no-store' } },
+        );
+        const response = sessionResponse(session, { ok: true });
+        response.cookies.set(googleNonceCookie, '', { path: '/api/auth/google', maxAge: 0 });
+        return response;
+      }
+      const email = get('email').trim().toLowerCase();
+      if (email.length > 320 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return failure('INVALID_EMAIL');
       if (action === 'magic-link' || action === 'code') {
         await sendSignIn(email, action === 'code' ? 'code' : 'link');
         return Response.json({ ok: true });

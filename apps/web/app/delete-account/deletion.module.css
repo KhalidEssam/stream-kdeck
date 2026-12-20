@@ -1,0 +1,15 @@
+.page { max-width: 42rem; margin: auto; padding: clamp(1.2rem,5vw,3rem) 1.2rem; }
+.page header, .page footer, .page p, .card li { color: var(--muted-strong); }
+.brand { color: var(--accent-strong); font-weight: 800; margin-right: .5rem; }
+.page h1 { font: 700 clamp(2rem,6vw,3.3rem)/1.08 var(--font-display); margin: 1.25rem 0 .5rem; }
+.page p { margin: .6rem 0; }
+.card { background: var(--panel); border: 1px solid var(--line-strong); border-radius: 1rem; padding: clamp(1rem,4vw,1.8rem); margin: 1.5rem 0; }
+.card ul { padding-left: 1.2rem; }
+.card li { margin-bottom: .6rem; }
+.card li::marker { color: var(--accent-strong); }
+.card form { display: grid; gap: 1rem; margin-top: 1.2rem; border-top: 1px solid var(--line-strong); padding-top: 1.2rem; }
+.page a, .page summary { color: var(--accent-strong); text-decoration: underline; cursor: pointer; }
+.page footer { font-size: .95rem; }
+.confirm { display: flex; align-items: baseline; gap: .6rem; }
+.danger { background: var(--danger); color: var(--background); border: none; padding: 1rem; border-radius: .6rem; font: inherit; font-weight: 700; cursor: pointer; }
+.danger:disabled { opacity: .65; }

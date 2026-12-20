@@ -11,13 +11,14 @@
     "typecheck": "tsc --noEmit",
     "audit:ui": "node scripts/audit-ui.mjs",
     "audit:seo": "node scripts/audit-seo.mjs",
-    "test:neon": "node --import tsx --test tests/neon.test.ts"
+    "test:neon": "node --import tsx --test tests/neon.test.ts tests/google.test.ts"
   },
   "dependencies": {
     "@neondatabase/serverless": "1.2.2",
     "@remotion/player": "4.0.549",
     "bcryptjs": "^3.0.3",
     "framer-motion": "^15.0.3",
+    "jose": "^6.3.1",
     "next": "^16.5.3",
     "pg": "^8.23.1",
     "react": "19.3.0",

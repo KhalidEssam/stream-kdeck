@@ -91,6 +91,7 @@ export async function rehearse(target, snapshot, commit = false) {
       counts[table] = await insertBatch(target, table, batches[table]);
     }
     await target.query(await readFile(new URL('auth.sql', import.meta.url), 'utf8'));
+    await target.query(await readFile(new URL('deletion.sql', import.meta.url), 'utf8'));
     if (commit) {
       if (typeof snapshot.identities !== 'string') throw new Error('Unsupported account state');
       const {

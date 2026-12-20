@@ -1,3 +1,4 @@
+import { AccountHelp } from '../components/AccountHelp';
 import { Brand, SignalArt } from '../components/Brand';
 import { ink } from '../theme';
 import React, { useState } from 'react';
@@ -12,7 +13,8 @@ import {
   Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { requestCode, signIn, setPassword as savePassword } from '../lib/auth';
+import { googleSdk } from '../lib/google';
+import { requestCode, signIn, signInWithGoogle, setPassword as savePassword } from '../lib/auth';
 
 type Step = 'password' | 'otp' | 'setPassword';
 
@@ -21,6 +23,7 @@ interface Props {
 }
 
 export function AuthScreen({ onAuthenticated }: Props) {
+  const [GoogleButton] = useState(() => googleSdk()?.GoogleSigninButton);
   const [step, setStep] = useState<Step>('otp');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -90,6 +93,16 @@ export function AuthScreen({ onAuthenticated }: Props) {
               : step === 'password' ? 'Use the account linked to your desktop license.'
               : 'We’ll send a sign-in code to your KDeck email.'}
           </Text>
+          {!creating && !verifying && GoogleButton && (
+            <>
+              <GoogleButton size={GoogleButton.Size.Wide} color={GoogleButton.Color.Light}
+                style={styles.google} disabled={loading}
+                onPress={() => run(async () => {
+                  if (await signInWithGoogle()) onAuthenticated();
+                })} />
+              <Text style={styles.divider}>or sign in by email</Text>
+            </>
+          )}
           {!creating && !verifying && (
             <AuthField label="Email" value={email} onChangeText={setEmail} editable={!loading}
               keyboardType="email-address" autoComplete="email" placeholder="you@example.com"/>
@@ -120,6 +133,7 @@ export function AuthScreen({ onAuthenticated }: Props) {
               {verifying ? 'Use a different email' : step === 'password' ? 'Use a sign-in code' : 'Use password instead'}
             </Text>
           </TouchableOpacity>}
+          <AccountHelp />
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -137,6 +151,8 @@ function AuthField({label, style, ...props}: React.ComponentProps<typeof TextInp
 }
 
 const styles = StyleSheet.create({
+  google: { alignSelf: 'center', width: '100%', height: 48 },
+  divider: { color: ink.muted, textAlign: 'center', marginVertical: 16, fontSize: 14 },
   label: { color: ink.body, fontSize: 14, fontWeight: '600', marginBottom: 6 },
   container: { flex: 1, backgroundColor: ink.canvas },
   inner: { flexGrow: 1, justifyContent: 'center', padding: 24, width: '100%', maxWidth: 480, alignSelf: 'center' },

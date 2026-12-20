@@ -1,6 +1,6 @@
 import { sql } from '@/lib/db';
 import { bearer, failure } from '@/lib/auth/handlers';
-import { readSession, revoke } from '@/lib/auth/store';
+import { digest, readSession, revoke } from '@/lib/auth/store';
 import { activate, deviceAction } from '@/lib/agent';
 import { generate } from '@/lib/ai';
 import { releaseFeatures } from '../../../../../../packages/shared/src/release-policy';
@@ -41,6 +41,10 @@ export async function POST(request: Request, { params }: Context) {
       return await activate(body, request.headers.get('cf-connecting-ip') ?? request.headers.get('x-vercel-forwarded-for') ?? 'local');
     const token = bearer(request);
     const user = await readSession(token);
+    if (!user && action === 'session' && token) {
+      const [notice] = await sql`SELECT 1 FROM kdeck.device_erasure WHERE digest=${digest(token)} AND expires_at>now()`;
+      if (notice) return failure('ACCOUNT_DELETED', 410);
+    }
     if (user?.scope !== 'device' || !user.licensed) return failure('UNAUTHORIZED', 401);
     if (action === 'logout') {
       await revoke(token);

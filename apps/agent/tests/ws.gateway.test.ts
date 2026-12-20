@@ -39,6 +39,7 @@ const mockedFs = fs as jest.Mocked<typeof fs>;
 
 const mockLicenseService = {
   isLicensed:             () => true,
+  canControl:             () => true,
   isAiPro:                () => false,
   creditsRemaining:       () => 50,
   getClaims:              () => ({ licensed: true, ai_pro: false, credits_remaining: 50, credit_quota: 100 }),

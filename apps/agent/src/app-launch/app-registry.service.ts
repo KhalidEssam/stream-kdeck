@@ -275,6 +275,12 @@ export class AppRegistryService extends EventEmitter implements OnModuleInit {
     }
   }
 
+  clearProfile(): void {
+    this.config = { tiles: [], overrides: {} };
+    this.appIconCache.clear();
+    this.persist();
+  }
+
   getTiles(): TileConfig[] {
     const pinnedTiles = this.config.tiles.filter((tile) => tile.pinned);
     const unpinnedTiles = this.config.tiles.filter((tile) => !tile.pinned);
