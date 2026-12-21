@@ -257,6 +257,7 @@ describe('WsGateway', () => {
         try {
           const connected = latestMessage<ConnectedMessage>(messages, 'CONNECTED');
           expect(connected?.type).toBe('CONNECTED');
+          expect(connected?.agentVersion).toBe(require('../package.json').version);
           expect(connected?.userId).toBe('user-abc');
           expect(connected?.localObsStorage).toBe(false);
           expect(mockLicenseService.getUserId).toHaveBeenCalled();

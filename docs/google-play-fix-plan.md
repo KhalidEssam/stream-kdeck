@@ -95,7 +95,7 @@ The original acceptance criteria remain open until the release evidence is attac
 
 **Privacy owner, product, web and mobile · D1, L1, S3, R1, R2**
 
-[Phase 3 implementation and data inventory](google-play-phase-3.md) · Local review drafts for Rwaq Falak, Egypt. Publication, provider verification, legal review and device evidence remain open.
+[Phase 3 implementation and data inventory](google-play-phase-3.md) · The review drafts for Rwaq Falak, Egypt are live on the candidate domain. Provider verification, legal approval and device evidence remain open.
 
 - [ ] Publish `apps/web/app/privacy/page.tsx`, `apps/web/app/terms/page.tsx` and the Phase 1 deletion page at a stable public origin. Link from `apps/web/app/components/footer.tsx`, onboarding, account screens, desktop setup and settings. Use a dedicated layout without upsells for Android destinations. Verify 200 responses, readable mobile HTML, correct language, working contact and no sign-in to read the policy or find deletion. Repair or retire stale links on both hosts.
 - [ ] Complete the [data inventory](google-play-submission-audit.md#data-safety-working-sheet) with actual processing agreements, vendors, geographic scope, receipt of support requests, retention limits, deletion timeline, exception handling and version date. Explain desktop context, Live, controls, token storage, update identifiers and third-party actions. Review terms for enforceability in launch countries. Record acceptance where needed. Do not use blanket terms acceptance as sensitive-data consent.
@@ -108,6 +108,8 @@ The original acceptance criteria remain open until the release evidence is attac
 ## Phase 4 — Verify the actual Android release
 
 **Android and QA · B1, B2**
+
+[Phase 4 release evidence and device matrix](google-play-phase-4.md) · Android version code 2, preview only. Play production remains on hold.
 
 - [ ] Reconcile `apps/mobile/app.json`, `apps/mobile/plugins/with-android-cleartext.js`, `apps/mobile/android/app/src/main/AndroidManifest.xml` and generated native output. Remove unjustified permissions at their source. Check camera and Wi-Fi hardware filters, runtime denial, backup/restore rules, exported components, HTTPS and the paired LAN exception. Keep development defaults out of production.
 - [ ] Freeze a source revision. Run the [audit checks](google-play-submission-audit.md#reproducible-checks), release lint and all new lifecycle tests. Produce a non-debuggable signed AAB with an unused, increasing version code. Archive its hash, package, target SDK, certificate fingerprint, permission diff, native symbols, mapping files where applicable and release notes. Keep private keys and credentials outside the repo.

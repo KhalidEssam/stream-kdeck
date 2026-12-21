@@ -38,6 +38,18 @@ export function orientDelta(mode: OrientationMode, x: number, y: number): Point 
 
 type Frame = { width: number; height: number; aspect: number };
 
+// Invert previewPoint for a cursor expressed in the desktop's unrotated coordinates.
+export function cursorViewport(cursor: Point, scale: number, frame: Frame, mode: OrientationMode): Viewport {
+  const { width, height, aspect } = frame;
+  const inverse = mode === 'portrait' ? mode : mode === 'landscape' ? 'landscape-flip' : 'landscape';
+  const offset = orientDelta(inverse, 0.5 - cursor.x, 0.5 - cursor.y);
+  return clampViewport({
+    scale,
+    x: offset.x * Math.min(width, height * aspect) * scale,
+    y: offset.y * Math.min(height, width / aspect) * scale,
+  }, frame);
+}
+
 // Frame.aspect is the displayed (already rotated) aspect ratio, matching RTCView.
 export function previewPoint(touch: Point, frame: Frame, view: Viewport, mode: OrientationMode): Point | null {
   const { width, height, aspect } = frame;

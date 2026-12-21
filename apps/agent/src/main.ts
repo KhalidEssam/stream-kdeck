@@ -10,6 +10,7 @@ import { bootstrapNestJS } from './nestjs';
 import { LicenseService } from './license/license.service';
 import { ActivationDialogService } from './license/activation-dialog.service';
 import { configureAgentAutoUpdates, type AgentUpdaterHandle } from './updater/agent-updater';
+import { RemoteAgent } from './network/remote-agent';
 import { openConnectionInfoDialog } from './network/connection-info-dialog';
 
 let tray: Tray | null = null;
@@ -26,7 +27,13 @@ async function startAgent(): Promise<void> {
   const live = nestApp.get(ScreenStreamService);
   const pairing = nestApp.get(PairingService);
   const gateway = nestApp.get(WsGateway);
+  const licenseService = nestApp.get(LicenseService);
+  live.fetchRelay = () => licenseService.remoteIce();
+  const remote = new RemoteAgent(licenseService, pairing,
+    (socket, allowed) => gateway.acceptSocket(socket, allowed), () => live.onChange?.());
+  licenseService.onClaimsChanged(() => remote.check());
   const lock = () => {
+    remote.stop();
     gateway.setLocked(true);
     live.setLocked(true);
   };
@@ -43,15 +50,15 @@ async function startAgent(): Promise<void> {
   screen.on('display-added', () => live.stop('Display added. Restart Live to choose a screen.'));
   screen.on('display-removed', () => live.stop('Display disconnected'));
   screen.on('display-metrics-changed', () => live.stop('Display changed'));
-  app.on('before-quit', () => live.stop());
+  app.on('before-quit', () => { remote.stop(); live.stop(); });
   const showConnection = (showCode: boolean) =>
     openConnectionInfoDialog(port, { pairing, showCode, local: gateway.localMode, stopLive: () => live.stop() })
       .catch(() => dialog.showErrorBox('KDeck', 'Could not open the pairing window. Restart KDeck Agent.'));
 
   const consentStore = nestApp.get(ConsentStoreService);
-  const licenseService   = nestApp.get(LicenseService);
   const activationDialog = nestApp.get(ActivationDialogService);
   const recheck = () => {
+    remote.check();
     gateway.enforceOfflineLimit();
     void licenseService.refreshSession().catch(() => console.warn('[Agent] Account check unavailable'))
       .finally(() => gateway.enforceOfflineLimit());
@@ -71,6 +78,23 @@ async function startAgent(): Promise<void> {
     Menu.buildFromTemplate([
       { label: `KDeck Agent v${app.getVersion()}`, enabled: false },
       { label: 'Pair a phone…', enabled: pairing.available, click: () => void showConnection(true) },
+      { label: remote.enabled ? 'Turn off remote access (' + remote.status + ')' :
+          remote.status === 'unavailable' ? 'Remote access unavailable. Retry…' : 'Enable remote access…',
+        visible: !gateway.localMode, click: async () => {
+          if (remote.enabled) return remote.stop();
+          if (!remote.available) {
+            await dialog.showMessageBox({ message: 'Sign in and pair a phone on your home network first.' });
+            return;
+          }
+          const account = licenseService.getUserId();
+          const result = await dialog.showMessageBox({
+            message: 'Allow remote access to this desktop?',
+            detail: 'Phones already paired to your KDeck account can control this PC and view Live over the internet. Access ends when you lock, suspend or quit. You can turn it off here at any time.\n\nDesktop ID ends in ' + pairing.desktopId.slice(-8),
+            buttons: ['Cancel', 'Enable remote access'], defaultId: 0, cancelId: 0,
+          });
+          if (result.response === 1 && account === licenseService.getUserId() &&
+              powerMonitor.getSystemIdleState(1) !== 'locked') remote.start();
+        } },
       { label: 'Help and policies', submenu: [
         { label: 'Setup guide', click: () => openHelp('setup') },
         { label: 'Privacy policy', click: () => openHelp('privacy') },
@@ -100,7 +124,7 @@ async function startAgent(): Promise<void> {
           buttons: ['Cancel', 'Forget all phones'], cancelId: 0, defaultId: 0,
         });
         if (result.response === 1) {
-          try { gateway.forgetPhones(); }
+          try { remote.stop(); gateway.forgetPhones(); }
           catch { dialog.showErrorBox('KDeck', 'Could not update paired phones.'); }
         }
       } },
@@ -112,9 +136,11 @@ async function startAgent(): Promise<void> {
         click:   () => activationDialog.open(),
       },
       { type: 'separator' },
-      { label: `Updates: ${updateHandle.enabled ? updateHandle.channel : 'disabled'}`, enabled: false },
+      { label: process.windowsStore ? 'Updates via Microsoft Store' :
+        `Updates: ${updateHandle.enabled ? updateHandle.channel : 'disabled'}`, enabled: false },
       {
         label:   'Check for Updates',
+        visible: !process.windowsStore,
         enabled: updateHandle.enabled,
         click:   () => { void updateHandle.checkNow(); },
       },
@@ -135,7 +161,7 @@ async function startAgent(): Promise<void> {
     const sharingIcon = nativeImage.createFromBitmap(pixels, { width: 32, height: 32 });
     live.onChange = () => {
       tray?.setImage(live.active ? sharingIcon : normalIcon);
-      tray?.setToolTip(live.active ? 'KDeck • Sharing screen' : 'KDeck Agent');
+      tray?.setToolTip(live.active ? 'KDeck • Sharing screen' : remote.enabled ? 'KDeck • Remote ' + remote.status : 'KDeck Agent');
       tray?.setContextMenu(buildTrayMenu());
     };
     live.onChange();

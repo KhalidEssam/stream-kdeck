@@ -1,6 +1,7 @@
 package expo.modules.kdeckimmersive
 
 import android.content.Context
+import android.content.pm.ActivityInfo
 import android.os.Build
 import android.view.View
 import android.view.WindowInsets
@@ -13,7 +14,11 @@ import expo.modules.kotlin.views.ExpoView
 class KDeckImmersiveModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("KDeckImmersive")
-    View(KDeckImmersiveView::class) {}
+    View(KDeckImmersiveView::class) {
+      Prop("forceLandscape") { view: KDeckImmersiveView, force: Boolean ->
+        view.forceLandscape = force
+      }
+    }
   }
 }
 
@@ -23,6 +28,24 @@ class KDeckImmersiveModule : Module() {
 class KDeckImmersiveView(context: Context, appContext: AppContext) : ExpoView(context, appContext) {
   private var previousBehavior: Int? = null
   private var previousFlags: Int? = null
+  private var previousOrientation: Int? = null
+  var forceLandscape = false
+    set(value) {
+      field = value
+      if (isAttachedToWindow) updateOrientation(value)
+    }
+
+  private fun updateOrientation(force: Boolean) {
+    val activity = appContext.currentActivity ?: return
+    if (force && previousOrientation == null) {
+      previousOrientation = activity.requestedOrientation
+      activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+    } else if (!force) {
+      previousOrientation?.let { activity.requestedOrientation = it }
+      previousOrientation = null
+    }
+  }
+
   private val hideBars = Runnable {
     if (!isAttachedToWindow || !hasWindowFocus()) return@Runnable
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -41,6 +64,7 @@ class KDeckImmersiveView(context: Context, appContext: AppContext) : ExpoView(co
 
   override fun onAttachedToWindow() {
     super.onAttachedToWindow()
+    updateOrientation(forceLandscape)
     post(hideBars)
   }
 
@@ -52,6 +76,7 @@ class KDeckImmersiveView(context: Context, appContext: AppContext) : ExpoView(co
 
   override fun onDetachedFromWindow() {
     removeCallbacks(hideBars)
+    updateOrientation(false)
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
       previousBehavior?.let { behavior ->
         windowInsetsController?.let { controller ->

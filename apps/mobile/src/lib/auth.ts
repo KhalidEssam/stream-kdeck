@@ -115,3 +115,15 @@ export async function signOut() {
   if (token) await api('logout', {}, token).catch(() => undefined);
   if (google) await googleSdk()?.GoogleSignin.signOut().catch(() => undefined);
 }
+
+export async function remoteConnection(desktop: string) {
+  const session = current;
+  if (!session || !base || !/^https:\/\/[\w.-]+(:\d+)?$/.test(base) || !/^[a-f0-9]{64}$/.test(desktop)) {
+    throw new Error('Remote access requires a signed-in account and the HTTPS KDeck service.');
+  }
+  const result = await api('remote-ticket', { desktop }, session.token);
+  if (current !== session || !result?.ticket || typeof result.ticket !== 'string') {
+    throw new Error('Remote access unavailable.');
+  }
+  return { url: base.replace('https:', 'wss:') + '/api/remote/socket', ticket: result.ticket };
+}

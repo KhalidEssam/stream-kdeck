@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="500" viewBox="0 0 1024 500">
+<defs>
+<radialGradient id="bg" cx="76%" cy="39%" r="73%"><stop stop-color="#443488"/><stop offset=".59" stop-color="#201b3e"/><stop offset="1" stop-color="#0e0e18"/></radialGradient>
+<linearGradient id="cap" x2=".2" y2="1"><stop stop-color="#47455e"/><stop offset="1" stop-color="#222233"/></linearGradient>
+<linearGradient id="lit" x2=".2" y2="1"><stop stop-color="#a088ff"/><stop offset="1" stop-color="#6843ec"/></linearGradient>
+</defs>
+<rect width="1024" height="500" fill="url(#bg)"/>
+<g fill="none" stroke="#ad99ff" stroke-width="1.2">
+<path opacity="0.100" d="M-20 380 C195 560 299 259 507 414 S769 -130 1050 226"/>
+<path opacity="0.113" d="M-20 384 C195 549 299 273 507 408 S769 -105 1050 220"/>
+<path opacity="0.126" d="M-20 388 C195 538 299 287 507 402 S769 -80 1050 214"/>
+<path opacity="0.139" d="M-20 392 C195 527 299 301 507 396 S769 -55 1050 208"/>
+<path opacity="0.152" d="M-20 396 C195 516 299 315 507 390 S769 -30 1050 202"/>
+<path opacity="0.165" d="M-20 400 C195 505 299 329 507 384 S769 -5 1050 196"/>
+<path opacity="0.178" d="M-20 404 C195 494 299 343 507 378 S769 20 1050 190"/>
+<path opacity="0.191" d="M-20 408 C195 483 299 357 507 372 S769 45 1050 184"/>
+<path opacity="0.204" d="M-20 412 C195 472 299 371 507 366 S769 70 1050 178"/>
+<path opacity="0.217" d="M-20 416 C195 461 299 385 507 360 S769 95 1050 172"/>
+<path opacity="0.230" d="M-20 420 C195 450 299 399 507 354 S769 120 1050 166"/>
+<path opacity="0.243" d="M-20 424 C195 439 299 413 507 348 S769 145 1050 160"/>
+<path opacity="0.256" d="M-20 428 C195 428 299 427 507 342 S769 170 1050 154"/>
+<path opacity="0.269" d="M-20 432 C195 417 299 441 507 336 S769 195 1050 148"/>
+<path opacity="0.282" d="M-20 436 C195 406 299 455 507 330 S769 220 1050 142"/>
+<path opacity="0.295" d="M-20 440 C195 395 299 469 507 324 S769 245 1050 136"/>
+<path opacity="0.308" d="M-20 444 C195 384 299 483 507 318 S769 270 1050 130"/>
+<path opacity="0.321" d="M-20 448 C195 373 299 497 507 312 S769 295 1050 124"/>
+<path opacity="0.334" d="M-20 452 C195 362 299 511 507 306 S769 320 1050 118"/>
+<path opacity="0.347" d="M-20 456 C195 351 299 525 507 300 S769 345 1050 112"/>
+<path opacity="0.360" d="M-20 460 C195 340 299 539 507 294 S769 370 1050 106"/>
+<path opacity="0.373" d="M-20 464 C195 329 299 553 507 288 S769 395 1050 100"/>
+<path opacity="0.386" d="M-20 468 C195 318 299 567 507 282 S769 420 1050 94"/>
+<path opacity="0.399" d="M-20 472 C195 307 299 581 507 276 S769 445 1050 88"/>
+<path opacity="0.412" d="M-20 476 C195 296 299 595 507 270 S769 470 1050 82"/>
+<path opacity="0.425" d="M-20 480 C195 285 299 609 507 264 S769 495 1050 76"/>
+<path opacity="0.438" d="M-20 484 C195 274 299 623 507 258 S769 520 1050 70"/>
+</g>
+<g transform="translate(86 112) scale(.141)"><path fill="#f3f3ff" d="M0 0H96V298H0Z"/><path fill="#b59fff" d="M128 117L235 0H352L213 149L352 298H235L128 181Z"/></g>
+<g fill="#f7f6ff" font-family="Segoe UI, sans-serif" font-weight="bold"><text x="148" y="151" font-size="52" letter-spacing="-3">KDeck</text>
+<text x="81" y="251" font-size="63" letter-spacing="-3">Your desktop,</text><text x="81" y="320" font-size="63" letter-spacing="-3" fill="#b69eff">within reach.</text></g>
+<g transform="translate(748 243) rotate(-11)">
+<rect x="-181" y="-162" width="362" height="362" rx="46" fill="#0b0919"/>
+<rect x="-181" y="-177" width="362" height="362" rx="46" fill="#12111f" stroke="#777190" stroke-width="3"/>
+<g transform="translate(-108 -108)">
+<rect x="-48" y="-38" width="96" height="96" rx="19" fill="#0a0913"/>
+<rect x="-48" y="-48" width="96" height="96" rx="19" fill="url(#cap)" stroke="#686681" stroke-width="1.5"/>
+<path d="M-21-20h16v16h-16zM5-20h16v16H5zM-21 5h16v16h-16zM5 5h16v16H5z" stroke="#ccbfff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/></g>
+<g transform="translate(0 -108)">
+<rect x="-48" y="-38" width="96" height="96" rx="19" fill="#0a0913"/>
+<rect x="-48" y="-48" width="96" height="96" rx="19" fill="url(#cap)" stroke="#686681" stroke-width="1.5"/>
+<path d="M-25-18H25V17H-25z M-16-8h1m9 0h1m10 0h1m9 0h1M-14 5h28" stroke="#ccbfff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/></g>
+<g transform="translate(108 -108)">
+<rect x="-48" y="-38" width="96" height="96" rx="19" fill="#0a0913"/>
+<rect x="-48" y="-48" width="96" height="96" rx="19" fill="url(#cap)" stroke="#686681" stroke-width="1.5"/>
+<path d="M-18-21L21-4 6 3 0 20Z M6 4l14 16" stroke="#ccbfff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/></g>
+<g transform="translate(-108 0)">
+<rect x="-48" y="-38" width="96" height="96" rx="19" fill="#0a0913"/>
+<rect x="-48" y="-48" width="96" height="96" rx="19" fill="url(#cap)" stroke="#686681" stroke-width="1.5"/>
+<path d="M8-20L-12 0 8 20" stroke="#ccbfff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/></g>
+<g transform="translate(0 0)">
+<rect x="-48" y="-38" width="96" height="96" rx="19" fill="#4225a4"/>
+<rect x="-48" y="-48" width="96" height="96" rx="19" fill="url(#lit)" stroke="#cfbdff" stroke-width="1.5"/>
+<path d="M-13-23L22 0-13 23Z" stroke="white" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="white"/></g>
+<g transform="translate(108 0)">
+<rect x="-48" y="-38" width="96" height="96" rx="19" fill="#0a0913"/>
+<rect x="-48" y="-48" width="96" height="96" rx="19" fill="url(#cap)" stroke="#686681" stroke-width="1.5"/>
+<path d="M-8-20L12 0-8 20" stroke="#ccbfff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/></g>
+<g transform="translate(-108 108)">
+<rect x="-48" y="-38" width="96" height="96" rx="19" fill="#0a0913"/>
+<rect x="-48" y="-48" width="96" height="96" rx="19" fill="url(#cap)" stroke="#686681" stroke-width="1.5"/>
+<path d="M-18-8L0 10 18-8" stroke="#ccbfff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/></g>
+<g transform="translate(0 108)">
+<rect x="-48" y="-38" width="96" height="96" rx="19" fill="#0a0913"/>
+<rect x="-48" y="-48" width="96" height="96" rx="19" fill="url(#cap)" stroke="#686681" stroke-width="1.5"/>
+<path d="M-21-3V3M-11-13V13M0-22V22M11-13V13M21-3V3" stroke="#71e5cd" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/></g>
+<g transform="translate(108 108)">
+<rect x="-48" y="-38" width="96" height="96" rx="19" fill="#0a0913"/>
+<rect x="-48" y="-48" width="96" height="96" rx="19" fill="url(#cap)" stroke="#686681" stroke-width="1.5"/>
+<path d="M-18 8L0-10 18 8" stroke="#ccbfff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/></g>
+</g></svg>

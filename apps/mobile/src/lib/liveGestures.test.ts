@@ -1,4 +1,4 @@
-import { classifyPair, fit, liveRotation, orientDelta, pinchViewport, samplePair } from './liveGestures';
+import { classifyPair, cursorViewport, previewPoint, fit, liveRotation, orientDelta, pinchViewport, samplePair } from './liveGestures';
 
 const frame = { width: 800, height: 450, aspect: 16 / 9 };
 const start = { x: 300, y: 180, distance: 100 };
@@ -33,6 +33,27 @@ it('bounds zoom and keeps letterboxed video centered along the shorter axis', ()
     .toEqual({ scale: 2, x: 0, y: 225 });
   expect(pinchViewport(fit, start, { ...edge, distance: 200 }, { ...frame, width: 450, height: 800 }))
     .toEqual({ scale: 2, x: 225, y: 0 });
+});
+
+it.each(['portrait', 'landscape', 'landscape-flip'] as const)('centers the cursor at different zoom levels in %s', mode => {
+  const screen = mode === 'portrait' ? frame : { width: 450, height: 800, aspect: 9 / 16 };
+  const center = { x: screen.width / 2, y: screen.height / 2 };
+  for (const scale of [2, 3.25, 4]) {
+    for (const cursor of [{ x: 0.35, y: 0.7 }, { x: 0.73, y: 0.45 }]) {
+      const view = cursorViewport(cursor, scale, screen, mode);
+      const hit = previewPoint(center, screen, view, mode);
+      expect(hit?.x).toBeCloseTo(cursor.x);
+      expect(hit?.y).toBeCloseTo(cursor.y);
+    }
+  }
+});
+
+it('stops at edges, respects letterboxing and never pans a fitted preview', () => {
+  const cursor = { x: 1, y: 0 };
+  expect(cursorViewport(cursor, 2, frame, 'portrait')).toEqual({ x: -400, y: 225, scale: 2 });
+  expect(cursorViewport(cursor, 2, { ...frame, width: 450, height: 800 }, 'portrait'))
+    .toEqual({ x: -225, y: 0, scale: 2 });
+  expect(cursorViewport(cursor, 1, frame, 'portrait')).toBe(fit);
 });
 
 it('maps movement and scroll along the displayed axes', () => {

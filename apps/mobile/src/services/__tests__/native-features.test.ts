@@ -20,6 +20,14 @@ it('loads trackpad video, socket and pairing screens without native feature pack
   expect(require('../websocket.service').WebSocketService).toBeDefined();
 });
 
+it('keeps fullscreen available on Android clients without the immersive view', () => {
+  jest.isolateModules(() => {
+    require('react-native').Platform.OS = 'android';
+    const { ImmersiveBars } = require('../../components/ImmersiveBars');
+    expect(ImmersiveBars({ forceLandscape: true })).toBeNull();
+  });
+});
+
 it('keeps Live local when the build lacks WebRTC and never starts capture', () => {
   const socket = { isConnected: () => true, onLive: jest.fn(), sendLive: jest.fn() };
   expect(() => startLiveSession(socket, jest.fn(), jest.fn())).toThrow(/Update KDeck to use Live/);

@@ -16,8 +16,32 @@
       "environment": "preview",
       "distribution": "internal",
       "channel": "preview",
+      "env": {
+        "EXPO_PUBLIC_PURCHASE_URL": "disabled",
+        "EXPO_PUBLIC_UPGRADE_URL": "disabled"
+      },
       "android": {
         "buildType": "apk"
+      }
+    },
+    "preview-aab": {
+      "environment": "preview",
+      "distribution": "store",
+      "channel": "preview",
+      "env": {
+        "EXPO_PUBLIC_KDECK_WEB_URL": "https://kdeck.rwaq.app",
+        "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID": "1089764679158-cekma07lbnedghvnjdps29l4dlrcddp4.apps.googleusercontent.com",
+        "EXPO_PUBLIC_PURCHASE_URL": "disabled",
+        "EXPO_PUBLIC_UPGRADE_URL": "disabled"
+      },
+      "android": {
+        "buildType": "app-bundle"
+      }
+    },
+    "play-internal": {
+      "extends": "preview-aab",
+      "env": {
+        "KDECK_PLAY_INTERNAL": "1"
       }
     },
     "production": {

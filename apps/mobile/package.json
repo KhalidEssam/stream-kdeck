@@ -11,7 +11,8 @@
     "web": "expo start --web",
     "test": "jest --runInBand",
     "typecheck": "tsc --noEmit",
-    "update:preview": "eas update --channel preview --environment preview -p android"
+    "update:preview": "eas update --channel preview --environment preview -p android --input-dir dist/preview-update",
+    "update:play-internal": "eas update --channel preview --environment preview -p android --input-dir dist/play-internal-update"
   },
   "dependencies": {
     "@react-native-async-storage/async-storage": "2.2.0",

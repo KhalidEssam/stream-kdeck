@@ -18,6 +18,7 @@ import { AddTileScreen } from './AddTileScreen';
 import { StartScreen, LocalDeck } from './LocalDeck';
 import { AuthScreen } from './AuthScreen';
 import { LicenseGateScreen } from './LicenseGateScreen';
+import { desktops } from '../lib/pairedDevices';
 import { WebSocketService } from '../services/websocket.service';
 import type { ConnectionErrorInfo } from '../services/websocket.service';
 import {
@@ -392,6 +393,15 @@ function AccountDeck({ reset }: { reset: () => void }) {
   }, [rearrangeMode, doneBarAnim, reducedMotion]);
 
   useEffect(() => {
+    if (authenticated !== false || entry !== 'practice') return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      setEntry('start');
+      return true;
+    });
+    return () => sub.remove();
+  }, [authenticated, entry]);
+
+  useEffect(() => {
     if (!rearrangeMode) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       handleCancelRearrange();
@@ -510,15 +520,24 @@ function AccountDeck({ reset }: { reset: () => void }) {
       setStatus(nextStatus);
       if (nextStatus === 'connected') {
         setConnectionError(null);
-        setManualIpInput(getManualInputFromAgentUrl(agentUrl));
         manualAgentUrls.current.delete(agentUrl);
-        void AsyncStorage.setItem(agentStorageKey, agentUrl);
+        if (!ws.remote) {
+          setManualIpInput(getManualInputFromAgentUrl(agentUrl));
+          void AsyncStorage.setItem(agentStorageKey, agentUrl);
+        }
         if (!local) ws.requestLicenseStatus();
       }
     });
+    const background = ws.remote ? AppState.addEventListener('change', state => {
+      if (state !== 'background') return;
+      ws.disconnect();
+      setShowTrackpad(false);
+      setStatus('disconnected');
+      setConnectionError({ url: 'Remote', phase: 'close', message: 'Remote session paused. Reconnect to continue.' });
+    }) : undefined;
     const unsubscribeConnectionError = ws.onConnectionError((error) => {
       setConnectionError(error);
-      if (error.phase === 'close') return;
+      if (ws.remote || error.phase === 'close') return;
       if (error.url !== agentUrl || manualAgentUrls.current.has(agentUrl)) return;
 
       rejectedUrls.current.add(agentUrl);
@@ -599,6 +618,7 @@ function AccountDeck({ reset }: { reset: () => void }) {
 
     return () => {
       unsubscribeLicense();
+      background?.remove();
       unsubscribeConnectionError();
       unsubscribeQuota();
       unsubscribeContext();
@@ -688,8 +708,8 @@ function AccountDeck({ reset }: { reset: () => void }) {
     void AsyncStorage.removeItem(agentStorageKey);
   };
 
-  const handleConnectManual = () => {
-    const url = normalizeAgentWsUrl(manualIpInput.trim());
+  const handleConnectDesktop = (remoteDesktop?: string) => {
+    const url = remoteDesktop && !local ? 'remote:' + remoteDesktop : normalizeAgentWsUrl(manualIpInput.trim());
     if (!url) {
       Alert.alert('Invalid address', 'Enter the desktop IP or full agent address, e.g. 192.168.1.10:3001');
       return;
@@ -699,9 +719,24 @@ function AccountDeck({ reset }: { reset: () => void }) {
     setDiscoveryError(null);
     setConnectionError(null);
     setStatus('connecting');
+    if (remoteDesktop) {
+      setTiles(null);
+      setLicensed(null);
+    }
     manualAgentUrls.current.add(url);
     if (agentUrl === url && wsService) wsService.reconnect();
     else setAgentUrl(url);
+  };
+
+  const showConnectionOptions = () => {
+    const desktop = wsService?.pairedDesktop;
+    if (!desktop || local || wsService?.remote) return handleRefresh();
+    Alert.alert('Desktop connection', 'Enable remote access in the KDeck Agent tray first. Desktop ID ends in ' +
+      desktop.slice(-8) + '.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Refresh Wi-Fi', onPress: handleRefresh },
+      { text: 'Connect remotely', onPress: () => handleConnectDesktop(desktop) },
+    ]);
   };
 
   const handleTap = (tile: TileConfig) => {
@@ -884,7 +919,7 @@ function AccountDeck({ reset }: { reset: () => void }) {
 
   const statusColor =
     status === 'connected' ? ink.ready : status === 'connecting' ? ink.pending : ink.danger;
-  const statusLabel = { connecting: 'Connecting…', connected: 'Connected', disconnected: 'Disconnected' }[status];
+  const statusLabel = { connecting: 'Connecting…', connected: wsService?.remote ? 'Remote' : 'Connected', disconnected: 'Disconnected' }[status];
   const globalShortcutTiles = useMemo(
     () => (tiles ?? []).filter(t => t.kind === 'shortcut'),
     [tiles],
@@ -951,15 +986,20 @@ function AccountDeck({ reset }: { reset: () => void }) {
     />);
   }
 
-  if (!agentUrl || discoveryError || (status === 'disconnected' && licensed === null) ||
+  if (!agentUrl || discoveryError || status === 'disconnected' ||
       (local && (!wsService || status !== 'connected'))) {
+    const account = local ? null : currentUserId();
+    let paired: string[] = [];
+    try { if (account) paired = desktops(account); } catch { /* Secure storage may be locked. */ }
     return withAccount(
       <PairingScreen
         local={local}
         error={discoveryError || (status === 'disconnected' ? connectionError?.message || 'Connection lost. Check the agent and try again.' : null)}
         address={manualIpInput}
         onAddress={setManualIpInput}
-        onConnect={handleConnectManual}
+        onConnect={() => handleConnectDesktop()}
+        remoteDesktops={paired}
+        onRemote={handleConnectDesktop}
         onSwitchAccount={handleSwitchAccount}
         onRetry={() => { rejectedUrls.current.clear(); handleRefresh(); }}
       />
@@ -998,7 +1038,8 @@ function AccountDeck({ reset }: { reset: () => void }) {
         <View style={{ flex: 1, minWidth: 100 }}>
           <Brand size={20} />
         </View>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel={statusLabel + '. Refresh connection'} style={styles.statusBadge} onPress={handleRefresh}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel={statusLabel + (wsService?.remote ? '. Return to Wi-Fi' : '. Connection options')}
+          style={styles.statusBadge} onPress={showConnectionOptions}>
           <View style={[styles.statusDot, { backgroundColor: statusColor }]} />
           <Text accessibilityLiveRegion="polite" style={[styles.statusText, { color: statusColor }]}>{statusLabel}</Text>
         </TouchableOpacity>
@@ -1031,31 +1072,6 @@ function AccountDeck({ reset }: { reset: () => void }) {
             onPlugins={() => setShowPluginLibrary(true)} />
         )}
       </View>
-
-      {status === 'disconnected' && connectionError && (
-        <View style={styles.connectionErrorBanner}>
-          <Text style={styles.connectionErrorTitle}>Could not connect to agent</Text>
-          <Text style={styles.connectionErrorBody} selectable>
-            {connectionError.url} - {connectionError.message}
-          </Text>
-          <View style={styles.connectionErrorActions}>
-            <TouchableOpacity
-              style={styles.connectionErrorButton}
-              onPress={handleRefresh}
-              activeOpacity={0.78}
-            >
-              <Text style={styles.connectionErrorButtonText}>Retry</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.connectionErrorButton, styles.connectionErrorButtonSecondary]}
-              onPress={handleChangeAgent}
-              activeOpacity={0.78}
-            >
-              <Text style={styles.connectionErrorButtonText}>Change IP</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      )}
 
       {viewerText !== null && (
         <View style={styles.viewer}>
@@ -1384,27 +1400,6 @@ const styles = StyleSheet.create({
   statusBadge: { flexDirection: 'row', alignItems: 'center', gap: 7, minHeight: 44, flexShrink: 1 },
   statusDot: { width: 8, height: 8, borderRadius: 4 },
   statusText: { fontSize: 13, fontWeight: '600', flexShrink: 1 },
-  connectionErrorBanner: {
-    marginHorizontal: 12,
-    marginBottom: 10,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: '#5A2731',
-    backgroundColor: '#24151B',
-    padding: 12,
-  },
-  connectionErrorTitle: { color: ink.danger, fontSize: 13, fontWeight: '800', marginBottom: 4 },
-  connectionErrorBody: { color: '#C8B8BE', fontSize: 12, lineHeight: 17 },
-  connectionErrorActions: { flexDirection: 'row', gap: 8, marginTop: 10 },
-  connectionErrorButton: {
-    flex: 1,
-    borderRadius: 8,
-    backgroundColor: ink.violet,
-    paddingVertical: 9,
-    alignItems: 'center',
-  },
-  connectionErrorButtonSecondary: { backgroundColor: '#3A3348' },
-  connectionErrorButtonText: { color: ink.text, fontSize: 12, fontWeight: '800' },
   tileGridContainer: { flex: 1 },
   viewer: {
     margin: 12,

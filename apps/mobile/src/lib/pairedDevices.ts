@@ -2,7 +2,7 @@ import * as SecureStore from 'expo-secure-store';
 
 const indexKey = (id: string) => 'kdeck.desktops.' + id;
 
-function desktops(id: string) {
+export function desktops(id: string) {
   const data = JSON.parse(SecureStore.getItem(indexKey(id)) ?? '[]');
   if (!Array.isArray(data) || data.some(item => typeof item !== 'string' || !/^[a-f0-9]{64}$/i.test(item))) {
     throw new Error('Invalid pairing index');

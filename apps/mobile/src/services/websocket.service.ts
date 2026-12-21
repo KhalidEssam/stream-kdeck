@@ -1,5 +1,6 @@
 import { allowsLocalMessage, type LocalControl } from '../../../../packages/shared/src/schema';
 import type { Invite, LiveCommand, LiveEvent } from '../../../../packages/shared/src/paired-channel';
+import { remoteConnection } from '../lib/auth';
 import { PhonePairing } from './phone-pairing';
 import { isActionEnabled, visiblePlugins, releaseFeatures, visiblePacks } from '../../../../packages/shared/src/release-policy';
 import { MissingNativeFeature } from './native-features';
@@ -126,6 +127,12 @@ export class WebSocketService {
   private pairing = new PhonePairing();
   private liveListeners = new Set<(event: LiveEvent) => void>();
   private localObsStorage = false;
+  private attempt = 0;
+  private remoteHeartbeat?: ReturnType<typeof setInterval>;
+  get pairedDesktop() {
+    return this.pairing.verified && !this.local ? this.pairing.desktop : undefined;
+  }
+  get remote() { return !this.local && /^remote:[a-f0-9]{64}$/.test(this.url); }
   private handshakeTimeout?: ReturnType<typeof setTimeout>;
 
   constructor(private readonly url: string, private readonly requestPairing: (desktop: string, error?: string) => void, private readonly local = false) {
@@ -134,8 +141,31 @@ export class WebSocketService {
 
   private connect(invite?: Invite): void {
     this.localObsStorage = false;
-    const socket = this.ws = new WebSocket(this.url);
-    const pairing = this.pairing = new PhonePairing(this.local);
+    if (this.remote) {
+      const attempt = ++this.attempt;
+      const desktop = this.url.slice(7);
+      void remoteConnection(desktop).then(({ url, ticket }) => {
+        if (attempt !== this.attempt) return;
+        // React Native supports request headers on the third argument. DOM types omit it.
+        const NativeSocket = WebSocket as typeof WebSocket & {
+          new (url: string, protocols: null, options: { headers: Record<string, string> }): WebSocket;
+        };
+        const socket = new NativeSocket(url, null, { headers: { Authorization: 'Bearer ' + ticket } });
+        this.attach(socket, undefined, desktop);
+      }).catch(() => {
+        if (attempt !== this.attempt) return;
+        this.notifyConnectionError({ url: 'Remote', phase: 'close',
+          message: 'Remote access is unavailable. Check your KDeck account and remote service.' });
+        this.notifyStatus('disconnected');
+      });
+      return;
+    }
+    this.attach(new WebSocket(this.url), invite);
+  }
+
+  private attach(socket: WebSocket, invite?: Invite, remoteDesktop?: string) {
+    this.ws = socket;
+    const pairing = this.pairing = new PhonePairing(this.local, remoteDesktop);
     const enrolling = !!invite;
     const fail = (message: string) => {
       this.disconnect();
@@ -144,17 +174,26 @@ export class WebSocketService {
     };
     this.handshakeTimeout = setTimeout(() => fail('Desktop did not respond.'), 15000);
 
+    let alive = true;
     this.ws.onopen = () => {
+      if (socket !== this.ws) return;
+      if (remoteDesktop) this.remoteHeartbeat = setInterval(() => {
+        if (!alive || socket.readyState !== WebSocket.OPEN) return fail('Remote desktop disconnected.');
+        alive = false;
+        socket.send('KDECK_PING');
+      }, 25000);
       this.notifyStatus('connecting');
     };
 
     this.ws.onmessage = (event: MessageEvent) => {
       if (socket !== this.ws) return;
+      if (remoteDesktop && event.data === 'KDECK_PONG') { alive = true; return; }
       let msg: AgentMessage | LiveEvent;
       try {
         const plain = pairing.receive(event.data as string, proof => socket.send(proof), invite);
         invite = undefined;
         if (pairing.needsCode && pairing.desktop) {
+          if (remoteDesktop) return fail('Pair this desktop on your home network first.');
           this.disconnect();
           this.requestPairing(pairing.desktop);
           return;
@@ -166,7 +205,7 @@ export class WebSocketService {
           'Could not verify this desktop. Check storage and update KDeck Agent.');
       }
       if (this.local && msg.type !== 'CONNECTED' && msg.type !== 'ACTION_RESULT') return;
-      if (msg.type === 'LIVE_OFFER' || msg.type === 'LIVE_ENDED') {
+      if (msg.type === 'LIVE_OFFER' || msg.type === 'LIVE_DISPLAY' || msg.type === 'LIVE_CURSOR' || msg.type === 'LIVE_ENDED') {
         this.liveListeners.forEach(cb => cb(msg));
         return;
       }
@@ -226,6 +265,8 @@ export class WebSocketService {
     this.ws.onclose = event => {
       if (socket !== this.ws) return;
       clearTimeout(this.handshakeTimeout);
+      if (remoteDesktop) return fail(pairing.verified ? 'Remote session ended. Reconnect to continue.'
+        : 'Desktop unavailable. Check remote access in the KDeck Agent tray and pair on Wi-Fi first.');
       if (event.code === 4001 && pairing.desktop) {
         this.requestPairing(pairing.desktop, enrolling ? 'Code expired. Open a new code on your PC.' : undefined);
       } else if (event.code === 4002) {
@@ -239,6 +280,7 @@ export class WebSocketService {
 
     this.ws.onerror = (event) => {
       if (socket !== this.ws) return;
+      if (remoteDesktop) return fail('Could not reach this desktop. Check that it is awake, unlocked and remote access is enabled.');
       this.disconnect();
       this.notifyConnectionError({
         url: this.url,
@@ -610,6 +652,8 @@ export class WebSocketService {
   }
 
   disconnect(): void {
+    this.attempt++;
+    clearInterval(this.remoteHeartbeat);
     clearTimeout(this.handshakeTimeout);
     const socket = this.ws;
     this.ws = null;

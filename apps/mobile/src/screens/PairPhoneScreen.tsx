@@ -1,6 +1,6 @@
 import { AccountHelp } from '../components/AccountHelp';
-import React, { useRef, useState } from 'react';
-import { Linking, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { AppState, Linking, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { getPairingCamera } from '../services/native-features';
 import { Brand } from '../components/Brand';
@@ -36,9 +36,20 @@ export function PairPhoneScreen(props: Props) {
 
 function PairScanner({ desktop, local, onPair, onCancel, error, camera }: Props & { camera: typeof import('expo-camera') }) {
   const { CameraView, useCameraPermissions } = camera;
-  const [permission, request] = useCameraPermissions();
+  const [permission, request, refresh] = useCameraPermissions();
   const [warning, setWarning] = useState(error);
   const scanned = useRef(false);
+
+  useEffect(() => {
+    // Expo reads permission on mount. Android Settings can change it while this screen stays mounted.
+    const subscription = AppState.addEventListener('change', state => {
+      if (state === 'active') {
+        void refresh().catch(() => setWarning('Could not check camera access. Try again.'));
+      }
+    });
+    return () => subscription.remove();
+  }, [refresh]);
+
   return (
     <SafeAreaView style={styles.page}>
       <ScrollView contentContainerStyle={styles.content}>

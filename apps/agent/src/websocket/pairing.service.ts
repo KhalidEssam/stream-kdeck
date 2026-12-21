@@ -48,6 +48,11 @@ export class PairingService implements OnModuleInit {
     }
   }
 
+  get desktopId() { return this.desktop; }
+  hasAccountPhone(account: string | null) {
+    return !!this.desktop && !!account && [...this.phones.values()].includes(account);
+  }
+
   get localId() { return this.desktop ? localIdentity(this.desktop) : null; }
   get available() { return !!this.desktop; }
   get pairing() { return !!this.pending; }
@@ -81,7 +86,8 @@ export class PairingService implements OnModuleInit {
   }
 
   connect(socket: WebSocket, currentIdentity: () => string | null, ready: (client: PairedClient) => void,
-    message: (client: PairedClient, data: string) => Promise<void>, closed: (client: PairedClient) => void) {
+    message: (client: PairedClient, data: string) => Promise<void>, closed: (client: PairedClient) => void,
+    remote = false) {
     if (!this.desktop) return socket.close(4010, 'Device storage unavailable');
     const account = currentIdentity();
     if (!account) return socket.close(4002, 'Access unavailable');
@@ -89,7 +95,7 @@ export class PairingService implements OnModuleInit {
     const hello: Hello = { type: 'KDECK_HELLO_V1', desktop: this.desktop, challenge };
     let client: PairedClient | undefined;
     let channel: PairedChannel | undefined;
-    const timeout = setTimeout(() => socket.close(4001, 'Pairing timed out'), PAIRING_TIMEOUT_MS);
+    const timeout = setTimeout(() => socket.close(4001, 'Pairing timed out'), remote ? 12_000 : PAIRING_TIMEOUT_MS);
     socket.once('close', () => {
       clearTimeout(timeout);
       if (client) closed(client);
@@ -106,13 +112,13 @@ export class PairingService implements OnModuleInit {
         if (text.length > 2048) throw new Error();
         const { phone, prefix, proof } = JSON.parse(text);
         if (!isHex(phone) || !isHex(prefix, 16) || typeof proof !== 'string') throw new Error();
-        if (this.phones.get(phone) !== account && !this.pending) return socket.close(4001, 'Pairing required');
+        if (this.phones.get(phone) !== account && (remote || !this.pending)) return socket.close(4001, 'Pairing required');
         const session = new PairedChannel(true, this.secret, phone, challenge, prefix);
         const auth = JSON.parse(session.open(proof));
-        if (auth.type !== 'AUTH' || auth.phone !== phone || auth.desktop !== this.desktop) throw new Error();
+        if ((auth.remote === true) !== remote || auth.type !== 'AUTH' || auth.phone !== phone || auth.desktop !== this.desktop) throw new Error();
         if (currentIdentity() !== account || auth.account !== account) return socket.close(4002, 'Account mismatch');
         if (this.phones.get(phone) !== account) {
-          if (!this.pending || this.pending.expires <= Date.now() || auth.token !== this.pending.token) {
+          if (remote || !this.pending || this.pending.expires <= Date.now() || auth.token !== this.pending.token) {
             return socket.close(4001, 'Pairing required');
           }
           this.save(new Map(this.phones).set(phone, account));
@@ -120,7 +126,7 @@ export class PairingService implements OnModuleInit {
         }
         clearTimeout(timeout);
         channel = session;
-        client = new PairedClient(socket, session, { accountId: account, phoneId: phone, sessionId: challenge });
+        client = new PairedClient(socket, session, { accountId: account, phoneId: phone, sessionId: challenge, remote });
         ready(client);
       } catch {
         socket.close(4003, 'Invalid session');

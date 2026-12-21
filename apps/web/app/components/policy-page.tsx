@@ -2,12 +2,20 @@ import type { ReactNode } from 'react';
 import { PolicyLinks } from './policy-links';
 import styles from './policy.module.css';
 
-export function PolicyPage({ title, children }: { title: string; children: ReactNode }) {
+export function PolicyPage({ title, children, effectiveDate }: {
+  title: string;
+  children: ReactNode;
+  effectiveDate?: string;
+}) {
   return <main className={styles.page}>
     <header>
       <span>KDeck · Rwaq Falak</span>
       <h1>{title}</h1>
-      <p>Review draft · Egypt · <time dateTime="2026-12-20">20 December 2026</time></p>
+      <p>{effectiveDate
+        ? <>Egypt · Effective <time dateTime={effectiveDate}>{new Date(effectiveDate).toLocaleDateString('en-GB', {
+            dateStyle: 'long', timeZone: 'UTC',
+          })}</time></>
+        : <>Review draft · Egypt · <time dateTime="2026-12-20">20 December 2026</time></>}</p>
       <PolicyLinks deletion />
     </header>
     {children}

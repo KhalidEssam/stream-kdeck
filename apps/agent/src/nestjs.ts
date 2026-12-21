@@ -31,7 +31,8 @@ import { MdnsService } from './network/mdns.service';
 // Attempt to add a Windows Firewall inbound rule so the phone can reach the agent.
 // Runs silently — fails gracefully if the process lacks admin rights or the rule exists.
 function ensureWindowsFirewallRule(ruleName: string, protocol: 'TCP' | 'UDP', port: number): void {
-  if (platform() !== 'win32') return;
+  // Packaged Store apps leave network consent to Windows.
+  if (platform() !== 'win32' || process.windowsStore) return;
   const cmd = [
     `netsh advfirewall firewall add rule`,
     `name="${ruleName}"`,

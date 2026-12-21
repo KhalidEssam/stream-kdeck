@@ -1,7 +1,8 @@
 import React, { forwardRef, useImperativeHandle, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { getWebRTC } from '../services/native-features';
-import { clampViewport, fit, liveRotation, pinchViewport, previewPoint, type FingerPair, type OrientationMode, type Point } from '../lib/liveGestures';
+import type { LiveScreens } from '../services/live-session';
+import { clampViewport, cursorViewport, fit, liveRotation, pinchViewport, previewPoint, type FingerPair, type OrientationMode, type Point } from '../lib/liveGestures';
 
 export type LiveVideo = {
   point: (touch: Point) => Point | null;
@@ -9,31 +10,48 @@ export type LiveVideo = {
   reset: () => void;
 };
 
+type ViewportWithCursor = typeof fit & { cursor?: Point };
+
 type Props = {
   url: string;
   orientation: OrientationMode;
   aspect?: number;
+  subscribeCursor?: LiveScreens['subscribeCursor'];
   onZoom: (zoomed: boolean) => void;
 };
 
 export const LiveScreenView = forwardRef<LiveVideo, Props>(function LiveScreenView(
-  { url, orientation, aspect = 16 / 9, onZoom }, ref,
+  { url, orientation, aspect = 16 / 9, onZoom, subscribeCursor }, ref,
 ) {
   const { RTCView } = getWebRTC();
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [videoAspect, setVideoAspect] = useState(aspect);
-  const [viewport, setViewport] = useState(fit);
+  const [viewport, setViewport] = useState<ViewportWithCursor>(fit);
+  const zoomed = viewport.scale > 1;
+  React.useLayoutEffect(() => {
+    if (!zoomed || !subscribeCursor) return;
+    return subscribeCursor(cursor => {
+      setViewport(previous => previous.scale > 1 ? { ...previous, cursor } : previous);
+    });
+  }, [zoomed, subscribeCursor]);
   const rotated = orientation !== 'portrait';
   const frame = { ...size, aspect: rotated ? 1 / videoAspect : videoAspect };
-  const { x, y, scale } = clampViewport(viewport, frame);
+  const project = (view: ViewportWithCursor) => view.cursor
+    ? cursorViewport(view.cursor, view.scale, frame, orientation)
+    : clampViewport(view, frame);
+  const { x, y, scale } = project(viewport);
   const width = (rotated ? size.height : size.width) * scale;
   const height = (rotated ? size.width : size.height) * scale;
 
-  React.useEffect(() => { onZoom(scale > 1); }, [scale, onZoom]);
+  React.useEffect(() => { onZoom(zoomed); }, [zoomed, onZoom]);
   useImperativeHandle(ref, () => ({
     point(touch) { return previewPoint(touch, frame, { x, y, scale }, orientation); },
     pinch(start, next) {
-      setViewport(previous => pinchViewport(clampViewport(previous, frame), start, next, frame));
+      setViewport(previous => {
+        const view = pinchViewport(project(previous), start, next, frame);
+        // Direct touch resumes manual panning from the last visible position.
+        return subscribeCursor && previous.cursor && view.scale > 1 ? { ...view, cursor: previous.cursor } : view;
+      });
     },
     reset() { setViewport(fit); },
   }));

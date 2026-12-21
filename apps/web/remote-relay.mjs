@@ -2,6 +2,7 @@ import { verifyTicket } from './lib/remote.ts';
 
 const denied = (status = 403) => new Response(null, { status });
 const SESSION_MS = 30 * 60_000;
+const CONNECT_TIMEOUT_MS = 12_000;
 
 export async function upgradeRemote(request, env) {
   const url = new URL(request.url);
@@ -36,27 +37,45 @@ export class RemoteRoom {
     const storage = this.state.storage;
     const used = (await storage.get('used') ?? []).filter(item => item.expires > Date.now());
     if (!(expires > Date.now()) || used.some(item => item.ticket === ticket)) return denied();
-    if (this.state.getWebSockets(role).length) return denied(409);
-    const agent = this.state.getWebSockets('agent')[0];
-    if (role === 'phone' && (!agent || agent.readyState !== 1 || agent.deserializeAttachment().connected)) {
+    // Cloudflare can retain CLOSING sockets in getWebSockets(). Only live
+    // endpoints own a slot. A fresh desktop grant can also replace a stranded
+    // waiting socket after the agent's upgrade timeout, never a live pair.
+    const agent = this.active('agent');
+    const phone = this.active('phone');
+    if (phone) {
+      if (role === 'phone' || agent) return denied(409);
+      phone.close(4000, 'Desktop disconnected');
+    }
+    if (role === 'agent' && agent) {
+      const { opened, connected } = agent.deserializeAttachment();
+      if (!connected && opened != null && opened + CONNECT_TIMEOUT_MS > Date.now()) return denied(409);
+      agent.close(4000, 'Desktop reconnected');
+    }
+    if (role === 'phone' && (!agent || agent.deserializeAttachment().connected)) {
       return denied(404);
     }
-    if (role === 'agent' && this.state.getWebSockets('phone').length) return denied(409);
-
     const [client, server] = Object.values(new WebSocketPair());
     this.state.acceptWebSocket(server, [role]);
-    const until = Date.now() + (agent ? SESSION_MS : 60 * 60_000);
-    server.serializeAttachment({ role, connected: !!agent, until });
-    if (agent) {
-      agent.serializeAttachment({ role: 'agent', connected: true, until });
+    const opened = Date.now();
+    const until = opened + (role === 'phone' ? SESSION_MS : 60 * 60_000);
+    const session = role === 'phone' ? ticket : null;
+    server.serializeAttachment({ role, connected: role === 'phone', until, opened, session });
+    if (role === 'phone') {
+      agent.serializeAttachment({ role: 'agent', connected: true, until, session });
       agent.send('KDECK_REMOTE_READY');
     }
     await Promise.all([storage.put('used', [...used, { ticket, expires }]), storage.setAlarm(until)]);
     return new Response(null, { status: 101, webSocket: client });
   }
 
+  active(role) {
+    return this.state.getWebSockets(role).find(s =>
+      s.readyState === 1 && s.deserializeAttachment().until > Date.now());
+  }
+
   webSocketMessage(socket, data) {
-    const { role, connected, until } = socket.deserializeAttachment();
+    const { role, connected, until, session } = socket.deserializeAttachment();
+    if (socket.readyState !== 1) return;
     const now = Date.now();
     const rate = this.rates.get(socket) ?? { start: now, count: 0, bytes: 0 };
     if (now - rate.start >= 1000) Object.assign(rate, { start: now, count: 0, bytes: 0 });
@@ -64,27 +83,34 @@ export class RemoteRoom {
     // Pairing JSON and sealed records are ASCII. Media always travels via WebRTC.
     if (!connected || now >= until || typeof data !== 'string' || !data || data.length > 2 * 1024 * 1024 ||
         data.startsWith('KDECK_') || ++rate.count > 240 || (rate.bytes += data.length) > 4 * 1024 * 1024) {
-      return this.closeRoom();
+      return this.closePair(socket);
     }
-    const other = this.state.getWebSockets(role === 'phone' ? 'agent' : 'phone')[0];
-    if (other?.readyState !== 1 || socket.readyState !== 1) return this.closeRoom();
-    try { other.send(data); } catch { this.closeRoom(); }
+    const other = this.active(role === 'phone' ? 'agent' : 'phone');
+    if (!other || other.deserializeAttachment().session !== session) return this.closePair(socket);
+    try { other.send(data); } catch { this.closePair(socket); }
   }
 
-  closeRoom() {
-    for (const socket of this.state.getWebSockets()) {
-      if (socket.readyState === 1) socket.close(4000, 'Remote session ended');
+  closePair(socket) {
+    const { connected, session } = socket.deserializeAttachment();
+    if (socket.readyState === 1) socket.close(4000, 'Remote session ended');
+    if (!connected) return;
+    for (const peer of this.state.getWebSockets()) {
+      const meta = peer.deserializeAttachment();
+      if (peer.readyState === 1 && meta.connected && meta.session === session) {
+        peer.close(4000, 'Remote session ended');
+      }
     }
   }
 
-  webSocketClose(socket) {
-    if (socket.deserializeAttachment()?.connected) this.closeRoom();
-  }
-  webSocketError() { this.closeRoom(); }
+  webSocketClose(socket) { this.closePair(socket); }
+  webSocketError(socket) { this.closePair(socket); }
   async alarm() {
     const sockets = this.state.getWebSockets();
-    if (sockets.some(s => s.deserializeAttachment().until > Date.now())) return;
-    this.closeRoom();
+    const now = Date.now();
+    for (const socket of sockets) {
+      if (socket.readyState === 1 && socket.deserializeAttachment().until <= now) this.closePair(socket);
+    }
+    if (sockets.some(s => s.readyState === 1 && s.deserializeAttachment().until > now)) return;
     await this.state.storage.delete('used');
   }
 }

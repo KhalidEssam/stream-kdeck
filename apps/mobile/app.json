@@ -3,13 +3,13 @@
     "name": "KDeck",
     "slug": "kdeck",
     "version": "1.0.0",
-    "runtimeVersion": "1.5.0",
+    "runtimeVersion": "1.6.0",
     "icon": "./assets/icon.png",
     "updates": {
       "url": "https://u.expo.dev/e422608d-551d-4484-8c73-52706be9e0f6"
     },
     "plugins": [
-      "expo-secure-store",
+      ["expo-secure-store", { "configureAndroidBackup": false }],
       ["expo-camera", {
         "cameraPermission": "Scan the pairing code displayed by your KDeck desktop agent.",
         "microphonePermission": false,
@@ -28,7 +28,8 @@
     ],
     "android": {
       "package": "com.khalid.kdeck",
-      "versionCode": 1,
+      "versionCode": 2,
+      "allowBackup": false,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#0d0d14"
@@ -38,8 +39,18 @@
         "android.permission.INTERNET",
         "android.permission.ACCESS_NETWORK_STATE",
         "android.permission.ACCESS_WIFI_STATE",
-        "android.permission.CHANGE_WIFI_MULTICAST_STATE",
-        "android.permission.NEARBY_WIFI_DEVICES"
+        "android.permission.CHANGE_WIFI_MULTICAST_STATE"
+      ],
+      "blockedPermissions": [
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.RECORD_AUDIO",
+        "android.permission.USE_BIOMETRIC",
+        "android.permission.USE_FINGERPRINT",
+        "android.permission.VIBRATE",
+        "android.permission.NEARBY_WIFI_DEVICES",
+        "com.google.android.gms.permission.AD_ID"
       ]
     },
     "ios": {

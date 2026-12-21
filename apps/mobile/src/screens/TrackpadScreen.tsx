@@ -66,8 +66,10 @@ export function TrackpadScreen({ ws, onDismiss, reducedMotion, local = false }: 
   const video = useRef<LiveVideo>(null);
   const [direct, setDirect] = useState(false);
   const touchSession = live.url ? live.screens?.touchSession : undefined;
-  const directSession = useRef<string | undefined>(undefined);
-  directSession.current = direct ? touchSession : undefined;
+  const displayId = live.screens?.displayId;
+  const directSession = useRef<{ session: string; displayId?: string } | undefined>(undefined);
+  directSession.current = direct && touchSession ? { session: touchSession, displayId } : undefined;
+  useEffect(() => { video.current?.reset(); }, [displayId]);
   const directGesture = useRef<DirectTouchGesture | null>(null);
   useEffect(() => {
     if (!live.enabled) setDirect(false);
@@ -92,7 +94,11 @@ export function TrackpadScreen({ ws, onDismiss, reducedMotion, local = false }: 
     });
     return () => subscription.remove();
   }, []);
-  useEffect(() => { setExpanded(undefined); }, [landscape, live.enabled]);
+  useEffect(() => {
+    // An explicit Android expansion requests landscape. Keep that request
+    // active across the resulting configuration change until the user exits.
+    setExpanded(current => live.enabled && Platform.OS === 'android' && current ? true : undefined);
+  }, [landscape, live.enabled]);
   useEffect(() => { if (!fullscreen) setCollapsed(false); }, [fullscreen]);
   useEffect(() => {
     if (!live.url) {
@@ -132,8 +138,10 @@ export function TrackpadScreen({ ws, onDismiss, reducedMotion, local = false }: 
   const pairRef = useRef<PairGesture | null>(null);
   const sensitivityRef = useRef(SENSITIVITY_DEFAULT);
   const [orientation, setOrientation] = useState<OrientationMode>('portrait');
-  // Fullscreen follows the OS, with a sideways preview on rotation-locked phones.
-  const mode: OrientationMode = !fullscreen ? orientation : landscape ? 'portrait' :
+  // Android RTCView uses a SurfaceView. Rotating it with a JS transform
+  // stretches the pixels without rotating the picture. Rotate the window instead.
+  const nativeVideo = live.enabled && Platform.OS === 'android';
+  const mode: OrientationMode = nativeVideo ? 'portrait' : !fullscreen ? orientation : landscape ? 'portrait' :
     orientation === 'landscape-flip' ? 'landscape-flip' : 'landscape';
   const orientationRef = useRef<OrientationMode>(mode);
   orientationRef.current = mode;
@@ -147,7 +155,7 @@ export function TrackpadScreen({ ws, onDismiss, reducedMotion, local = false }: 
   useEffect(() => {
     lastTapTimeRef.current = null;
     return () => directGesture.current?.cancel();
-  }, [direct, touchSession, mode, fullscreen]);
+  }, [direct, touchSession, displayId, mode, fullscreen]);
 
   useEffect(() => {
     AsyncStorage.getItem(sensitivityKey)
@@ -237,15 +245,18 @@ export function TrackpadScreen({ ws, onDismiss, reducedMotion, local = false }: 
     PanResponder.create({
       onStartShouldSetPanResponder: () => true,
       onMoveShouldSetPanResponder: () => true,
+      // Keep the same responder when another finger lands on the video.
+      onPanResponderTerminationRequest: () => false,
 
       onPanResponderGrant: (evt: GestureResponderEvent) => {
         const touches = evt.nativeEvent.touches;
         totalMovementRef.current = 0;
         pairRef.current = null;
         fingerCountRef.current = touches.length;
-        const session = directSession.current;
-        directGesture.current = session ? new DirectTouchGesture(
-          session, point => video.current?.point(point) ?? null, msg => wsRef.current.sendLive(msg),
+        const target = directSession.current;
+        directGesture.current = target ? new DirectTouchGesture(
+          target.session, point => video.current?.point(point) ?? null,
+          msg => wsRef.current.sendLive({ ...msg, displayId: target.displayId }),
         ) : null;
         beginPair(evt);
 
@@ -453,7 +464,7 @@ export function TrackpadScreen({ ws, onDismiss, reducedMotion, local = false }: 
     if (fullscreen) setExpanded(false);
     else onDismiss();
   };
-  const sideways = fullscreen && !landscape;
+  const sideways = fullscreen && mode !== 'portrait';
   const controlsVisible = !fullscreen || !collapsed;
   const toggleDirect = () => setDirect(value => !value);
   const buttonRotation = { transform: liveRotation(sideways ? mode : 'portrait') };
@@ -475,7 +486,7 @@ export function TrackpadScreen({ ws, onDismiss, reducedMotion, local = false }: 
       statusBarTranslucent navigationBarTranslucent onRequestClose={close}>
       <KeyboardAvoidingView style={styles.container} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <StatusBar style="light" hidden={fullscreen} />
-        {fullscreen && !showKeyboard && <ImmersiveBars />}
+        {fullscreen && <ImmersiveBars forceLandscape={expanded === true} />}
 
         <View style={fullscreen ? [
           styles.floating, { top: insets.top + 8, right: insets.right + 8 },
@@ -495,7 +506,7 @@ export function TrackpadScreen({ ws, onDismiss, reducedMotion, local = false }: 
                 onPress={live.toggle} style={[styles.liveButton, live.enabled && styles.keyboardButtonActive]}>
                 <Text style={styles.liveText}>{live.url ? '● Live' : 'Live'}</Text>
               </TouchableOpacity>}
-              {!(showKeyboard && touchSession) &&
+              {!nativeVideo && !(showKeyboard && touchSession) &&
                 control('rotate', 'Rotate trackpad, currently ' + orientation, cycleOrientation, orientation !== 'portrait')}
             </>
           )}
@@ -515,9 +526,10 @@ export function TrackpadScreen({ ws, onDismiss, reducedMotion, local = false }: 
         </View>
 
         {/* Gesture surface */}
-        <View style={[styles.surface, fullscreen && styles.edgeToEdge]}
+        <View style={[styles.surface, live.url && styles.videoSurface, fullscreen && styles.edgeToEdge]}
           pointerEvents={live.switching ? 'none' : 'auto'} {...panResponder.panHandlers}>
           {live.url ? <LiveScreenView ref={video} url={live.url} orientation={mode}
+            subscribeCursor={direct ? undefined : live.screens?.subscribeCursor}
             aspect={selected ? selected.width / selected.height : undefined} onZoom={setZoomed} /> :
             live.enabled ? <Text accessibilityLiveRegion="polite" style={styles.hint}>
               {live.switching ? 'Switching display…' : 'Connecting to screen…'}
@@ -542,7 +554,8 @@ export function TrackpadScreen({ ws, onDismiss, reducedMotion, local = false }: 
           </TouchableOpacity>
         )}
         {pickerOpen && live.url && live.screens && (
-          <DisplayPicker {...live.screens} onSelect={live.selectDisplay} onClose={() => setPickerOpen(false)} />
+          <DisplayPicker {...live.screens} onSelect={live.selectDisplay} onFollow={live.followCursor}
+            onClose={() => setPickerOpen(false)} />
         )}
 
         {/* Sensitivity control */}
@@ -663,6 +676,7 @@ const styles = StyleSheet.create({
     backgroundColor: ink.key, alignItems: 'center', justifyContent: 'center', borderRadius: 10,
   },
   edgeToEdge: { margin: 0, borderRadius: 0, borderWidth: 0 },
+  videoSurface: { borderWidth: 0 },
   surface: {
     flex: 1,
     justifyContent: 'center',

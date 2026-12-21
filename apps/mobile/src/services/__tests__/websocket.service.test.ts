@@ -3,6 +3,7 @@ import { WebSocketService } from '../websocket.service';
 import { ConnectedMessage, ActionResultMessage, LicenseStatusMessage } from '../../types/schema';
 
 // These exercise the deck message dispatcher. The encrypted handshake is covered separately.
+jest.mock('../../lib/auth', () => ({ remoteConnection: jest.fn() }));
 jest.mock('../native-features', () => ({ MissingNativeFeature: class extends Error {} }));
 jest.mock('../phone-pairing', () => ({
   PhonePairing: class {

@@ -1,10 +1,14 @@
 # Phase 3 · KDeck disclosures and sensitive features
 
-**Review draft dated 20 December 2026 · Egypt · Rwaq Falak · Android production on hold**
+**Updated 21 December 2026 · Egypt · Rwaq Falak · Android production on hold**
 
-The candidate is [kdeck.rwaq.app](https://kdeck.rwaq.app). Phase 3 is local. The [privacy policy](../apps/web/app/privacy/page.tsx) and [terms](../apps/web/app/terms/page.tsx) are English review drafts. The operator supplied support@kdeck.rwaq.app. Public DNS returned a mail exchanger for kdeck.rwaq.app. Mailbox delivery remains untested. Test receipt, response, identity recovery and escalation with a controlled mailbox before submission. Keep private data and credentials out of screenshots and issue trackers.
+The [privacy policy](https://kdeck.rwaq.app/privacy) and [English and Arabic terms](https://kdeck.rwaq.app/terms) took effect on 21 December 2026. The public page checks passed for setup, deletion, privacy and terms on Cloudflare. Independent legal review and provider retention verification remain outstanding. The operator supplied support@kdeck.rwaq.app. Public DNS returned a mail exchanger for kdeck.rwaq.app. Mailbox delivery remains untested. Test receipt, response, identity recovery and escalation with a controlled mailbox before submission. Keep private data and credentials out of screenshots and issue trackers.
 
 ## Release boundary
+
+On 20 December 2026 the isolated web build of `a64c815` deployed to `kdeck-web` as Worker version `ed7493eb-e628-4466-a1b7-dbb84b1f76cc`. The deployment preserved the existing remote relay and TURN configuration, paused checkout and scheduled maintenance. HTTPS checks returned 200 for privacy, terms, setup, deletion and login, 401 for unauthenticated maintenance, 503 for checkout and 404 for an unknown receipt. The initial policy drafts were superseded on 21 December by the published policies in Worker version `6bbdd445-6383-4f86-8817-5c3c96fa9789`. [Android evidence](google-play-phase-4.md) is tracked separately.
+
+### Earlier deployments
 
 Phase 2 web shipped from `41a7a29` plus `1a23bad`. The isolated desktop build caught an unrelated Live protocol reference. Commit `f339ceb` attaches the [managed Cloudflare domain](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/) and verifies it in release tests. Worker `b14b2c58-f20d-4ed2-a1f3-734dc9b4dc01` was subsequently replaced by a separate deployment labelled `kdeck-remote-v3-phase2-f339ceb`, version `c118abd5-adc8-4494-9049-f47dffcaa786`. Both versions passed HTTPS checks for setup, login and deletion (200), unauthenticated maintenance (401), paused checkout (503) and an unknown receipt (404). Public resolvers returned the domain addresses. The local resolver temporarily cached an empty response, so checks used a published Cloudflare IP with normal certificate validation. After the local resolver recovered, all six checks passed again using normal DNS. The public page preflight reported missing privacy links on setup and deletion and no HTTP 200 for privacy or terms. All four pages passed locally without JavaScript. Recheck the active revision and remote configuration before any new deploy. Phase 2 desktop and Android binaries were not published by this deployment.
 

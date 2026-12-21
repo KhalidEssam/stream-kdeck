@@ -232,6 +232,15 @@ export class LicenseService implements OnApplicationBootstrap {
   isAiPro(): boolean             { return this.claims.ai_pro; }
   creditsRemaining(): number     { return this.claims.credits_remaining; }
   getClaims(): LicenseClaims     { return { ...this.claims }; }
+  remoteTicket(desktop: string) {
+    return agentRequest<{ ticket: string }>('remote-ticket', this.storage.get(DEVICE_TOKEN), { desktop });
+  }
+
+  remoteIce() {
+    return agentRequest<{ relay: import('@control-surface/shared').TurnCredentials | null }>(
+      'remote-ice', this.storage.get(DEVICE_TOKEN));
+  }
+
   getUserId(): string | null     { return this.claims.sub.trim() || null; }
 
   private cacheClaims(claims: LicenseClaims) {

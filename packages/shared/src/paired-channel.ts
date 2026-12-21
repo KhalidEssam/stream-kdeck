@@ -4,17 +4,38 @@ import nacl from 'tweetnacl';
 export type Invite = { type: 'KDECK_PAIR_V1'; desktop: string; token: string };
 export type Hello = { type: 'KDECK_HELLO_V1'; desktop: string; challenge: string };
 export type LiveDisplay = { id: string; label: string; primary: boolean; width: number; height: number };
-export type LivePointer = { type: 'LIVE_POINTER'; session: string } & (
+export type LivePointer = { type: 'LIVE_POINTER'; session: string; displayId?: string } & (
   | { action: 'move' | 'click' | 'right' | 'down'; x: number; y: number }
   | { action: 'up' }
 );
 export type LiveCommand =
   | LivePointer
-  | { type: 'LIVE_START'; session: string; displayId?: string }
+  | { type: 'LIVE_START'; session: string; displayId?: string; followCursor?: boolean }
+  | { type: 'LIVE_TRACK_CURSOR'; session: string; enabled: boolean }
+  | { type: 'LIVE_FOLLOW'; session: string; enabled: boolean }
   | { type: 'LIVE_STOP' | 'LIVE_KEEPALIVE'; session: string }
   | { type: 'LIVE_ANSWER'; session: string; sdp: string };
+export type TurnCredentials = { username: string; credential: string };
+
+// Undefined keeps a LAN connection host-only. Null selects remote STUN without TURN.
+export function liveIceServers(relay?: TurnCredentials | null) {
+  if (relay === undefined) return [];
+  const stun = { urls: ['stun:stun.cloudflare.com:3478'] };
+  if (relay === null) return [stun];
+  if (![relay.username, relay.credential].every(s => typeof s === 'string' && s.length && s.length <= 1024)) {
+    throw new Error('Invalid relay credentials');
+  }
+  return [stun, {
+    urls: ['turn:turn.cloudflare.com:3478?transport=udp', 'turn:turn.cloudflare.com:3478?transport=tcp',
+      'turns:turn.cloudflare.com:443?transport=tcp'],
+    username: relay.username, credential: relay.credential,
+  }];
+}
+
 export type LiveEvent =
-  | { type: 'LIVE_OFFER'; session: string; sdp: string; displays?: LiveDisplay[]; displayId?: string; directTouch?: boolean }
+  | { type: 'LIVE_OFFER'; relay?: TurnCredentials | null; session: string; sdp: string; displays?: LiveDisplay[]; displayId?: string; directTouch?: boolean; trackCursor?: boolean; followCursor?: boolean }
+  | { type: 'LIVE_CURSOR'; session: string; displayId: string; x: number; y: number }
+  | { type: 'LIVE_DISPLAY'; session: string; displayId: string; followCursor: boolean }
   | { type: 'LIVE_ENDED'; session: string; reason: string };
 
 export function hex(bytes: Uint8Array): string {

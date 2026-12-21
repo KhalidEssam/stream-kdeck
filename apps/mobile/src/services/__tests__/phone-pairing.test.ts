@@ -93,3 +93,24 @@ it('uses separate local credentials and rejects a paid response before saving a 
   expect(storage.getItem(key)).toBeTruthy();
   expect(storage.getItem(key)).not.toEqual(storage.getItem('kdeck.phone.user-abc.' + desktop));
 });
+
+it('pins remote sessions to a previously paired desktop and never enrolls remotely', () => {
+  const storage = require('expo-secure-store');
+  const own = randomBytes(32).toString('hex');
+  const id = publicKey(own);
+  const challenge = randomBytes(16).toString('hex');
+  const greeting = JSON.stringify({ type: 'KDECK_HELLO_V1', desktop: id, challenge });
+  const send = jest.fn();
+  expect(() => new PhonePairing(false, id).receive(greeting, send)).toThrow();
+  expect(() => new PhonePairing(false, id).receive(greeting, send, { ...invite, desktop: id })).toThrow();
+  expect(() => new PhonePairing(false, id).receive(hello(challenge), send)).toThrow();
+  expect(send).not.toHaveBeenCalled();
+  storage.setItem('kdeck.phone.user-abc.' + id, randomBytes(32).toString('hex'));
+  const client = new PhonePairing(false, id);
+  client.receive(greeting, send);
+  const { prefix, phone, proof } = JSON.parse(send.mock.calls[0][0]);
+  const channel = new PairedChannel(true, own, phone, challenge, prefix);
+  expect(JSON.parse(channel.open(proof))).toMatchObject({ remote: true, desktop: id });
+  client.receive(channel.seal(JSON.stringify({ type: 'CONNECTED', userId: 'user-abc', remote: true })), send);
+  expect(client.verified).toBe(true);
+});

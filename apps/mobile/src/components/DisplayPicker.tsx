@@ -1,12 +1,16 @@
 import React from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import type { LiveScreens } from '../services/live-session';
 import { ControlIcon } from './Brand';
 import { ink } from '../theme';
 
-type Props = LiveScreens & { onSelect: (id: string) => void; onClose: () => void };
+type Props = LiveScreens & {
+  onSelect: (id: string) => void;
+  onFollow: (enabled: boolean) => void;
+  onClose: () => void;
+};
 
-export function DisplayPicker({ displays, displayId, onSelect, onClose }: Props) {
+export function DisplayPicker({ displays, displayId, follow, onSelect, onFollow, onClose }: Props) {
   return (
     <Modal transparent supportedOrientations={['portrait', 'landscape-left', 'landscape-right']}
       onRequestClose={onClose}>
@@ -19,6 +23,16 @@ export function DisplayPicker({ displays, displayId, onSelect, onClose }: Props)
               style={styles.close} onPress={onClose}><ControlIcon name="close" /></Pressable>
           </View>
           <ScrollView keyboardShouldPersistTaps="handled">
+            {follow && (
+              <View style={styles.row}>
+                <View style={styles.info}>
+                  <Text style={styles.name}>Follow cursor</Text>
+                  <Text style={styles.details}>Switch when the cursor crosses displays.</Text>
+                </View>
+                <Switch accessibilityLabel="Follow cursor" value={follow.enabled} onValueChange={onFollow}
+                  trackColor={{ false: ink.field, true: ink.violet }} />
+              </View>
+            )}
             {displays.map((display, index) => {
               const active = display.id === displayId;
               return (

@@ -5,8 +5,11 @@ out/
 *.env.local
 .agents/skills/
 supabase/.temp/
-apps/mobile/.expo/
-# apps/mobile/android/ — committed for EAS bare workflow builds
+.expo/
+/*.tgz
+# Local Play verification artifacts, never publish these to Git.
+.kdeck-play-evidence/
+# apps/mobile/android/ — native reference for local release checks
 # apps/mobile/ios/ — committed for EAS bare workflow builds
 apps/agent/out/
 .DS_Store

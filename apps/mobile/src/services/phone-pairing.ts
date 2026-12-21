@@ -14,7 +14,7 @@ export function readInvite(text: string, desktop: string): Invite | null {
 }
 
 export class PhonePairing {
-  constructor(private readonly local = false) {}
+  constructor(private readonly local = false, private readonly remoteDesktop?: string) {}
   private channel?: PairedChannel;
   private save?: () => void;
   desktop?: string;
@@ -27,12 +27,16 @@ export class PhonePairing {
       if (hello.type !== 'KDECK_HELLO_V1' || !isHex(hello.desktop) || !isHex(hello.challenge, 16) || !account) {
         throw new Error('Update KDeck Agent on your PC to use secure pairing.');
       }
+      if (this.remoteDesktop && (this.local || invite || hello.desktop !== this.remoteDesktop)) {
+        throw new Error('Unexpected remote desktop');
+      }
       const desktop = this.desktop = hello.desktop;
       const { getRandomValues } = getPairingCrypto();
       const random = (size: number) => hex(getRandomValues(new Uint8Array(size)));
       const key = 'kdeck.phone.' + (this.local ? 'local' : account) + '.' + desktop;
       if (invite && invite.desktop !== desktop) throw new Error('The desktop changed. Try connecting again.');
       const saved = SecureStore.getItem(key);
+      if (!saved && this.remoteDesktop) throw new Error('Pair on the same Wi-Fi first');
       if (!saved && !invite) return null;
       const secret = saved ?? random(32);
       const phone = publicKey(secret);
@@ -45,14 +49,14 @@ export class PhonePairing {
           keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
         });
       };
-      const proof = this.channel.seal(JSON.stringify({ type: 'AUTH', phone, desktop, account, token: invite?.token }));
+      const proof = this.channel.seal(JSON.stringify({ type: 'AUTH', phone, desktop, account, remote: this.remoteDesktop ? true : undefined, token: invite?.token }));
       send(JSON.stringify({ phone, prefix, proof }));
       return null;
     }
     const plain = this.channel.open(text);
     if (!this.verified) {
       const response = JSON.parse(plain);
-      if (response.type !== 'CONNECTED' || (this.local
+      if ((response.remote === true) !== !!this.remoteDesktop || response.type !== 'CONNECTED' || (this.local
         ? response.access !== 'local' || response.userId != null
         : response.access === 'local' || response.userId !== currentUserId())) {
         throw new Error('Invalid desktop response');

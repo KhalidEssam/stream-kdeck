@@ -1,5 +1,5 @@
 import { Injectable, OnModuleDestroy } from '@nestjs/common';
-import { LiveCommand, LiveDisplay, LiveEvent, LivePointer } from '@control-surface/shared';
+import { liveIceServers, TurnCredentials, LiveCommand, LiveDisplay, LiveEvent, LivePointer } from '@control-surface/shared';
 import { BrowserWindow, desktopCapturer, screen } from 'electron';
 import path from 'node:path';
 import { MouseService } from '../mouse/mouse.service';
@@ -10,6 +10,11 @@ type Session = {
   client: AgentClient;
   id: string;
   displayId: string;
+  nextDisplayId?: string;
+  displays: Electron.Display[];
+  follow?: { enabled: boolean };
+  trackCursor: boolean;
+  cursorTimer?: NodeJS.Timeout;
   dragging: boolean;
   window: BrowserWindow;
   state: 'starting' | 'offered' | 'answered' | 'connected';
@@ -26,6 +31,7 @@ export class ScreenStreamService implements OnModuleDestroy {
   private current?: Session;
   private locked = false;
   disabled = false;
+  fetchRelay?: () => Promise<{ relay: TurnCredentials | null }>;
   onChange?: () => void;
   constructor(private pairing: PairingService, private readonly mouse: MouseService) {}
 
@@ -49,6 +55,7 @@ export class ScreenStreamService implements OnModuleDestroy {
     this.releasePointer(s);
     clearTimeout(s.deadline);
     clearTimeout(s.heartbeat);
+    clearInterval(s.cursorTimer);
     if (!s.window.isDestroyed()) {
       s.window.webContents.session.setDisplayMediaRequestHandler(null);
       s.window.destroy();
@@ -64,7 +71,7 @@ export class ScreenStreamService implements OnModuleDestroy {
         send(client, { type: 'LIVE_ENDED', session: msg.session, reason: 'Desktop busy or locked' });
         return;
       }
-      void this.start(client, msg.session, msg.displayId).catch(() => {
+      void this.start(client, msg.session, msg.displayId, msg.followCursor).catch(() => {
         if (this.current?.client === client && this.current.id === msg.session) {
           this.stop('Check desktop screen recording permissions');
         } else if (!this.current) {
@@ -75,7 +82,22 @@ export class ScreenStreamService implements OnModuleDestroy {
     }
     const s = this.current;
     if (!s || client !== s.client || msg.session !== s.id) return;
+    if (msg.type === 'LIVE_TRACK_CURSOR') {
+      if (typeof msg.enabled !== 'boolean' || s.trackCursor === msg.enabled) return;
+      // The phone can receive its first frame before the renderer reports connected.
+      s.trackCursor = msg.enabled;
+      if (s.state === 'connected') this.watchCursor(s);
+      return;
+    }
+    if (msg.type === 'LIVE_FOLLOW' && s.follow && s.state === 'connected' && typeof msg.enabled === 'boolean') {
+      s.follow.enabled = msg.enabled;
+      this.watchCursor(s);
+      this.reportDisplay(s);
+      return;
+    }
     if (msg.type === 'LIVE_POINTER' && s.state === 'connected') {
+      // A gesture begun on the previous image must never click on its replacement.
+      if (s.nextDisplayId || (s.follow && msg.displayId !== s.displayId)) return;
       try {
         this.pointer(s, msg);
       } catch {
@@ -121,7 +143,76 @@ export class ScreenStreamService implements OnModuleDestroy {
     s.heartbeat = setTimeout(() => this.stop('Phone disconnected'), 12_000);
   }
 
-  private async start(client: AgentClient, id: string, requested?: string) {
+  private reportDisplay(s: Session) {
+    if (s.follow) send(s.client, {
+      type: 'LIVE_DISPLAY', session: s.id, displayId: s.displayId, followCursor: s.follow.enabled,
+    });
+  }
+
+  private watchCursor(s: Session) {
+    const follow = s.follow;
+    clearInterval(s.cursorTimer);
+    if (this.current !== s || (!follow?.enabled && !s.trackCursor)) return;
+    let candidate: string | undefined;
+    let last: Electron.Point | undefined;
+    s.cursorTimer = setInterval(() => {
+      if (this.current !== s || s.nextDisplayId || s.dragging) {
+        candidate = undefined;
+        return;
+      }
+      // Both cursor and bounds are in desktop DIP, including negative origins.
+      // Require two samples inside a mapped display to filter edge jitter.
+      let point: Electron.Point;
+      try {
+        point = screen.getCursorScreenPoint();
+      } catch {
+        if (follow) follow.enabled = false;
+        clearInterval(s.cursorTimer);
+        this.reportDisplay(s);
+        return;
+      }
+      const { x, y } = point;
+      const target = s.displays.find(({ bounds: b }) =>
+        x >= b.x && x < b.x + b.width && y >= b.y && y < b.y + b.height);
+      const id = target && String(target.id);
+      // Never send coordinates from a monitor outside the active capture.
+      if (!target || id !== s.displayId) last = undefined;
+      else if (s.trackCursor && (last?.x !== x || last.y !== y)) {
+        const b = target.bounds;
+        send(s.client, {
+          type: 'LIVE_CURSOR', session: s.id, displayId: s.displayId,
+          x: (x - b.x) / Math.max(1, b.width - 1),
+          y: (y - b.y) / Math.max(1, b.height - 1),
+        });
+        last = point;
+      }
+      if (follow?.enabled && id && id !== s.displayId && id === candidate) {
+        candidate = undefined;
+        void this.switchCapture(s, id);
+      } else candidate = id;
+    }, s.trackCursor ? 33 : 60);
+  }
+
+  private async switchCapture(s: Session, id: string) {
+    s.nextDisplayId = id;
+    s.deadline = setTimeout(() => {
+      if (this.current === s) this.stop('Display switch timed out');
+    }, 8000);
+    try {
+      await s.window.webContents.executeJavaScript('switchLiveDisplay()', true);
+      s.displayId = id;
+    } catch {
+      // A rejected replacement leaves the original video track intact.
+      if (s.follow) s.follow.enabled = false;
+      this.watchCursor(s);
+    } finally {
+      clearTimeout(s.deadline);
+      s.nextDisplayId = undefined;
+    }
+    if (this.current === s) this.reportDisplay(s);
+  }
+
+  private async start(client: AgentClient, id: string, requested?: string, followCursor?: boolean) {
     const primary = String(screen.getPrimaryDisplay().id);
     const displayId = requested === undefined ? primary : requested;
     const screens = screen.getAllDisplays();
@@ -138,7 +229,7 @@ export class ScreenStreamService implements OnModuleDestroy {
       },
     });
     const s: Session = {
-      client, window: win, id, displayId, dragging: false, state: 'starting',
+      client, window: win, id, displayId, displays: [], trackCursor: false, dragging: false, state: 'starting',
       deadline: setTimeout(() => this.stop('Video connection timed out'), 20_000),
     };
     this.current = s;
@@ -164,8 +255,25 @@ export class ScreenStreamService implements OnModuleDestroy {
             console.warn('[agent] Could not move the cursor to the shared display');
           }
         }
+        this.watchCursor(s);
       } else fail();
     });
+    let relay: TurnCredentials | null | undefined;
+    if (client.identity?.remote) {
+      try {
+        relay = (await this.fetchRelay?.())?.relay;
+        if (relay === undefined) throw new Error();
+        const servers = liveIceServers(relay);
+        web.ipc.handle('live:ice', event => {
+          if (this.current !== s || event.senderFrame !== web.mainFrame) throw new Error('Invalid capture');
+          return servers;
+        });
+      } catch {
+        if (this.current === s) this.stop('Remote video unavailable. Check relay settings.');
+        return;
+      }
+      if (this.current !== s) return;
+    }
     const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 0, height: 0 } });
     if (this.current !== s) return;
     // Only offer monitors we can map to a unique video source. Some single-screen
@@ -175,24 +283,32 @@ export class ScreenStreamService implements OnModuleDestroy {
       const matches = sources.filter(item => item.display_id === key);
       return matches.length === 1 ? matches[0] : undefined;
     };
-    const source = sourceFor(displayId);
-    if (!source) return this.stop('Cannot identify the selected display');
-    const displays: LiveDisplay[] = screens.filter(d => sourceFor(String(d.id))).map(d => ({
+    if (!sourceFor(displayId)) return this.stop('Cannot identify the selected display');
+    const mapped = screens.filter(d => sourceFor(String(d.id)));
+    s.displays = mapped;
+    if (mapped.length > 1 && typeof followCursor === 'boolean') {
+      s.follow = { enabled: followCursor };
+    }
+    const displays: LiveDisplay[] = mapped.map(d => ({
       id: String(d.id), label: d.label, primary: String(d.id) === primary,
       width: Math.round(d.size.width * d.scaleFactor), height: Math.round(d.size.height * d.scaleFactor),
     })).sort((a, b) => Number(b.primary) - Number(a.primary));
     web.ipc.once('live:offer', (_e, sdp: string) => {
       if (this.current !== s) return;
       s.state = 'offered';
-      send(client, { type: 'LIVE_OFFER', session: id, sdp, displayId, displays, directTouch: true });
+      send(client, { type: 'LIVE_OFFER', session: id, sdp, relay, displayId, displays, directTouch: true, trackCursor: true,
+        followCursor: s.follow?.enabled });
     });
     web.session.setDisplayMediaRequestHandler((request, respond) => {
-      if (this.current !== s || request.frame !== web.mainFrame || !request.videoRequested ||
-          request.audioRequested || !screen.getAllDisplays().some(d => String(d.id) === displayId) ||
+      const target = s.nextDisplayId ?? s.displayId;
+      const source = sourceFor(target);
+      if (this.current !== s || !source || request.frame !== web.mainFrame || !request.videoRequested ||
+          request.audioRequested || !screen.getAllDisplays().some(d => String(d.id) === target) ||
           String(screen.getPrimaryDisplay().id) !== primary) return respond({});
       respond({ video: source });
     });
     await win.loadFile(path.join(__dirname, '../../assets/live.html'));
-    if (this.current === s) await web.executeJavaScript('startLive()', true);
+    if (this.current !== s) return;
+    await web.executeJavaScript(relay === undefined ? 'startLive()' : 'startLive(true)', true);
   }
 }

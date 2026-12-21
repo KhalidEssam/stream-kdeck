@@ -30,6 +30,10 @@ describe('agent updater', () => {
     });
   });
 
+  it('leaves MSIX updates to the Store regardless of the configured feed', () => {
+    expect(getAgentUpdateConfig({ KDECK_AGENT_UPDATE_CHANNEL: 'latest' }, true, true).enabled).toBe(false);
+  });
+
   it('configures electron-updater with the selected channel', () => {
     jest.useFakeTimers();
     const updater = {

@@ -1,4 +1,5 @@
 import { WebSocketGateway, OnGatewayConnection } from '@nestjs/websockets';
+import { version as agentVersion } from '../../package.json';
 import { runLocalControl } from '../command/local-controls';
 import { PairingService } from './pairing.service';
 import { PairedClient } from './paired-client';
@@ -330,9 +331,20 @@ export class WsGateway implements OnGatewayConnection {
   }
 
   handleConnection(socket: WebSocket): void {
-    this.pairing.connect(socket, () => this.pairingIdentity(),
+    this.acceptSocket(socket);
+  }
+
+  acceptSocket(socket: WebSocket, remoteAllowed?: () => boolean): void {
+    const identity = () => {
+      if (remoteAllowed && (!remoteAllowed() || this.localMode || !this.licenseService.canControl())) return null;
+      return this.pairingIdentity();
+    };
+    this.pairing.connect(socket, identity,
       client => this.connected(client),
-      (client, raw) => this.receive(client, raw),
+      async (client, raw) => {
+        if (remoteAllowed && !identity()) return client.close();
+        await this.receive(client, raw);
+      },
       client => {
         this.clients.delete(client);
         this.live.disconnect(client);
@@ -344,7 +356,7 @@ export class WsGateway implements OnGatewayConnection {
         this.consentStore.clearSession(client.identity.sessionId);
         this.userContextRequestService.cancelForClient(client);
         this.commandService.stopAllSpam();
-      });
+      }, !!remoteAllowed);
   }
 
   revokePermissions() {
@@ -377,7 +389,8 @@ export class WsGateway implements OnGatewayConnection {
     this.clients.add(client);
     const connected: ConnectedMessage = {
       type:         'CONNECTED',
-      agentVersion: '0.1.0',
+      agentVersion,
+      ...(client.identity.remote ? { remote: true } : {}),
       access,
       localObsStorage: access === 'licensed' && releaseFeatures.obs,
       platform:     platform() as 'darwin' | 'win32' | 'linux',
@@ -450,7 +463,7 @@ export class WsGateway implements OnGatewayConnection {
         return;
       }
       if (data.type === 'LIVE_START' || data.type === 'LIVE_STOP' || data.type === 'LIVE_POINTER' ||
-          data.type === 'LIVE_KEEPALIVE' || data.type === 'LIVE_ANSWER') {
+          data.type === 'LIVE_TRACK_CURSOR' || data.type === 'LIVE_FOLLOW' || data.type === 'LIVE_KEEPALIVE' || data.type === 'LIVE_ANSWER') {
         this.live.handle(client, data);
         return;
       }

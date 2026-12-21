@@ -2,6 +2,7 @@ import { WebSocket } from 'ws';
 import { PairedChannel } from '@control-surface/shared';
 
 export interface PairedIdentity {
+  readonly remote?: boolean;
   readonly accountId: string | null;
   readonly phoneId: string;
   readonly sessionId: string;

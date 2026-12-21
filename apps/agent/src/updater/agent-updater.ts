@@ -21,6 +21,7 @@ const FIRST_CHECK_DELAY_MS = 30 * 1000;
 export function getAgentUpdateConfig(
   env: NodeJS.ProcessEnv = process.env,
   isPackaged = Boolean(app.isPackaged),
+  isStore = Boolean(process.windowsStore),
 ): AgentUpdateConfig {
   const channel = normalizeChannel(env.KDECK_AGENT_UPDATE_CHANNEL) ?? DEFAULT_UPDATE_CHANNEL;
   const disabled = env.KDECK_AGENT_UPDATES_DISABLED === '1' || env.KDECK_AGENT_UPDATES_DISABLED === 'true';
@@ -28,7 +29,7 @@ export function getAgentUpdateConfig(
     ?? DEFAULT_CHECK_INTERVAL_MS;
 
   return {
-    enabled: isPackaged && !disabled,
+    enabled: isPackaged && !isStore && !disabled,
     channel,
     checkIntervalMs,
   };

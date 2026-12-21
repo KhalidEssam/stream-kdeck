@@ -64,6 +64,24 @@ describe('discovery.service', () => {
     expect(normalizeAgentWsUrl('ftp://192.168.1.42:3001')).toBeNull();
   });
 
+  it.each(['example.org', '8.8.8.8', '172.32.0.1', '172.15.255.255', '169.1.0.1', '192.169.0.1',
+    'ws://user:pass@10.0.0.1', '10.0.0.1/path', '10.0.0.1?token=foo', '10.0.0.1#fragment',
+    '10.0.0.1:0', '10.0.0.1:65536', '[2001:db8::1]', 'kdeck.local.example.org'])(
+    'rejects an unsafe manual or cached desktop address %s', address => {
+      expect(normalizeAgentWsUrl(address)).toBeNull();
+    });
+
+  it.each(['10.1.2.3', '172.16.0.1', '172.31.0.1', '169.254.3.2', 'desktop.local', '[fd12::1]'])(
+    'keeps local pairing available for %s', address => {
+      expect(normalizeAgentWsUrl(address)).toBe('ws://' + address + ':3001');
+    });
+
+  it('filters hostile discovery results before the phone connects', () => {
+    expect(getAgentUrlFromService({ addresses: ['8.8.8.8'], host: 'public.example' })).toBeNull();
+    expect(getAgentUrlFromService({ host: 'a.local', port: -1 })).toBeNull();
+    expect(getAgentUrlFromService({ addresses: ['8.8.8.8', '192.168.0.4'] })).toBe('ws://192.168.0.4:3001');
+  });
+
   it('prefers IPv4 service addresses over mDNS host names', () => {
     expect(getAgentUrlFromService({
       host: 'KDeck-Agent.local.',

@@ -1,7 +1,7 @@
 'use strict';
 
-// Run after the agent build with Electron. Substitute a private test window for
-// the primary display so this check never captures the developer's desktop.
+// Run after the agent build with Electron. Substitute private test windows for
+// both displays so this check never captures the developer's desktop.
 const { app, BrowserWindow, desktopCapturer, screen } = require('electron');
 const { ScreenStreamService } = require('../dist/streaming/screen-stream.service');
 const { PairingService } = require('../dist/websocket/pairing.service');
@@ -56,12 +56,36 @@ app.whenReady().then(async () => {
   await closed;
   if (pairing.pairing) throw new Error('Pairing code still valid after window closed');
   console.log('Pairing code rendered and invalidated on close');
-  const frame = source.webContents.mainFrame;
-  Object.defineProperty(frame, 'display_id', { value: String(screen.getPrimaryDisplay().id) });
-  desktopCapturer.getSources = async () => [frame];
+  const side = new BrowserWindow({ show: false, webPreferences: { backgroundThrottling: false } });
+  await side.loadURL('data:text/html,<body style="background:red">Other display</body>');
+  const displays = [source, side].map((win, id) => ({
+    id, label: String(id), scaleFactor: 1, size: { width: 800, height: 600 },
+    bounds: { x: id * 800, y: 0, width: 800, height: 600 },
+  }));
+  const sources = [source, side].map((win, id) =>
+    Object.defineProperty(win.webContents.mainFrame, 'display_id', { value: String(id) }));
+  let cursorX = 799;
+  screen.getCursorScreenPoint = () => ({ x: cursorX, y: 10 });
+  screen.getAllDisplays = () => displays;
+  screen.getPrimaryDisplay = () => displays[0];
+  desktopCapturer.getSources = async () => sources;
 
   const receiver = new BrowserWindow({ show: false, webPreferences: { backgroundThrottling: false } });
   await receiver.loadFile(require('node:path').join(__dirname, '../assets/live.html'));
+  const checkColor = red => receiver.webContents.executeJavaScript(`(async () => {
+    const ctx = document.createElement('canvas').getContext('2d', {willReadFrequently:true});
+    for (let i = 0; i < 60; i++) {
+      if (window.video?.readyState >= 2) {
+        ctx.drawImage(video, 0, 0, 100, 100);
+        const [r,g,b] = ctx.getImageData(50, 50, 1, 1).data;
+        if (${red} ? r > 180 && g < 60 : g > 80 && b > 80 && r < 60) return true;
+      }
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    return false;
+  })()`);
+  let offered = false;
+  let checkedCursor = false;
   const client = { send: async raw => {
     try {
       const event = JSON.parse(raw);
@@ -69,9 +93,46 @@ app.whenReady().then(async () => {
         if (event.reason !== 'Sharing stopped') fail(event.reason);
         return;
       }
+      if (event.type === 'LIVE_CURSOR') {
+        if (checkedCursor) return;
+        if (event.session !== session || event.displayId !== '0' || event.x !== cursorX / 799 || event.y !== 10 / 599) {
+          throw new Error('Incorrect zoom cursor position');
+        }
+        if (cursorX === 799) {
+          cursorX = 400;
+          return;
+        }
+        checkedCursor = true;
+        console.log('Zoom received the initial cursor and its movement');
+        cursorX = 800;
+        return;
+      }
+      if (event.type === 'LIVE_DISPLAY') {
+        const crossingRight = cursorX === 800;
+        if (event.displayId !== (crossingRight ? '1' : '0') || !event.followCursor || !await checkColor(crossingRight)) {
+          throw new Error('Display failed to decode after crossing');
+        }
+        if (crossingRight) {
+          cursorX = 799;
+          return;
+        }
+        live.handle(client, { type: 'LIVE_STOP', session });
+        if (live.active) throw new Error('Session leaked');
+        console.log('WebRTC decoded both crossings on one connection and stopped successfully');
+        app.exit(0);
+        return;
+      }
+      if (offered) throw new Error('Unexpected renegotiation');
+      offered = true;
       const answer = await receiver.webContents.executeJavaScript(`(async () => {
         const pc = new RTCPeerConnection({iceServers:[]});
         window.peer = pc;
+        pc.ontrack = ({streams}) => {
+          window.video = document.createElement('video');
+          video.muted = true;
+          video.srcObject = streams[0];
+          video.play();
+        };
         await pc.setRemoteDescription({type:'offer',sdp:${JSON.stringify(event.sdp)}});
         const gathered = new Promise(resolve => {
           pc.onicegatheringstatechange = () => { if(pc.iceGatheringState === 'complete') resolve(); };
@@ -81,22 +142,10 @@ app.whenReady().then(async () => {
         return pc.localDescription.sdp;
       })()`);
       live.handle(client, { type: 'LIVE_ANSWER', session, sdp: answer });
-      const frames = await receiver.webContents.executeJavaScript(`(async () => {
-        for (let i = 0; i < 60; i++) {
-          for (const stat of (await peer.getStats()).values()) {
-            if (stat.type === 'inbound-rtp' && stat.framesDecoded > 0) return stat.framesDecoded;
-          }
-          await new Promise(resolve => setTimeout(resolve, 200));
-        }
-        return 0;
-      })()`);
-      if (!frames) throw new Error('No decoded frames');
-      live.handle(client, { type: 'LIVE_STOP', session });
-      if (live.active) throw new Error('Session leaked');
-      console.log('WebRTC decoded frames and stopped successfully:', frames);
-      app.exit(0);
+      if (!await checkColor(false)) throw new Error('Primary display failed to decode');
+      live.handle(client, { type: 'LIVE_TRACK_CURSOR', session, enabled: true });
     } catch (error) { fail(error); }
   } };
-  live.handle(client, { type: 'LIVE_START', session });
+  live.handle(client, { type: 'LIVE_START', session, followCursor: true });
   setInterval(() => live.handle(client, { type: 'LIVE_KEEPALIVE', session }), 3000);
 }).catch(fail);

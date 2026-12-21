@@ -14,11 +14,13 @@ interface Props {
   address: string;
   onAddress: (address: string) => void;
   onConnect: () => void;
+  remoteDesktops?: string[];
+  onRemote?: (desktop: string) => void;
   onRetry: () => void;
   onSwitchAccount: () => void;
 }
 
-export function PairingScreen({ error, local, address, onAddress, onConnect, onRetry, onSwitchAccount }: Props) {
+export function PairingScreen({ error, local, remoteDesktops, onRemote, address, onAddress, onConnect, onRetry, onSwitchAccount }: Props) {
   return (
     <SafeAreaView style={styles.canvas}>
       <StatusBar style="light" />
@@ -38,6 +40,16 @@ export function PairingScreen({ error, local, address, onAddress, onConnect, onR
             <TouchableOpacity accessibilityRole="button" onPress={onRetry} style={styles.secondary}>
               <Text style={styles.action}>Search again</Text>
             </TouchableOpacity>
+          </>}
+          {!local && onRemote && !!remoteDesktops?.length && <>
+            <Text style={styles.label}>Away from home?</Text>
+            <Text style={styles.body}>Enable remote access in the KDeck Agent tray before leaving. Keep your PC awake and unlocked.</Text>
+            {remoteDesktops.map(id => (
+              <TouchableOpacity key={id} accessibilityRole="button" style={styles.secondary}
+                onPress={() => onRemote(id)}>
+                <Text style={styles.action}>Connect remotely · {id.slice(-8)}</Text>
+              </TouchableOpacity>
+            ))}
           </>}
           <Text style={styles.label}>Connect manually</Text>
           <Text style={styles.body}>Enter the address shown in KDeck Agent.</Text>

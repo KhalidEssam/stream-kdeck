@@ -22,6 +22,19 @@ interface ResolvedService {
 
 const IPV4_PATTERN = /^(?:\d{1,3}\.){3}\d{1,3}$/;
 
+// Local agent endpoints only. Internet relay connections go through remoteConnection.
+function lanHost(host: string): boolean {
+  const name = host.replace(/^\[|\]$/g, '').toLowerCase();
+  if (/^(?:[a-z0-9_-]+\.)+local$/.test(name)) return true;
+  if (/^(?:f[cd][0-9a-f]{2}|fe[89ab][0-9a-f]):[0-9a-f:]+$/.test(name)) return true;
+  if (!IPV4_PATTERN.test(name)) return false;
+  const parts = name.split('.').map(Number);
+  if (parts.some(part => part > 255)) return false;
+  const [a, b] = parts;
+  return a === 10 || (a === 172 && b >= 16 && b <= 31) ||
+    (a === 192 && b === 168) || (a === 169 && b === 254);
+}
+
 export function normalizeAgentWsUrl(value: string | undefined): string | null {
   const raw = value?.trim();
   if (!raw) return null;
@@ -33,6 +46,10 @@ export function normalizeAgentWsUrl(value: string | undefined): string | null {
     if (url.protocol === 'http:') url.protocol = 'ws:';
     if (url.protocol === 'https:') url.protocol = 'wss:';
     if (url.protocol !== 'ws:' && url.protocol !== 'wss:') return null;
+    if (url.username || url.password || url.search || url.hash || url.pathname !== '/' || url.port === '0') return null;
+    const devLoopback = typeof __DEV__ !== 'undefined' && __DEV__ &&
+      ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+    if (!devLoopback && !lanHost(url.hostname)) return null;
     if (!url.port) url.port = String(DEFAULT_PORT);
     return url.toString().replace(/\/$/, '');
   } catch {
@@ -41,13 +58,16 @@ export function normalizeAgentWsUrl(value: string | undefined): string | null {
 }
 
 export function getAgentUrlFromService(service: ResolvedService): string | null {
-  const ipv4 = service.addresses?.find((address) => IPV4_PATTERN.test(address));
+  const ipv4 = service.addresses?.find(address => IPV4_PATTERN.test(address) && lanHost(address));
   const rawHost = ipv4 ?? service.host;
   if (!rawHost) return null;
 
   const host = rawHost.trim().replace(/\.$/, '');
   const formattedHost = host.includes(':') && !host.startsWith('[') ? `[${host}]` : host;
-  return `ws://${formattedHost}:${service.port ?? DEFAULT_PORT}`;
+  const port = service.port ?? DEFAULT_PORT;
+  if (!Number.isInteger(port) || port < 1 || port > 65535 || !lanHost(host)) return null;
+  const candidate = `ws://${formattedHost}:${port}`;
+  return normalizeAgentWsUrl(candidate) ? candidate : null;
 }
 
 function cleanupZeroconf(zc: Zeroconf): void {

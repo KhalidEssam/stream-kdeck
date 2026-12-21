@@ -7,7 +7,7 @@ import type { WebSocketService } from '../services/websocket.service';
 export function useLiveStream(ws: WebSocketService) {
   const [enabled, setEnabled] = useState(false);
   const [screens, setScreens] = useState<LiveScreens>();
-  const [requested, setRequested] = useState<string>();
+  const [requested, setRequested] = useState<{ id: string; followCursor?: boolean }>();
   const [url, setUrl] = useState<string>();
   const [error, setError] = useState<string>();
   useEffect(() => {
@@ -19,7 +19,9 @@ export function useLiveStream(ws: WebSocketService) {
     };
     if (AppState.currentState !== 'active') return stop();
     try {
-      const close = startLiveSession(ws, setUrl, stop, { displayId: requested, onScreens: setScreens });
+      const close = startLiveSession(ws, setUrl, stop, {
+        displayId: requested?.id, followCursor: requested?.followCursor, onScreens: setScreens,
+      });
       const subscription = AppState.addEventListener('change', state => {
         if (state !== 'active') {
           close();
@@ -36,7 +38,12 @@ export function useLiveStream(ws: WebSocketService) {
     if (!url || !screens || id === screens.displayId || !screens.displays.some(d => d.id === id)) return;
     // Effect cleanup closes the old peer and sends LIVE_STOP before the next LIVE_START.
     setUrl(undefined);
-    setRequested(id);
+    setRequested({ id, followCursor: screens.follow?.enabled });
+  }
+
+  function followCursor(value: boolean) {
+    if (!url || !screens?.follow) return;
+    ws.sendLive({ type: 'LIVE_FOLLOW', session: screens.follow.session, enabled: value });
   }
 
   function toggle() {
@@ -48,5 +55,5 @@ export function useLiveStream(ws: WebSocketService) {
   }
 
   const switching = enabled && requested !== undefined && !url;
-  return { enabled, url, error, switching, screens: enabled ? screens : undefined, toggle, selectDisplay };
+  return { enabled, url, error, switching, screens: enabled ? screens : undefined, toggle, selectDisplay, followCursor };
 }

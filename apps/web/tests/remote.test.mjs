@@ -59,6 +59,68 @@ function message(socket) {
   return new Promise(resolve => socket.addEventListener('message', event => resolve(event.data), { once: true }));
 }
 
+test('a reconnect can replace stale sockets without a late close tearing down the new pair', async t => {
+  const { RemoteRoom } = await import('../remote-relay.mjs');
+  let now = 100_000;
+  t.mock.method(Date, 'now', () => now);
+  const sockets = [];
+  const state = {
+    storage: { get: async () => [], put: async () => {}, setAlarm: async () => {} },
+    getWebSockets: role => sockets.filter(s => !role || s.meta.role === role),
+    acceptWebSocket: ws => sockets.push(ws),
+    setWebSocketAutoResponse() {},
+  };
+  class FakeSocket {
+    readyState = 1;
+    messages = [];
+    serializeAttachment(meta) { this.meta = meta; }
+    deserializeAttachment() { return this.meta; }
+    close() { this.readyState = 2; }
+    send(data) { this.messages.push(data); }
+  }
+  const mock = (key, value) => {
+    const descriptor = Object.getOwnPropertyDescriptor(globalThis, key);
+    Object.defineProperty(globalThis, key, { configurable: true, value });
+    t.after(() => descriptor ? Object.defineProperty(globalThis, key, descriptor) : delete globalThis[key]);
+  };
+  mock('WebSocketRequestResponsePair', class {});
+  mock('WebSocketPair', class { constructor() { return [{}, new FakeSocket()]; } });
+  mock('Response', class { constructor(_, { status }) { this.status = status; } });
+  const room = new RemoteRoom(state);
+  const join = role => room.fetch({ headers: new Headers({ role, ticket: crypto.randomUUID(), expires: '140000' }) });
+  const old = new FakeSocket();
+  old.serializeAttachment({ role: 'agent', connected: true, until: 300000 });
+  old.close();
+  sockets.push(old);
+  assert.equal((await join('agent')).status, 101);
+  const waiting = sockets.at(-1);
+  assert.equal((await join('agent')).status, 409);
+  now += 13_000;
+  assert.equal((await join('agent')).status, 101);
+  assert.equal(waiting.readyState, 2);
+  const agent = sockets.at(-1);
+  assert.equal((await join('phone')).status, 101);
+  const phone = sockets.at(-1);
+  room.webSocketClose(old);
+  room.webSocketError(old);
+  room.webSocketMessage(old, 'stale');
+  room.webSocketMessage(phone, 'fresh');
+  assert.deepEqual(agent.messages, ['KDECK_REMOTE_READY', 'fresh']);
+  assert.deepEqual(phone.messages, []);
+  assert.equal(agent.readyState, 1);
+  assert.equal(phone.readyState, 1);
+  assert.equal((await join('agent')).status, 409);
+  agent.close();
+  assert.equal((await join('agent')).status, 101);
+  assert.equal(phone.readyState, 2);
+  const replacement = sockets.at(-1);
+  assert.equal((await join('phone')).status, 101);
+  room.webSocketClose(agent);
+  room.webSocketClose(phone);
+  room.webSocketMessage(sockets.at(-1), 'reconnected');
+  assert.deepEqual(replacement.messages, ['KDECK_REMOTE_READY', 'reconnected']);
+});
+
 test('Worker isolates account and desktop rooms, consumes tickets once and forwards records both ways',
   { timeout: 30000 }, async t => {
     const script = (await build({
@@ -104,4 +166,16 @@ test('Worker isolates account and desktop rooms, consumes tickets once and forwa
     const closed = new Promise(resolve => agent.addEventListener('close', resolve));
     phone.close(1000, 'done');
     await closed;
+    const replacement = (await connect(await issue('agent'))).webSocket;
+    assert.ok(replacement);
+    replacement.accept();
+    const nextReady = message(replacement);
+    const nextPhone = (await connect(await issue('phone'))).webSocket;
+    assert.ok(nextPhone);
+    nextPhone.accept();
+    assert.equal(await nextReady, 'KDECK_REMOTE_READY');
+    const nextHello = message(nextPhone);
+    replacement.send('reconnected');
+    assert.equal(await nextHello, 'reconnected');
+    nextPhone.close(1000, 'done');
   });

@@ -23,7 +23,7 @@ export function LandingClient({ plans, currentUserEmail, hasLicense }: {
             <h1>Your desktop,<br/><span>one tap away.</span></h1>
             <p className="summary">Turn your phone into a custom control deck. Launch apps, run shortcuts and mix audio without leaving your desktop window.</p>
             <div className="hero-actions">
-              <a href={hasLicense ? '/dashboard' : '#pricing'} className="primary compact">{hasLicense ? 'Open dashboard' : 'Get KDeck'} <span aria-hidden="true">→</span></a>
+              <a href={hasLicense ? '/dashboard' : paymentsPaused() ? '/setup#download' : '#pricing'} className="primary compact">{hasLicense ? 'Open dashboard' : 'Get KDeck'} <span aria-hidden="true">→</span></a>
               <a href="/setup" className="secondary">Setup guide</a>
             </div>
           </div>
