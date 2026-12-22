@@ -1,12 +1,12 @@
 import { releaseFeatures } from '../../../packages/shared/src/release-policy';
 import { Suspense } from 'react';
-import { NavbarWrapper } from './components/navbar-wrapper';
-import { Footer } from './components/footer';
+import { PublicLayout } from './components/public-layout';
 import { LandingClient } from './landing-client';
 import { NoLicenseBanner } from './components/no-license-banner';
 import { getCurrentSession } from '@/lib/auth/session';
 import { getUserLicenseByUserId } from '@/lib/licenses';
-import { getEnv } from '@/lib/env';
+import { getEnv, paymentsPaused } from '@/lib/env';
+import { windowsStoreUrl } from '@/lib/microsoft-store';
 import { getPlanConfigs, PlanConfig } from '@/lib/plans';
 import { pages, publicMetadata, site } from '@/lib/seo';
 
@@ -23,14 +23,15 @@ const structuredData = {
       url: site.href,
       description: pages['/'].description,
       image: new URL(pages['/'].image, site).href,
-      operatingSystem: ['Windows', 'macOS', 'iOS', 'Android'],
+      operatingSystem: ['Windows', 'Android'],
+      downloadUrl: windowsStoreUrl,
       applicationCategory: 'UtilitiesApplication',
     },
   ],
 };
 
 export default async function HomePage() {
-  const [plans, session] = await Promise.all([getPlanConfigs(), getCurrentSession()]);
+  const [plans, session] = await Promise.all([paymentsPaused() ? [] : getPlanConfigs(), getCurrentSession()]);
   const hasLicense = session ? !!(await getUserLicenseByUserId(session.user.sub)) : false;
   const currency = getEnv('PAYMOB_CURRENCY', 'USD');
 
@@ -40,8 +41,7 @@ export default async function HomePage() {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData).replace(/</g, '\\u003c') }}
       />
-      <NavbarWrapper />
-      <div className="public-layout-body">
+      <PublicLayout>
         <Suspense>
           <NoLicenseBanner />
         </Suspense>
@@ -50,8 +50,7 @@ export default async function HomePage() {
           plans={toPurchaseOptions(plans, currency)}
           currentUserEmail={session?.user.email ?? null}
         />
-        <Footer />
-      </div>
+      </PublicLayout>
     </>
   );
 }

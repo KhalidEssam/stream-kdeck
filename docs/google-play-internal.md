@@ -9,6 +9,12 @@ Use the [KDeck internal track](https://play.google.com/console/u/0/developers/84
 
 Both variants use the EAS project `@khalid.dev/kdeck`, environment and channel `preview`, and the hosted KDeck API. The two Android packages can coexist and have separate local sessions. The iOS bundle identifier stays unchanged.
 
+## Desktop setup links
+
+The [Play internal update for runtime 1.6.0-play](https://expo.dev/accounts/khalid.dev/projects/kdeck/updates/46b4833b-1b97-4898-9f4e-242db60cc815) opens [the companion guide](https://kdeck.rwaq.app/app/setup) from **Desktop setup guide**. This route includes the installer, pairing instructions, support and policy links. The [public website guide](https://kdeck.rwaq.app/setup) uses the same content with the website navbar and footer.
+
+Check the companion route with `node apps/web/scripts/check-play-pages.mjs --candidate`. On a Play test phone, confirm the installed update opens `/app/setup` before reviewing the in-app experience. Older bundles can still open `/setup` until the OTA takes effect. The direct APK uses a separate runtime.
+
 ## Build and update
 
 From the repository root, run `node --test release/validate.test.cjs release/android.test.cjs` and the mobile tests. For each subsequent Play bundle, increment the Android version code in the release configuration, Expo app configuration and Gradle. Bump the base runtime when the native interface changes.

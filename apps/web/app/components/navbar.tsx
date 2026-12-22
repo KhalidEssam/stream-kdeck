@@ -8,8 +8,9 @@ import { useState } from 'react';
 
 const NAV_LINKS = [
   { href: '/#features', label: 'Features' },
-  { href: '/setup', label: 'Setup' },
+  { href: '/#how-it-works', label: 'How it works' },
   { href: '/#pricing', label: 'Pricing' },
+  { href: '/#faq', label: 'FAQ' },
 ];
 
 interface NavbarProps {
@@ -19,6 +20,7 @@ interface NavbarProps {
 export function Navbar({ isLoggedIn = false }: NavbarProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const pathname = usePathname();
+  const setupHref = pathname === '/setup' ? '/setup#download' : '/setup';
   const shouldReduceMotion = useReducedMotion();
   const isPublicPage = !pathname.startsWith('/dashboard') && !pathname.startsWith('/admin');
 
@@ -54,7 +56,7 @@ export function Navbar({ isLoggedIn = false }: NavbarProps) {
               Sign in
             </Link>
           )}
-          <Link href="/#pricing" className="navbar-cta">
+          <Link href={setupHref} className="navbar-cta">
             Get KDeck
           </Link>
 
@@ -121,7 +123,7 @@ export function Navbar({ isLoggedIn = false }: NavbarProps) {
                     Sign in
                   </Link>
                 )}
-                <Link href="/#pricing" className="navbar-cta mobile-full" onClick={() => setMenuOpen(false)}>
+                <Link href={setupHref} className="navbar-cta mobile-full" onClick={() => setMenuOpen(false)}>
                   Get KDeck
                 </Link>
               </div>

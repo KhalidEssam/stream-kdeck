@@ -29,7 +29,7 @@ export function AccountHelp() {
       ))}
     </View>
     {webBase && <TouchableOpacity accessibilityRole="link" style={{ minHeight: 44, justifyContent: 'center' }}
-      onPress={() => void Linking.openURL(webBase + '/setup').catch(() => Alert.alert('Setup', 'Open kdeck.rwaq.app/setup in your browser.'))}>
+      onPress={() => void Linking.openURL(webBase + '/app/setup').catch(() => Alert.alert('Setup', 'Open kdeck.rwaq.app/app/setup in your browser.'))}>
       <Text style={{ color: ink.lavender, fontWeight: '600' }}>Desktop setup guide</Text>
     </TouchableOpacity>}
     <TouchableOpacity accessibilityRole="link" style={{ minHeight: 44, justifyContent: 'center' }}

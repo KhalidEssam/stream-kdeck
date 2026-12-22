@@ -8,7 +8,7 @@ const FOOTER_LINKS = [
     links: [
       { href: '/#features', label: 'Features' },
       { href: '/#pricing',  label: 'Pricing' },
-      { href: '/setup',     label: 'Download' },
+      { href: '/setup#download', label: 'Download' },
       { href: '/setup#install', label: 'Setup guide' },
     ],
   },

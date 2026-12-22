@@ -59,7 +59,7 @@ try {
   }
   assert.equal(titles.size, 2);
   assert.equal(images.size, 2);
-  for (const path of ['/login', '/login/confirm', '/admin/login', '/forbidden', '/checkout/success', '/checkout/failure']) {
+  for (const path of ['/app/setup', '/login', '/login/confirm', '/admin/login', '/forbidden', '/checkout/success', '/checkout/failure']) {
     assert.equal((await page.goto(path)).status(), 200, path);
     assert.match(await meta('robots'), /noindex/, path);
     assert.equal(await page.locator('link[rel=canonical]').count(), 0, path);

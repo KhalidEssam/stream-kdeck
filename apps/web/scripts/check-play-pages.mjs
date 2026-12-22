@@ -5,10 +5,10 @@ import { chromium } from 'playwright';
 // Read-only. Never submit a form or follow a redirect to sign-in.
 const candidate = process.argv.includes('--candidate');
 const release = JSON.parse(await readFile(new URL('../../../release/kdeck.json', import.meta.url), 'utf8'));
-const baseURL = candidate ? release.origin : 'http://localhost:3000';
+const baseURL = candidate ? release.origin : process.env.KDECK_AUDIT_URL || 'http://localhost:3000';
 if (candidate) assert.equal(new URL(baseURL).protocol, 'https:');
 const pages = [
-  ['/setup', 'Pair your phone'],
+  ['/app/setup', 'Pair your phone'],
   ['/delete-account', 'Delete your KDeck account'],
   ['/privacy', 'Privacy policy'],
   ['/terms', 'Terms of service'],
@@ -40,8 +40,14 @@ try {
         if (destination !== path) assert.ok(await main.locator('a[href="' + destination + '"]').count(), 'Missing ' + destination);
       }
       assert.equal(await page.locator('a[href*="pricing"],a[href*="purchase"],a[href*="upgrade"],a[href*="checkout"]').count(), 0);
+      assert.equal(await page.locator('.navbar, .site-footer, a[href="/setup"], a[href="/"]').count(), 0);
+      if (path === '/app/setup') {
+        assert.match(await page.locator('meta[name="robots"]').getAttribute('content'), /noindex/);
+        if (candidate) assert.equal(await main.locator('a[href^="https://apps.microsoft.com/detail/"]').count(), 1);
+      }
       const text = await main.innerText();
       if (path === '/privacy' || path === '/terms') {
+        assert.equal(await main.locator('a[href="/app/setup"]').count(), 1);
         assert.match(text, /Rwaq Falak/);
         if (candidate) assert.doesNotMatch(text, /\bdraft\b|under provider and legal review/i, 'Unapproved policy text');
       }

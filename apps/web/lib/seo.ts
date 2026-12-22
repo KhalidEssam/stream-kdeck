@@ -10,9 +10,9 @@ export const site = new URL(
 export const pages = {
   '/': {
     title: 'KDeck – Control Your Desktop From Your Phone',
-    description: 'Turn your phone into a custom control deck for Windows or macOS. Launch apps, run keyboard shortcuts, automate workflows and mix audio over Wi-Fi.',
+    description: 'Control your Windows PC from Android with KDeck. Try a wireless trackpad, preview Live screen viewing and explore custom shortcuts. Android is invite-only.',
     image: '/kdeck-social.png',
-    alt: 'KDeck mobile control deck with shortcuts for streaming, recording and audio mixing',
+    alt: 'KDeck shortcut grid on an Android phone beside a Windows PC',
   },
   '/setup': {
     title: 'KDeck Setup Guide – Downloads and Phone Pairing',

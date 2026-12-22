@@ -36,7 +36,7 @@ try {
       const { violations } = await new AxeBuilder({ page }).exclude('nextjs-portal').analyze();
       assert.deepEqual(violations.map(v => [v.id, v.nodes.map(n => n.target)]), []);
     }
-    await page.goto('/setup');
+    await page.goto('/app/setup');
     await page.getByRole('heading', { name: 'Pair your phone' }).waitFor();
     assert.equal(await page.locator('main a[href*="checkout"], main a[href*="pricing"], main a[href*="upgrade"]').count(), 0);
     assert.equal(await page.locator('main a[href="/delete-account"]').count(), 1);

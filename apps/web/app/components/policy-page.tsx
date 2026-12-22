@@ -23,7 +23,7 @@ export function PolicyPage({ title, children, effectiveDate }: {
       <h2>Contact Rwaq Falak</h2>
       <p>For help with KDeck, privacy requests or a complaint, email <a href="mailto:support@kdeck.rwaq.app">support@kdeck.rwaq.app</a>.
         Keep passwords, verification codes, payment details, license keys and private receipt links out of your message.</p>
-      <a href="/setup">Desktop setup and pairing guide</a>
+      <a href="/app/setup">Desktop setup and pairing guide</a>
     </footer>
   </main>;
 }
