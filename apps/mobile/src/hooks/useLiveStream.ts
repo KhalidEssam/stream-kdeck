@@ -4,8 +4,8 @@ import { startLiveSession, type LiveScreens } from '../services/live-session';
 import { MissingNativeFeature } from '../services/native-features';
 import type { WebSocketService } from '../services/websocket.service';
 
-export function useLiveStream(ws: WebSocketService) {
-  const [enabled, setEnabled] = useState(false);
+export function useLiveStream(ws: WebSocketService, startRequested = false) {
+  const [enabled, setEnabled] = useState(startRequested);
   const [screens, setScreens] = useState<LiveScreens>();
   const [requested, setRequested] = useState<{ id: string; followCursor?: boolean }>();
   const [url, setUrl] = useState<string>();

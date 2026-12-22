@@ -55,7 +55,7 @@ function PairScanner({ desktop, local, onPair, onCancel, error, camera }: Props 
       <ScrollView contentContainerStyle={styles.content}>
       <Brand size={26} />
       <Text style={styles.title}>Pair this phone</Text>
-      <Text style={styles.body}>Open the KDeck Agent tray menu on your PC and choose “Pair a phone”. {local ? 'Scan to allow app launch, media and mouse control.' : 'Scan to allow remote control and Live.'} Only pair a desktop you trust.</Text>
+      <Text style={styles.body}>Open the KDeck Agent tray menu on your PC and choose “Pair a phone”. {local ? 'Scan to allow Files, Calculator, media, mouse control and basic typing.' : 'Scan to allow remote control and Live.'} Only pair a desktop you trust.</Text>
       {permission?.granted ? (
         <View style={styles.frame}>
           <CameraView style={StyleSheet.absoluteFill} facing="back" barcodeScannerSettings={{ barcodeTypes: ['qr'] }}

@@ -1,6 +1,21 @@
 # KDeck V3.5 — Effortless Control
 
-**Status — product proposal for a future usability pilot.** The dates, feature order and success criteria are open for discussion. See [Live Trackpad](live-trackpad.md) for current controls and [remote access](remote-access.md) for connection requirements.
+**Status — Phases 0–2 implemented locally for testing.** Phase 3 covers first launch, pairing and reconnection. The remaining interaction proposals and pilot targets are hypotheses. See [Live Trackpad](live-trackpad.md) for gestures and [remote access](remote-access.md) for connection requirements.
+
+## Universal remote Home
+
+- A paired phone opens with an embedded trackpad, left and right click, Keyboard, playback and volume. Expand the pad to change sensitivity or orientation. Tap Keyboard after focusing a text field on the PC. Done closes the phone keyboard.
+- Free Wi-Fi control includes Files, Calculator and basic typing. Typing sends individual characters, Backspace and Enter. Programmable shortcuts, workflows, Live and remote access still require a license. The agent never adds typed text to run history.
+- Licensed Home adds Apps, Mixer, Live and Deck. Apps and Mixer reuse the corresponding Deck tabs without changing the preferred tab. Live requests video only when tapped. Existing licensed installations start in Deck and can select Home from its navigation.
+- Update both clients for the full experience. Older agents retain local media and licensed keyboard input. The phone offers update guidance for unsupported actions. For internal comparisons, set `EXPO_PUBLIC_KDECK_HOME=0` before bundling to use the previous entry screens. This switch only affects the UI.
+
+## Phase 2 navigation
+
+- Free Wi-Fi users stay on Home. A licensed connection adds **Home**, **Live** and **Deck** in a fixed order. Apps and Media sit at the top of Deck. Switching screens keeps the desktop connection open.
+- In **Settings → Open KDeck on**, choose **Home**, **My Deck** or **Last used screen**. The default is Last used screen. On first use, new users start on Home and existing Deck users keep their Deck. Phase 1 users retain their last main screen.
+- Live opens only on request. Last used screen remembers the Home or Deck screen under Live. Home shortcuts to Apps and Mixer are temporary. They leave the saved Deck tab, tile layout and pinned shortcuts alone.
+- Android Back dismisses the keyboard or open sheet first. In Live, it exits fullscreen before closing video and returning to the previous screen. Back from Deck returns to Home. Back from Home uses Android's default behavior.
+- Before an internal update, test with a paired phone. Start Live from each destination, change displays, zoom and use Fit. Check Back, Stop, backgrounding, disconnection and restarting the app. Confirm that capture stops and never restarts on its own. Change the startup preference and confirm that the saved Deck tab survives a visit to Home's Mixer.
 
 ## Who this is for
 
@@ -8,7 +23,7 @@ Someone on the couch wants to play a video. A presenter wants the next slide. A 
 
 Our working hypothesis is that people struggle to discover Live under Trackpad, understand where a tap will click, and hit small desktop targets. Test those assumptions before changing defaults for existing users.
 
-## First experience
+## Original proposal for comparison
 
 1. **Home** shows the paired PC by name, connection state and a clear way to change PCs. Show an explicit remote connection action when available, with guidance if the PC needs attention. Leave addresses and diagnostics in connection settings.
 2. **Open Live** is one tap away. Start video on request. Keep any desktop snapshot optional and hide it when the phone is backgrounded or disconnected.

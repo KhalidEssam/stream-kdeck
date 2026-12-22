@@ -229,13 +229,7 @@ export interface ActionResultMessage {
   error?: string;
 }
 
-export interface ConnectedMessage {
-  type: 'CONNECTED';
-  localObsStorage?: boolean;
-  agentVersion: string;
-  platform: 'darwin' | 'win32' | 'linux';
-  userId?: string | null;
-}
+export type ConnectedMessage = import('../../../../packages/shared/src/schema').ConnectedMessage;
 
 export interface TileConfig {
   id: string;

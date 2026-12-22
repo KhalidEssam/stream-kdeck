@@ -1,4 +1,4 @@
-import { allowsLocalMessage, type LocalControl } from '../../../../packages/shared/src/schema';
+import { allowsLocalMessage, isBasicKey, type BasicKeyMessage, type LocalControl, type LocalControlMessage, type ConnectedMessage } from '../../../../packages/shared/src/schema';
 import type { Invite, LiveCommand, LiveEvent } from '../../../../packages/shared/src/paired-channel';
 import { remoteConnection } from '../lib/auth';
 import { PhonePairing } from './phone-pairing';
@@ -127,6 +127,10 @@ export class WebSocketService {
   private pairing = new PhonePairing();
   private liveListeners = new Set<(event: LiveEvent) => void>();
   private localObsStorage = false;
+  private desktop?: ConnectedMessage;
+  get desktopName() { return this.desktop?.desktopName?.trim() || 'Desktop'; }
+  get canType() { return !this.local || this.desktop?.basicTyping === true; }
+  get canUseSystemControls() { return this.local || this.desktop?.systemControls === true; }
   private attempt = 0;
   private remoteHeartbeat?: ReturnType<typeof setInterval>;
   get pairedDesktop() {
@@ -140,6 +144,7 @@ export class WebSocketService {
   }
 
   private connect(invite?: Invite): void {
+    this.desktop = undefined;
     this.localObsStorage = false;
     if (this.remote) {
       const attempt = ++this.attempt;
@@ -211,6 +216,7 @@ export class WebSocketService {
       }
       if (msg.type === 'CONNECTED') {
         clearTimeout(this.handshakeTimeout);
+        this.desktop = msg;
         this.localObsStorage = msg.localObsStorage === true;
         const userId = msg.userId ?? null;
         this.connectedCallbacks.forEach((cb) => cb(userId));
@@ -668,11 +674,17 @@ export class WebSocketService {
     this.connectionErrorCallbacks.forEach((cb) => cb(error));
   }
 
-  localControl(control: LocalControl) {
-    if (this.local) this.send({ type: 'LOCAL_CONTROL', control });
+  typeKey(key: string) {
+    if (!isBasicKey(key) || !this.canType) return;
+    if (this.desktop?.basicTyping) this.send({ type: 'BASIC_KEY', key });
+    else if (!this.local) this.tap('keyboard-key', { kind: 'KEYSTROKE', keys: [key] });
   }
 
-  private send(msg: MobileMessage | LiveCommand | { type: 'LOCAL_CONTROL'; control: LocalControl }): void {
+  localControl(control: LocalControl) {
+    if (this.canUseSystemControls) this.send({ type: 'LOCAL_CONTROL', control });
+  }
+
+  private send(msg: MobileMessage | LiveCommand | LocalControlMessage | BasicKeyMessage): void {
     if (this.local && !allowsLocalMessage(msg)) return;
     if (this.ws?.readyState !== WebSocket.OPEN) return;
     if (msg.type === 'BUTTON_TAP' && !isActionEnabled(msg.action)) return;

@@ -62,6 +62,47 @@ describe('WebSocketService', () => {
     expect(received).toEqual([null]);
   });
 
+  it('keeps old licensed keyboards working and waits for system media support', async () => {
+    service.localControl('audio_mute');
+    service.typeKey('A');
+    await expect(server).toReceiveMessage(JSON.stringify({
+      type: 'BUTTON_TAP', buttonId: 'keyboard-key', action: { kind: 'KEYSTROKE', keys: ['A'] },
+    }));
+    const connected = new Promise(resolve => service.onConnected(resolve));
+    server.send(JSON.stringify({ type: 'CONNECTED', basicTyping: true, systemControls: true, desktopName: 'PC' }));
+    await connected;
+    expect(service.desktopName).toBe('PC');
+    service.typeKey('Enter');
+    service.localControl('audio_mute');
+    await expect(server).toReceiveMessage(JSON.stringify({ type: 'BASIC_KEY', key: 'Enter' }));
+    await expect(server).toReceiveMessage(JSON.stringify({ type: 'LOCAL_CONTROL', control: 'audio_mute' }));
+  });
+
+  it('sends only individual characters and editing keys from a compatible local phone', async () => {
+    const localServer = new WS('ws://localhost:3002');
+    const phone = new WebSocketService('ws://localhost:3002', jest.fn(), true);
+    try {
+      await localServer.connected;
+      expect(phone.canType).toBe(false);
+      phone.typeKey('x');
+      const connected = new Promise(resolve => phone.onConnected(resolve));
+      localServer.send(JSON.stringify({ type: 'CONNECTED', access: 'local', basicTyping: true }));
+      await connected;
+      expect(phone.canType).toBe(true);
+      phone.tap('keyboard-key', { kind: 'KEYSTROKE', keys: ['ctrl', 'v'] });
+      phone.sendLive({ type: 'LIVE_START', session: 'test' });
+      for (const invalid of ['Ctrl', 'Tab', 'Escape', 'abc', '\\t', '\\n', '\\ud800']) phone.typeKey(invalid);
+      for (const key of ['z', ' ', 'م', '!', '🙂', 'Backspace', 'Enter']) {
+        phone.typeKey(key);
+        await expect(localServer).toReceiveMessage(JSON.stringify({ type: 'BASIC_KEY', key }));
+      }
+      phone.localControl('audio_play');
+      await expect(localServer).toReceiveMessage(JSON.stringify({ type: 'LOCAL_CONTROL', control: 'audio_play' }));
+    } finally {
+      phone.disconnect();
+    }
+  });
+
   it('sends a valid BUTTON_TAP message when tap() is called', async () => {
     service.tap('btn-1', { kind: 'APP_LAUNCH', appId: 'test' });
     const received = await server.nextMessage;

@@ -9,13 +9,13 @@ The approved model lets people use a paired computer without creating an account
 | Path | How to enter | Available controls |
 | --- | --- | --- |
 | Practice | Choose **Try a practice deck** on the start screen. | Simulated app selection, three tracks, play, mute and volume. Nothing reaches a desktop. |
-| Free | On a desktop without saved account credentials, choose **Free controls** on the phone. Approve the desktop QR pairing. | Files opens the home folder. Calculator launches the OS calculator. Media keys control playback, track selection, mute and volume. Trackpad allows mouse movement, clicks and scrolling. |
+| Free | On a desktop without saved account credentials, choose **Free controls** on the phone. Approve the desktop QR pairing. | Files opens the home folder. Calculator launches the OS calculator. Media keys control playback, track selection, mute and volume. Trackpad allows mouse movement, clicks and scrolling. Matching V3.5 builds also support basic typing. |
 | Existing license | Activate the desktop license in the tray. Sign in on the phone using the matching account and pair. | Existing custom deck, context shortcuts, keyboard, workflows, installed integrations, media sessions and Live subject to individual permissions. AI and OBS remain excluded. |
 | Blocked | Stale license, mismatched identity, missing credentials or locked desktop. | No paid configuration or command execution. Unlock, revalidate, choose another desktop or switch account. |
 
 The [shared policy](../packages/shared/src/schema.ts) defines allowed local messages and checks credentials separately from identity. [Desktop pairing](../apps/agent/src/websocket/pairing.service.ts) binds each trusted phone to an identity. A local identity derives from the desktop public key. Older trust lists without identity information require a fresh QR scan. The one-time code expires after two minutes. The desktop license remains intact.
 
-The [gateway](../apps/agent/src/websocket/ws.gateway.ts) checks the active identity on each message. Local commands go to [fixed controls](../apps/agent/src/command/local-controls.ts) or validated mouse input. Local access excludes arbitrary paths, keystrokes, workflows, paid configuration, history, remote connections, Live and integrations. [Phone pairing](../apps/mobile/src/services/phone-pairing.ts) separates local and account keys. Free desktop address and trackpad preferences have distinct storage keys. Local pairing does not issue a server token. Forget all phones in the desktop tray to revoke remembered access.
+The [gateway](../apps/agent/src/websocket/ws.gateway.ts) checks the active identity on each message. Local commands go to [fixed controls](../apps/agent/src/command/local-controls.ts), validated mouse input or individual typing events on compatible V3.5 builds. Local access excludes arbitrary paths, keyboard shortcuts, workflows, paid configuration, history, remote connections, Live and integrations. [Phone pairing](../apps/mobile/src/services/phone-pairing.ts) separates local and account keys. Free desktop address and trackpad preferences have distinct storage keys. Local pairing does not issue a server token. Forget all phones in the desktop tray to revoke remembered access.
 
 ## Local verification
 
@@ -35,7 +35,7 @@ The [gateway](../apps/agent/src/websocket/ws.gateway.ts) checks the active ident
 ## English walkthrough for an independent tester
 
 1. Start with a clean install. Try the practice deck. Select Calculator, change tracks and lower the volume. Return to start.
-2. Start an unactivated compatible agent, select Free controls and choose Pair a phone in the agent. Deny camera access once. Check recovery through Settings and return to scan a fresh code. Verify Files, Calculator, media keys and the trackpad. Lock the desktop, interrupt Wi-Fi and reconnect. Verify Forget all phones requires a new scan.
+2. Start an unactivated compatible agent, select Free controls and choose Pair a phone in the agent. Deny camera access once. Check recovery through Settings and return to scan a fresh code. Verify Files, Calculator, media keys and the trackpad. On V3.5, type into a focused test field and verify Backspace, Enter and Done. Lock the desktop, interrupt Wi-Fi and reconnect. Verify Forget all phones requires a new scan.
 3. Use the isolated licensed desktop and the supplied credentials. Choose Sign in with an existing account, then password sign-in. Scan the desktop code. Check the custom deck, app launch, keyboard, integration permissions and Live approval. Stop sharing from the tray. Confirm a different account cannot use the same pairing.
 4. Test desktop address entry when discovery fails. Verify disconnect, retry, sign-out, ordinary license recovery and account deletion with a disposable mailbox. Check that no Android destination offers checkout. Record supported versions, redacted screenshots and results. Resolve any inaccessible feature before submission.
 

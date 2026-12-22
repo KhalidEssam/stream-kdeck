@@ -5,6 +5,7 @@ import { Brand, ControlIcon, SignalArt } from '../components/Brand';
 import { AccountHelp } from '../components/AccountHelp';
 import { practice, initialPractice } from '../lib/practice';
 import { ink } from '../theme';
+import { BasicApps, ControlRow, MediaControls } from '../components/RemoteControls';
 import type { WebSocketService } from '../services/websocket.service';
 import type { LocalControl } from '../../../../packages/shared/src/schema';
 
@@ -32,7 +33,7 @@ export function StartScreen({ onSelect }: { onSelect: (mode: 'local' | 'practice
   return <Surface>
     <SignalArt />
     <Text accessibilityRole="header" style={styles.title}>Control your desktop</Text>
-    <Text style={styles.body}>Open apps, control playback and use your phone as a trackpad. Pair with KDeck Agent on the same Wi-Fi. No account needed.</Text>
+    <Text style={styles.body}>Type, control playback and use your phone as a trackpad. Pair with KDeck Agent on the same Wi-Fi. No account needed.</Text>
     <Key label="Free controls" primary onPress={() => onSelect('local')} />
     <Key label="Try a practice deck" onPress={() => onSelect('practice')} />
     <Pressable accessibilityRole="button" onPress={() => onSelect('signin')} style={styles.link}>
@@ -40,12 +41,6 @@ export function StartScreen({ onSelect }: { onSelect: (mode: 'local' | 'practice
     </Pressable>
   </Surface>;
 }
-
-const keys: [LocalControl, string, Icon][] = [
-  ['files', 'Files', 'apps'], ['calculator', 'Calculator', 'keyboard'],
-  ['audio_prev', 'Previous', 'left'], ['audio_play', 'Play / pause', 'play'], ['audio_next', 'Next', 'right'],
-  ['audio_vol_down', 'Quieter', 'down'], ['audio_mute', 'Mute', 'media'], ['audio_vol_up', 'Louder', 'up'],
-];
 
 type Props = { onExit: () => void } & (
   { socket: WebSocketService; onChange: () => void; onTrackpad: () => void; feedback: string } |
@@ -55,12 +50,6 @@ type Props = { onExit: () => void } & (
 export function LocalDeck(props: Props) {
   const [demo, simulate] = useReducer(practice, initialPractice);
   const press = (control: LocalControl) => props.socket ? props.socket.localControl(control) : simulate(control);
-  const row = (start: number, end: number) => <View style={styles.row}>
-    {keys.slice(start, end).map(([control, label, icon]) =>
-      <Key key={control} label={label} icon={icon} onPress={() => press(control)}
-        active={!props.socket && (demo.app === label || (control === 'audio_play' && demo.playing)
-          || (control === 'audio_mute' && demo.muted))} />)}
-  </View>;
   return <Surface>
     <Text style={styles.title} accessibilityRole="header">{props.socket ? 'Free controls' : 'Practice deck'}</Text>
     {props.socket ? <Text accessibilityLiveRegion="polite" style={styles.body}>
@@ -76,9 +65,10 @@ export function LocalDeck(props: Props) {
         </View>
       </View>
     </>}
-    {row(0, 2)}
-    {row(2, 5)}
-    {row(5, 8)}
+    <ControlRow>
+      <BasicApps send={press} selected={props.socket ? undefined : demo.app} />
+    </ControlRow>
+    <MediaControls send={press} playing={props.socket ? undefined : demo.playing} muted={props.socket ? undefined : demo.muted} />
     {props.socket ? <>
       <Key primary icon="trackpad" label="Open trackpad" onPress={props.onTrackpad} />
       <Key label="Choose another desktop" onPress={props.onChange} />
@@ -94,7 +84,6 @@ const styles = StyleSheet.create({
   inner: { flexGrow: 1, justifyContent: 'center', gap: 12, padding: 20, alignSelf: 'center', width: '100%', maxWidth: 480 },
   title: { color: ink.text, fontWeight: '800', fontSize: 30, letterSpacing: -0.6, marginTop: 12 },
   body: { color: ink.body, fontSize: 16, lineHeight: 23, marginBottom: 12 },
-  row: { flexDirection: 'row', gap: 8 },
   key: { flexGrow: 1, flexShrink: 1, backgroundColor: ink.key, borderRadius: 12, paddingHorizontal: 5,
     paddingVertical: 14, gap: 8, minHeight: 54, justifyContent: 'center', alignItems: 'center', borderWidth: 1, borderColor: ink.line },
   primary: { backgroundColor: ink.violet, borderColor: ink.violet },

@@ -50,7 +50,7 @@ const TOUR_STEPS: TourStep[] = [
   },
   {
     targetKey: 'tabBar',
-    title: 'Switch decks here',
+    title: 'Switch between Apps and Media',
     body: 'Open apps or mix audio. KDeck remembers your last tab.',
     preferredTooltipPosition: 'above',
   },

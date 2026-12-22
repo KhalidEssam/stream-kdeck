@@ -25,7 +25,7 @@ On a Mac with Xcode, run `npm run ios --workspace=apps/mobile -- --device` from 
 
 ## Use Live
 
-Open **Trackpad** and tap **Live**. The primary display appears first. Only one paired phone can view a screen at a time. By default, swiping moves the existing cursor and tapping clicks at its current position. The keyboard stays available throughout.
+On a licensed V3.5 phone, tap **Live** on Home or Deck. You can also open **Trackpad** from the Deck menu and tap **Live**. The primary display appears first. Only one paired phone can view a screen at a time. By default, swiping moves the existing cursor and tapping clicks at its current position. The keyboard stays available throughout.
 
 Tap **Direct touch** below the preview, or the finger icon in fullscreen, to click what you see. Violet indicates that it is on. Tap twice to double-click, swipe to position the pointer, or hold for half a second and drag. A two-finger tap right-clicks between your fingers. A parallel two-finger swipe scrolls at that point. Pinch zoom still changes the phone preview. Tapping the black margins does nothing.
 
@@ -38,7 +38,7 @@ Direct touch follows display switches, including while rotated. Tap the same con
 
 On Android, install the V2 development APK over the existing KDeck debug build to get native landscape and immersive system bars. Older clients still have a full-window layout and can rotate with the OS. Metro reloads cannot add the native view.
 
-The tray icon gains a red dot during capture. To end video, tap **Live** again, leave Trackpad, background the app, or select **Stop sharing screen** in the tray. Locking or suspending the PC stops capture. Video does not resume automatically. Stopping video leaves a paired phone's input controls available. Use **Forget all phones** to revoke those controls.
+The tray icon gains a red dot during capture. To end video, tap **Stop**, select **Home** or **Deck**, background the app, or select **Stop sharing screen** in the tray. Android Back leaves fullscreen first, then closes Live. Locking or suspending the PC stops capture. Video does not resume automatically. Stopping video leaves a paired phone's input controls available. Use **Forget all phones** to revoke those controls.
 
 If the deck connects but video fails, check screen-recording permissions on macOS and make sure the network allows direct peer traffic. The LAN WebRTC configuration has no relay or STUN server. See [remote access](remote-access.md) for the hosted pilot. A firewall or Wi-Fi client isolation can block video separately from the deck connection. The agent cancels a stalled handshake after 20 seconds or a missing heartbeat after 12 seconds.
 

@@ -1,8 +1,11 @@
 jest.mock('@react-native-async-storage/async-storage', () => ({ multiRemove: jest.fn() }));
 jest.mock('expo-constants', () => ({ expoConfig: { hostUri: '192.168.1.42:8081' } }));
+jest.mock('expo-updates', () => ({ channel: 'preview', runtimeVersion: '1.6.0-play' }));
 jest.mock('react-native-url-polyfill/auto', () => ({}));
 jest.mock('react-native', () => ({ Platform: { OS: 'android' }, TurboModuleRegistry: { get: jest.fn() } }));
 jest.mock('@react-native-google-signin/google-signin', () => ({
+  isErrorWithCode: (error: unknown) => !!error && typeof error === 'object' && 'code' in error,
+  statusCodes: { SIGN_IN_CANCELLED: '12501' },
   GoogleSignin: {
     configure: jest.fn(),
     hasPlayServices: jest.fn().mockResolvedValue(true),
@@ -46,6 +49,49 @@ describe('KDeck mobile API', () => {
   it('keeps email sign-in available when the native Google module is missing', () => {
     jest.replaceProperty(process, 'env', { ...process.env, EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: 'test' });
     expect(require('./google').googleSdk()).toBeUndefined();
+  });
+
+  describe('Google sign-in diagnostics', () => {
+    beforeEach(() => {
+      jest.replaceProperty(process, 'env', { ...process.env, EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: 'test' });
+      require('react-native').TurboModuleRegistry.get.mockReturnValue({});
+      global.fetch = jest.fn();
+    });
+
+    afterEach(() => { expect(global.fetch).not.toHaveBeenCalled(); });
+
+    const failure = 'Could not sign in with Google. Try again or use your email.';
+    it.each([
+      ['10', '10'], [12500, '12500'], ['NULL_PRESENTER', 'NO_ACTIVITY'],
+      ['10\nprivate@example.invalid', 'UNKNOWN'], ['12345678', 'UNKNOWN'],
+      ['access-token', 'UNKNOWN'], [undefined, 'UNKNOWN'],
+    ])('only exposes a safe SDK status for %p', async (code, expected) => {
+      require('@react-native-google-signin/google-signin').GoogleSignin.signIn.mockRejectedValueOnce({
+        code, message: 'private@example.invalid', idToken: 'private-token',
+      });
+      await expect(require('./auth').signInWithGoogle()).rejects.toMatchObject({
+        message: failure + '\nG-SIGNIN-' + expected,
+      });
+    });
+
+    it('distinguishes a Play services failure, a missing ID token and cancellation', async () => {
+      const { GoogleSignin } = require('@react-native-google-signin/google-signin');
+      const { signInWithGoogle } = require('./auth');
+      GoogleSignin.hasPlayServices.mockRejectedValueOnce({ code: 'PLAY_SERVICES_NOT_AVAILABLE' });
+      await expect(signInWithGoogle()).rejects.toThrow('G-PLAY-UNAVAILABLE');
+      expect(GoogleSignin.signIn).not.toHaveBeenCalled();
+      GoogleSignin.signIn.mockResolvedValueOnce({ type: 'success', data: { idToken: null } })
+        .mockRejectedValueOnce({ code: '12501' });
+      await expect(signInWithGoogle()).rejects.toThrow('G-SIGNIN-NO_TOKEN');
+      await expect(signInWithGoogle()).resolves.toBe(false);
+    });
+
+    it.each([['production', '1.6.0-play'], ['preview', '1.6.0'], [null, null]])(
+      'keeps the usual error on other builds (%s, %s)', async (channel, runtimeVersion) => {
+        Object.assign(require('expo-updates'), { channel, runtimeVersion });
+        require('@react-native-google-signin/google-signin').GoogleSignin.signIn.mockRejectedValueOnce({ code: '10' });
+        await expect(require('./auth').signInWithGoogle()).rejects.toMatchObject({ message: failure });
+      });
   });
 
   it('handles Google cancellation and restores a Google session without a password', async () => {

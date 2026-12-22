@@ -3,14 +3,14 @@ import { Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { ink } from '../theme';
 
-export function Brand({ size = 24 }: { size?: number }) {
+export function Brand({ size = 24, markOnly = false }: { size?: number; markOnly?: boolean }) {
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
       <Svg width={size} height={size} viewBox="0 0 34 32">
         <Path fill={ink.text} d="M1 2H10V30H1Z"/>
         <Path fill={ink.lavender} d="M13 13 23 2H34L21 16 34 30H23L13 19Z"/>
       </Svg>
-      <Text style={{ color: ink.text, fontWeight: '800', letterSpacing: -0.8, fontSize: size }}>KDeck</Text>
+      {!markOnly && <Text style={{ color: ink.text, fontWeight: '800', letterSpacing: -0.8, fontSize: size }}>KDeck</Text>}
     </View>
   );
 }
@@ -27,6 +27,15 @@ export function SignalArt() {
 }
 
 const paths = {
+  home: 'M3 10l9-7 9 7v11h-6v-7H9v7H3z',
+  folder: 'M3 6V4h7l2 3h9v13H3V6Z M3 10h18',
+  calculator: 'M5 2h14v20H5Z M8 6h8 M9 11h.1 M15 11h.1 M9 15h.1 M15 15h.1 M9 18h.1 M15 18h.1',
+  previous: 'M5 5v14 M19 5 8 12l11 7z',
+  next: 'M19 5v14 M5 5l11 7-11 7z',
+  playback: 'M3 5v14l10-7z M16 5v14 M21 5v14',
+  mute: 'M3 9h4l5-4v14l-5-4H3z M16 10l5 5m0-5-5 5',
+  quieter: 'M3 9h4l5-4v14l-5-4H3z M16 12h6',
+  louder: 'M3 9h4l5-4v14l-5-4H3z M16 12h6m-3-3v6',
   touch: 'M9 10a5 5 0 1 1 7-1 M10 14V6a1.6 1.6 0 0 1 3.2 0v5l5.5 1.5a2 2 0 0 1 1.4 2.4L19 21H9l-5-6a1.8 1.8 0 0 1 2.5-2.5L10 15',
   search: 'M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0Z M16 16l5 5',
   close: 'M6 6l12 12M18 6 6 18',

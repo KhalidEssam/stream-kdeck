@@ -3,6 +3,7 @@ import {
   Animated,
   AppState,
   BackHandler,
+  useWindowDimensions,
   View,
   Text,
   ScrollView,
@@ -15,6 +16,9 @@ import { StatusBar } from 'expo-status-bar';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { TileGrid } from '../components/TileGrid';
 import { AddTileScreen } from './AddTileScreen';
+import { BasicApps, ControlRow } from '../components/RemoteControls';
+import { HomeScreen } from './HomeScreen';
+import { localControls } from '../../../../packages/shared/src/schema';
 import { StartScreen, LocalDeck } from './LocalDeck';
 import { AuthScreen } from './AuthScreen';
 import { LicenseGateScreen } from './LicenseGateScreen';
@@ -43,6 +47,10 @@ import { OnboardingScreen } from './OnboardingScreen';
 import { WorkflowBuilderScreen } from './WorkflowBuilderScreen';
 import { WorkflowStep, WorkflowStepAction } from '../types/schema';
 import { DeckHeading, DeckMenu, DeckNavigation, DeckTab } from '../components/DeckNavigation';
+import { MainNavigation } from '../components/MainNavigation';
+import {
+  LAST_DESTINATION_KEY, STARTUP_PREFERENCE_KEY, restoreNavigation, type Destination, type StartupPreference,
+} from '../lib/mainNavigation';
 import { DeckSearch } from '../components/DeckSearch';
 import { AiActionList } from '../components/AiActionList';
 import { MediaTab } from './MediaTab';
@@ -64,6 +72,8 @@ import { releaseFeatures } from '../../../../packages/shared/src/release-policy'
 import { ink } from '../theme';
 import { useReducedMotion } from 'react-native-reanimated';
 
+// Set to 0 for the original control surfaces during internal comparison.
+const homeEnabled = process.env.EXPO_PUBLIC_KDECK_HOME !== '0';
 const TILE_LAYOUT_STORAGE_KEY = 'kdeck.tileLayoutPreset';
 
 const TAB_STORAGE_KEY = 'kdeck.lastTab';
@@ -245,6 +255,7 @@ export function DeckScreen() {
 }
 
 function AccountDeck({ reset }: { reset: () => void }) {
+  const { width, height, fontScale } = useWindowDimensions();
   const [entry, setEntry] = useState<'start' | 'signin' | 'local' | 'practice'>('start');
   const local = entry === 'local';
   const agentStorageKey = local ? 'kdeck.local.agentUrl' : 'kdeck.agentUrl';
@@ -255,7 +266,9 @@ function AccountDeck({ reset }: { reset: () => void }) {
   const [creditQuota, setCreditQuota] = useState(0);
   const [status, setStatus] = useState<'connecting' | 'connected' | 'disconnected'>('connecting');
   const [tiles, setTiles] = useState<TileConfig[] | null>(null); // null = waiting for DECK_CONFIG
-  const [activeTab, setActiveTab] = useState<DeckTab>('apps');
+  const [deckTab, setActiveTab] = useState<DeckTab>('apps');
+  const [quickTab, setQuickTab] = useState<'apps' | 'media' | null>(null);
+  const activeTab = quickTab ?? deckTab;
   const [mediaFocus, setMediaFocus] = useState<{ processName: string } | null>(null);
   const [shortcutMode, setShortcutMode] = useState<ShortcutMode>('closed');
   const [loadingId, setLoadingId] = useState<string | null>(null);
@@ -283,7 +296,10 @@ function AccountDeck({ reset }: { reset: () => void }) {
   const [aiPro, setAiPro] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [showContextSettings, setShowContextSettings] = useState(false);
-  const [showTrackpad, setShowTrackpad] = useState(false);
+  const [destination, setDestination] = useState<Destination | null>(null);
+  const [startup, setStartup] = useState<StartupPreference>('last');
+  const showHome = destination === 'home';
+  const [trackpad, setTrackpad] = useState<'mouse' | 'live' | null>(null);
   const [pairing, setPairing] = useState<{ desktop: string; error?: string } | null>(null);
   const [packRegistry, setPackRegistry] = useState<Pack[] | null>(null);
   const [showOnboarding, setShowOnboarding] = useState(false);
@@ -360,21 +376,62 @@ function AccountDeck({ reset }: { reset: () => void }) {
   }, []);
 
   useEffect(() => {
-    AsyncStorage.multiGet([TILE_LAYOUT_STORAGE_KEY, TAB_STORAGE_KEY, SHORTCUT_PIN_KEY])
-      .then(([[, preset], [, tab], [, pinned]]) => {
+    AsyncStorage.multiGet([TILE_LAYOUT_STORAGE_KEY, TAB_STORAGE_KEY, SHORTCUT_PIN_KEY,
+      'kdeck.agentUrl', 'kdeck.tourSeen', LAST_DESTINATION_KEY, STARTUP_PREFERENCE_KEY])
+      .then(([[, preset], [, tab], [, pinned], [, savedPC], [, toured], [, last], [, preference]]) => {
+        const restored = restoreNavigation(preference, last, !!(savedPC || toured || tab));
+        setStartup(restored.startup);
+        setDestination(homeEnabled ? restored.destination : 'deck');
         setTileLayoutPresetId(normalizeTileLayoutPresetId(preset));
         if ((releaseFeatures.ai && tab === 'ai') || tab === 'media') setActiveTab(tab);
         if (pinned === 'true') setShortcutMode('pinned');
       })
-      .catch(() => undefined);
+      .catch(() => setDestination('deck'));
   }, []);
+
+  const openDestination = (next: Destination) => {
+    setTrackpad(null);
+    setDestination(next);
+    setQuickTab(null);
+    setShortcutMode(mode => mode === 'pinned' ? mode : 'closed');
+  };
+
+  const changeStartup = (next: StartupPreference) => {
+    setStartup(next);
+    void AsyncStorage.setItem(STARTUP_PREFERENCE_KEY, next).catch(() => {
+      Alert.alert('Could not save startup screen', 'Try selecting the screen again.');
+    });
+  };
+
+  // Native modals handle Back before the underlying Deck.
+  useEffect(() => {
+    if (!homeEnabled || (showHome && !quickTab) || rearrangeMode || !licensed || status !== 'connected') return;
+    const back = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (shortcutMode === 'open') setShortcutMode('closed');
+      else if (viewerText !== null) setViewerText(null);
+      else openDestination('home');
+      return true;
+    });
+    return () => back.remove();
+  }, [showHome, quickTab, rearrangeMode, licensed, status, shortcutMode, viewerText]);
+
+  useEffect(() => {
+    if (!licensed) {
+      setQuickTab(null);
+      setTrackpad(null);
+    } else if (homeEnabled && destination) {
+      // Expanded mouse, Live and Home's temporary Apps/Mixer views never replace this value.
+      void AsyncStorage.setItem(LAST_DESTINATION_KEY, destination).catch(() => undefined);
+    }
+  }, [destination, licensed]);
 
   const selectTab = (tab: DeckTab) => {
     if (tab === activeTab) return;
-    setActiveTab(tab);
+    if (quickTab && tab !== 'ai') setQuickTab(tab);
+    else setActiveTab(tab);
     if (tab !== 'media') setMediaFocus(null);
     setShortcutMode(mode => mode === 'pinned' ? mode : 'closed');
-    void AsyncStorage.setItem(TAB_STORAGE_KEY, tab).catch(() => undefined);
+    if (!quickTab) void AsyncStorage.setItem(TAB_STORAGE_KEY, tab).catch(() => undefined);
   };
 
   const changeShortcutMode = (mode: ShortcutMode) => {
@@ -516,7 +573,10 @@ function AccountDeck({ reset }: { reset: () => void }) {
     });
     ws.onStatusChange((nextStatus) => {
       if (!connectionActive) return;
-      if (nextStatus === 'disconnected') setShowTrackpad(false);
+      if (nextStatus !== 'connected') {
+        setTrackpad(null);
+        setQuickTab(null);
+      }
       setStatus(nextStatus);
       if (nextStatus === 'connected') {
         setConnectionError(null);
@@ -531,7 +591,7 @@ function AccountDeck({ reset }: { reset: () => void }) {
     const background = ws.remote ? AppState.addEventListener('change', state => {
       if (state !== 'background') return;
       ws.disconnect();
-      setShowTrackpad(false);
+      setTrackpad(null);
       setStatus('disconnected');
       setConnectionError({ url: 'Remote', phase: 'close', message: 'Remote session paused. Reconnect to continue.' });
     }) : undefined;
@@ -550,8 +610,8 @@ function AccountDeck({ reset }: { reset: () => void }) {
     });
     ws.onResult((result) => {
       if (!connectionActive) return;
-      if (local) {
-        setFeedback(result.success ? 'Command sent' : 'Could not run that control. Check permissions on the desktop.');
+      if (local || result.buttonId === 'keyboard-key' || localControls.some(control => control === result.buttonId)) {
+        setFeedback(result.success ? '' : 'Could not send input. Check permissions on your PC.');
         return;
       }
       setLoadingId(null);
@@ -638,7 +698,7 @@ function AccountDeck({ reset }: { reset: () => void }) {
       setIntegrationStates(new Map());
       connectionActive = false;
       setPairing(null);
-      setShowTrackpad(false);
+      setTrackpad(null);
       ws.disconnect();
       wsRef.current = null;
       setWsService(null);
@@ -731,10 +791,12 @@ function AccountDeck({ reset }: { reset: () => void }) {
   const showConnectionOptions = () => {
     const desktop = wsService?.pairedDesktop;
     if (!desktop || local || wsService?.remote) return handleRefresh();
-    Alert.alert('Desktop connection', 'Enable remote access in the KDeck Agent tray first. Desktop ID ends in ' +
+    Alert.alert(wsService?.desktopName ?? 'Desktop connection', 'Enable remote access in the KDeck Agent tray first. Desktop ID ends in ' +
       desktop.slice(-8) + '.', [
       { text: 'Cancel', style: 'cancel' },
-      { text: 'Refresh Wi-Fi', onPress: handleRefresh },
+      showHome && !quickTab
+        ? { text: 'Choose another desktop', onPress: chooseAnotherDesktop }
+        : { text: 'Refresh Wi-Fi', onPress: handleRefresh },
       { text: 'Connect remotely', onPress: () => handleConnectDesktop(desktop) },
     ]);
   };
@@ -958,7 +1020,7 @@ function AccountDeck({ reset }: { reset: () => void }) {
   const withAccount = (screen: React.ReactNode) =>
     <ClearAccountContext.Provider value={clearAccount}>{screen}</ClearAccountContext.Provider>;
 
-  if (authenticated === null) {
+  if (authenticated === null || destination === null) {
     return (
       <SafeAreaView style={styles.container}>
         <StatusBar style="light" />
@@ -1008,9 +1070,12 @@ function AccountDeck({ reset }: { reset: () => void }) {
 
   if (local && wsService) {
     return withAccount(<>
-      <LocalDeck socket={wsService} feedback={feedback} onExit={handleSwitchAccount}
-        onTrackpad={() => setShowTrackpad(true)} onChange={chooseAnotherDesktop} />
-      {showTrackpad && <TrackpadScreen local ws={wsService} reducedMotion={reducedMotion} onDismiss={() => setShowTrackpad(false)} />}
+      {homeEnabled ? <SafeAreaView style={styles.container}>
+        {!trackpad && <HomeScreen local ws={wsService} feedback={feedback} onExit={handleSwitchAccount}
+          onExpand={() => setTrackpad('mouse')} onConnection={chooseAnotherDesktop} />}
+      </SafeAreaView> : <LocalDeck socket={wsService} feedback={feedback} onExit={handleSwitchAccount}
+        onTrackpad={() => setTrackpad('mouse')} onChange={chooseAnotherDesktop} />}
+      {trackpad && <TrackpadScreen local fromHome={homeEnabled} ws={wsService} reducedMotion={reducedMotion} onDismiss={() => setTrackpad(null)} />}
     </>);
   }
 
@@ -1030,18 +1095,39 @@ function AccountDeck({ reset }: { reset: () => void }) {
       onSwitchAccount={handleSwitchAccount} onChangeAgent={chooseAnotherDesktop} />);
   }
 
+  const mainNavigation = homeEnabled && licensed === true && status === 'connected' && !!wsService;
+  const homeSocket = showHome && !quickTab && mainNavigation ? wsService : null;
+  const deckTabs = !rearrangeMode && <View ref={tabBarRef} collapsable={false}>
+    <DeckNavigation active={activeTab} onSelect={selectTab} inline={mainNavigation} />
+  </View>;
+  const basicApps = quickTab === 'apps' && wsService?.canUseSystemControls && !rearrangeMode &&
+    <ControlRow><BasicApps send={control => wsService.localControl(control)} /></ControlRow>;
+  const inlineApps = basicApps && width >= 520 && height < 400;
+  const headingTabs = inlineApps ? <ControlRow>
+    <View style={styles.tileGridContainer}>{deckTabs}</View>
+    <View style={styles.tileGridContainer}>{basicApps}</View>
+  </ControlRow> : deckTabs;
   return withAccount(
     <SafeAreaView style={styles.container}>
       <StatusBar style="light" />
 
+      {homeSocket ? !trackpad && <HomeScreen local={false} ws={homeSocket} feedback={feedback}
+        onConnection={showConnectionOptions} onSettings={() => setShowSettings(true)}
+        onExpand={() => setTrackpad('mouse')} onLive={() => setTrackpad('live')}
+        onDeck={tab => {
+          if (!tab) return openDestination('deck');
+          setMediaFocus(null);
+          setQuickTab(tab);
+        }} /> : <>
       <View style={styles.header}>
-        <View style={{ flex: 1, minWidth: 100 }}>
-          <Brand size={20} />
+        <View style={{ flex: 1, minWidth: 24 }}>
+          <Brand size={20} markOnly={width < 160 + 150 * fontScale} />
         </View>
         <TouchableOpacity accessibilityRole="button" accessibilityLabel={statusLabel + (wsService?.remote ? '. Return to Wi-Fi' : '. Connection options')}
           style={styles.statusBadge} onPress={showConnectionOptions}>
           <View style={[styles.statusDot, { backgroundColor: statusColor }]} />
-          <Text accessibilityLiveRegion="polite" style={[styles.statusText, { color: statusColor }]}>{statusLabel}</Text>
+          <Text accessibilityLiveRegion="polite" numberOfLines={1} adjustsFontSizeToFit
+            style={[styles.statusText, { color: statusColor }]}>{statusLabel}</Text>
         </TouchableOpacity>
         {!rearrangeMode && (
           <DeckSearch
@@ -1068,7 +1154,7 @@ function AccountDeck({ reset }: { reset: () => void }) {
         {!rearrangeMode && (
           <DeckMenu target={menuRef} connected={status === 'connected'}
             onSettings={() => setShowSettings(true)}
-            onTrackpad={() => setShowTrackpad(true)}
+            onTrackpad={() => setTrackpad('mouse')}
             onPlugins={() => setShowPluginLibrary(true)} />
         )}
       </View>
@@ -1085,13 +1171,15 @@ function AccountDeck({ reset }: { reset: () => void }) {
       )}
 
       {activeTab !== 'media' && (
-        <DeckHeading tab={activeTab} hint={headingHint} target={addRef}
+        <DeckHeading tab={activeTab} hint={headingHint} target={addRef} navigation={mainNavigation && headingTabs}
           disabled={status !== 'connected'}
           onAdd={rearrangeMode ? undefined : () => handleOpenAddTile(activeTab)} />
       )}
+      {basicApps && !inlineApps && <View style={styles.basicApps}>{basicApps}</View>}
       <View ref={tileGridRef} collapsable={false} style={styles.tileGridContainer}>
         {activeTab === 'media' ? (
-          <MediaTab focus={mediaFocus} sessions={mediaSessions} platform={mediaPlatform} ws={wsService} addRef={addRef} />
+          <MediaTab focus={mediaFocus} sessions={mediaSessions} platform={mediaPlatform} ws={wsService}
+            addRef={addRef} navigation={mainNavigation && deckTabs} />
         ) : tiles === null ? (
           <View style={styles.centerFill}><Text style={styles.loadingText}>Loading deck…</Text></View>
         ) : activeTab === 'ai' ? (
@@ -1137,6 +1225,8 @@ function AccountDeck({ reset }: { reset: () => void }) {
           <Text style={styles.doneBarDoneText}>Done</Text>
         </TouchableOpacity>
       </Animated.View>}
+
+      </>}
 
       {/* AddTile modal */}
       <Modal
@@ -1279,6 +1369,8 @@ function AccountDeck({ reset }: { reset: () => void }) {
       </Modal>
 
       <SettingsSheet
+        startup={homeEnabled ? startup : undefined}
+        onStartupChange={changeStartup}
         visible={showSettings}
         onDismiss={() => setShowSettings(false)}
         connected={status === 'connected'}
@@ -1295,7 +1387,7 @@ function AccountDeck({ reset }: { reset: () => void }) {
         tileLayoutPresetId={tileLayoutPresetId}
         onTileLayoutChange={handleTileLayoutChange}
         rearrangeLabel={activeTab === 'ai' ? 'Rearrange AI tools' : 'Rearrange app keys'}
-        onEnterRearrange={activeTab !== 'media' && visibleTiles.length > 1 ? handleEnterRearrange : undefined}
+        onEnterRearrange={!homeSocket && activeTab !== 'media' && visibleTiles.length > 1 ? handleEnterRearrange : undefined}
       />
 
       <Modal
@@ -1312,11 +1404,16 @@ function AccountDeck({ reset }: { reset: () => void }) {
         )}
       </Modal>
 
-      {wsService && showTrackpad && (
-        <TrackpadScreen ws={wsService} reducedMotion={reducedMotion} onDismiss={() => setShowTrackpad(false)} />
+      {wsService && trackpad && licensed === true && status === 'connected' && (
+        <TrackpadScreen ws={wsService} fromHome={!!homeSocket} startLive={trackpad === 'live'}
+          onNavigate={mainNavigation ? next => {
+            if (next === 'deck' && !homeSocket) setTrackpad(null);
+            else openDestination(next);
+          } : undefined}
+          reducedMotion={reducedMotion} onDismiss={() => setTrackpad(null)} />
       )}
 
-      {!rearrangeMode && (
+      {!homeSocket && !rearrangeMode && (
         <>
           <View ref={contextStripRef} collapsable={false}>
             <ContextStrip
@@ -1330,14 +1427,13 @@ function AccountDeck({ reset }: { reset: () => void }) {
               onAddGlobal={() => handleOpenAddTile('shortcut')}
             />
           </View>
-          <View ref={tabBarRef} collapsable={false}>
-            <DeckNavigation active={activeTab} onSelect={selectTab} />
-          </View>
+          {mainNavigation ? <MainNavigation active="deck"
+            onSelect={tab => tab === 'live' ? setTrackpad('live') : openDestination(tab)} /> : deckTabs}
         </>
       )}
 
       <GuidedTour
-        visible={showTour && !showOnboarding}
+        visible={!showHome && showTour && !showOnboarding && !trackpad && status === 'connected'}
         onDismiss={handleTourDismiss}
         refs={guidedTourRefs}
       />
@@ -1401,6 +1497,7 @@ const styles = StyleSheet.create({
   statusDot: { width: 8, height: 8, borderRadius: 4 },
   statusText: { fontSize: 13, fontWeight: '600', flexShrink: 1 },
   tileGridContainer: { flex: 1 },
+  basicApps: { paddingHorizontal: 16, paddingBottom: 8 },
   viewer: {
     margin: 12,
     maxHeight: 200,

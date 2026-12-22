@@ -21,6 +21,7 @@ import { DeckHeading } from '../components/DeckNavigation';
 import { useVolumeButtons } from '../hooks/useVolumeButtons';
 
 interface Props {
+  navigation?: React.ReactNode;
   focus: { processName: string } | null;
   addRef: React.RefObject<React.ComponentRef<typeof View> | null>;
   sessions: MediaSession[];
@@ -51,7 +52,7 @@ function mediaProcessNameForResult(item: AppSearchResult): string | null {
   return fileName.toLowerCase().endsWith('.exe') ? fileName : null;
 }
 
-export function MediaTab({ sessions, platform, ws, addRef, focus }: Props) {
+export function MediaTab({ sessions, platform, ws, addRef, focus, navigation }: Props) {
   const mixer = useRef<FlatList<MediaSession>>(null);
   const [activeProcessName, setActiveProcessName] = useState<string | null>(null);
   const [localSessions, setLocalSessions] = useState<MediaSession[]>(sessions);
@@ -269,7 +270,7 @@ export function MediaTab({ sessions, platform, ws, addRef, focus }: Props) {
 
   return (
     <View style={styles.container}>
-      <DeckHeading tab="media" hint={activeSession?.active
+      <DeckHeading tab="media" navigation={navigation} hint={activeSession?.active
         ? `Volume buttons control ${activeSession.label}`
         : 'Control desktop audio by app.'}
         target={addRef} onAdd={openPinSearch} disabled={!ws} />

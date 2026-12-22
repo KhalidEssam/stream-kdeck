@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { FlatList, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
+import { FlatList, ScrollView, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
 import { ink } from '../theme';
 import type { TileConfig } from '../types/schema';
 import { ControlIcon } from './Brand';
@@ -53,11 +53,13 @@ export function TileGrid({ layoutPresetId, ...props }: Props) {
 
   if (!count) {
     return (
-      <View style={styles.empty}>
-        <ControlIcon name="apps" size={36} color={ink.lavender} />
-        <Text style={styles.title}>No apps yet</Text>
+      <ScrollView contentContainerStyle={styles.empty}>
+        {window.height >= 420 && <>
+          <ControlIcon name="apps" size={36} color={ink.lavender} />
+          <Text style={styles.title}>No apps yet</Text>
+        </>}
         <Text style={styles.hint}>Use Add app to choose your first desktop key.</Text>
-      </View>
+      </ScrollView>
     );
   }
 
@@ -93,7 +95,7 @@ const styles = StyleSheet.create({
   pager: { height: PAGER_SIZE, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12 },
   arrow: { width: PAGER_SIZE, height: PAGER_SIZE, alignItems: 'center', justifyContent: 'center' },
   index: { color: ink.body, fontSize: 13, fontWeight: '600', fontVariant: ['tabular-nums'] },
-  empty: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 24, gap: 8 },
+  empty: { flexGrow: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 24, gap: 8 },
   title: { color: ink.text, fontSize: 17, fontWeight: '700' },
   hint: { color: ink.muted, fontSize: 14, textAlign: 'center' },
 });

@@ -9,18 +9,21 @@ const tabs = { ai: 'AI Tools', apps: 'Apps', media: 'Media' };
 export type DeckTab = keyof typeof tabs;
 type Target = React.RefObject<React.ComponentRef<typeof View> | null>;
 
-export function DeckNavigation({ active, onSelect }: { active: DeckTab; onSelect: (tab: DeckTab) => void }) {
+export function DeckNavigation({ active, onSelect, inline = false }: {
+  active: DeckTab; onSelect: (tab: DeckTab) => void; inline?: boolean;
+}) {
   const compact = useWindowDimensions().height < 520;
   return (
-    <View style={styles.navigation}>
+    <View style={inline ? styles.inline : styles.navigation} accessibilityRole="tablist">
       {(Object.keys(tabs) as DeckTab[]).filter(tab => tab !== 'ai' || releaseFeatures.ai).map(tab => {
         const selected = active === tab;
         return (
           <TouchableOpacity key={tab} accessibilityRole="tab" accessibilityState={{ selected }}
-            style={[styles.tab, compact && styles.shortTab, selected && styles.selected]}
+            style={[styles.tab, (inline || compact) && styles.shortTab, selected && styles.selected,
+              inline && selected && styles.underline]}
             onPress={() => onSelect(tab)}>
-            <ControlIcon name={tab} color={selected ? ink.lavender : ink.muted} />
-            <Text style={[styles.tabLabel, selected && styles.activeLabel]}>{tabs[tab]}</Text>
+            {!inline && <ControlIcon name={tab} color={selected ? ink.lavender : ink.muted} />}
+            <Text style={[styles.tabLabel, inline && styles.inlineLabel, selected && styles.activeLabel]}>{tabs[tab]}</Text>
           </TouchableOpacity>
         );
       })}
@@ -29,6 +32,7 @@ export function DeckNavigation({ active, onSelect }: { active: DeckTab; onSelect
 }
 
 interface HeadingProps {
+  navigation?: React.ReactNode;
   tab: DeckTab;
   hint: string;
   onAdd?: () => void;
@@ -36,13 +40,16 @@ interface HeadingProps {
   target?: Target;
 }
 
-export function DeckHeading({ tab, hint, onAdd, disabled, target }: HeadingProps) {
-  const compact = useWindowDimensions().height < 520;
+export function DeckHeading({ tab, hint, onAdd, disabled, target, navigation }: HeadingProps) {
+  const { width, height, fontScale } = useWindowDimensions();
+  const compact = height < 520;
+  const stack = !!navigation && width < 64 + (releaseFeatures.ai ? 310 : 230) * fontScale;
   const action = { apps: 'Add app', ai: 'Add tool', media: 'Pin app' }[tab];
   return (
     <View style={[styles.heading, compact && styles.shortHeading]}>
-      <View style={styles.titleRow}>
-        <Text accessibilityRole="header" style={styles.title}>{tabs[tab]}</Text>
+      <View style={[styles.titleRow, stack && styles.stacked]}>
+        {navigation ? <View style={!stack && styles.tabSlot}>{navigation}</View>
+          : <Text accessibilityRole="header" style={styles.title}>{tabs[tab]}</Text>}
         {onAdd && (
           <TouchableOpacity ref={target} accessibilityRole="button" disabled={disabled}
             accessibilityState={{ disabled }} accessibilityLabel={action} onPress={onAdd}
@@ -97,6 +104,11 @@ export function DeckMenu({ target, connected, onSettings, onPlugins, onTrackpad 
 }
 
 const styles = StyleSheet.create({
+  inline: { flexDirection: 'row', gap: 4 },
+  tabSlot: { flex: 1 },
+  inlineLabel: { fontSize: 16, textAlign: 'center', flexShrink: 1 },
+  underline: { borderBottomWidth: 2, borderColor: ink.lavender },
+  stacked: { flexDirection: 'column', alignItems: 'stretch', gap: 4 },
   navigation: { flexDirection: 'row', gap: 6, padding: 8, borderTopWidth: 1, borderColor: ink.line },
   tab: { flex: 1, minHeight: 56, alignItems: 'center', justifyContent: 'center', borderRadius: 12, gap: 4 },
   shortTab: { minHeight: 44, flexDirection: 'row', gap: 8 },
@@ -108,7 +120,7 @@ const styles = StyleSheet.create({
   titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, minHeight: 44 },
   title: { color: ink.text, fontSize: 27, fontWeight: '800', letterSpacing: -0.7, flexShrink: 1 },
   hint: { fontSize: 14, color: ink.body },
-  add: { minHeight: 44, paddingHorizontal: 14, justifyContent: 'center', backgroundColor: ink.selected, borderRadius: 12 },
+  add: { minHeight: 44, paddingHorizontal: 14, justifyContent: 'center', alignItems: 'center', backgroundColor: ink.selected, borderRadius: 12 },
   disabled: { opacity: 0.5 },
   action: { fontSize: 14, fontWeight: '700', color: ink.lavender },
   more: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },

@@ -1,4 +1,5 @@
 import { AccountHelp } from './AccountHelp';
+import type { StartupPreference } from '../lib/mainNavigation';
 import { releaseFeatures } from '../../../../packages/shared/src/release-policy';
 import { ink } from '../theme';
 import React, { useState, useEffect, useRef } from 'react';
@@ -17,6 +18,8 @@ import { deckColumns, TILE_LAYOUT_PRESETS } from './tileLayout';
 import type { TileLayoutPresetId } from './tileLayout';
 
 interface SettingsSheetProps {
+  startup?: StartupPreference;
+  onStartupChange: (value: StartupPreference) => void;
   visible: boolean;
   onDismiss: () => void;
   connected: boolean;
@@ -34,6 +37,8 @@ interface SettingsSheetProps {
 }
 
 export function SettingsSheet({
+  startup,
+  onStartupChange,
   visible,
   onDismiss,
   connected,
@@ -126,6 +131,20 @@ export function SettingsSheet({
         </View>
 
         <ScrollView contentContainerStyle={{ paddingBottom: 28 }}>
+        {startup && licensed && <View style={styles.section}>
+          <Text style={styles.sectionTitle} accessibilityRole="header">OPEN KDECK ON</Text>
+          {(['home', 'deck', 'last'] as const).map(value => {
+            const selected = startup === value;
+            return <TouchableOpacity key={value} accessibilityRole="radio" accessibilityState={{ checked: selected }}
+              style={styles.navRow} onPress={() => onStartupChange(value)}>
+              <Text style={[styles.navRowText, selected && styles.chosen]}>
+                {{ home: 'Home', deck: 'My Deck', last: 'Last used screen' }[value]}
+              </Text>
+              <View style={[styles.radio, selected && styles.checked]} />
+            </TouchableOpacity>;
+          })}
+          <Text style={styles.startupHint}>Live only starts when you tap it.</Text>
+        </View>}
         {/* License section */}
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>LICENSE</Text>
@@ -244,6 +263,10 @@ export function SettingsSheet({
 }
 
 const styles = StyleSheet.create({
+  chosen: { color: ink.lavender, fontWeight: '700' },
+  radio: { width: 20, height: 20, borderRadius: 10, borderWidth: 2, borderColor: ink.muted },
+  checked: { borderColor: ink.lavender, borderWidth: 6 },
+  startupHint: { color: ink.muted, fontSize: 14, marginTop: 12 },
   container: {
     flex: 1,
     backgroundColor: ink.canvas,
@@ -389,6 +412,7 @@ const styles = StyleSheet.create({
     borderBottomColor: ink.line,
   },
   navRowText: {
+    flexShrink: 1,
     color: ink.text,
     fontSize: 15,
   },
