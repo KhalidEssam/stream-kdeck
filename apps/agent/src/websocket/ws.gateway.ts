@@ -5,7 +5,8 @@ import { PairingService } from './pairing.service';
 import { PairedClient } from './paired-client';
 import { ScreenStreamService } from '../streaming/screen-stream.service';
 import { WebSocket } from 'ws';
-import { platform } from 'os';
+import { KeystrokeService } from '../keystroke/keystroke.service';
+import { hostname, platform } from 'os';
 import {
   allowsLocalMessage,
   deckAccess,
@@ -96,6 +97,7 @@ export class WsGateway implements OnGatewayConnection {
     private readonly activeWindow: ActiveWindowService,
     private readonly contextProfile: ContextProfileService,
     private readonly mouseService: MouseService,
+    private readonly keystroke: KeystrokeService,
     private readonly packRegistry: PackRegistryService,
     private readonly mediaService: MediaService,
     private readonly pluginCatalog: PluginCatalogService,
@@ -390,6 +392,7 @@ export class WsGateway implements OnGatewayConnection {
     const connected: ConnectedMessage = {
       type:         'CONNECTED',
       agentVersion,
+      ...(access !== 'blocked' ? { desktopName: hostname(), basicTyping: true, systemControls: true } : {}),
       ...(client.identity.remote ? { remote: true } : {}),
       access,
       localObsStorage: access === 'licensed' && releaseFeatures.obs,
@@ -433,16 +436,25 @@ export class WsGateway implements OnGatewayConnection {
       if (client.identity.accountId !== this.pairingIdentity()) return client.close();
       const data = JSON.parse(raw) as MobileMessage | LiveCommand;
       const access = this.access(client);
-      if (access === 'local') {
-        // The local protocol cannot dispatch paid actions, workflows, Live or cloud requests.
-        if (!allowsLocalMessage(data)) return;
-        if (data.type === 'LOCAL_CONTROL') {
-          let success = false;
-          try { await runLocalControl(data.control); success = true; } catch { /* report without leaking paths */ }
-          client.send(JSON.stringify({ type: 'ACTION_RESULT', buttonId: data.control, success }));
+      // Shared remote buttons never dispatch arbitrary deck commands or record typed text.
+      if (data.type === 'BASIC_KEY' || data.type === 'LOCAL_CONTROL') {
+        if (access === 'blocked' || !allowsLocalMessage(data)) return;
+        if (data.type === 'BASIC_KEY') {
+          try {
+            await this.keystroke.typeKey(data.key);
+          } catch {
+            client.send(JSON.stringify({ type: 'ACTION_RESULT', buttonId: 'keyboard-key', success: false }));
+          }
           return;
         }
-        return this.mouseInput(data, client);
+        let success = false;
+        try { await runLocalControl(data.control); success = true; } catch { /* never expose paths */ }
+        client.send(JSON.stringify({ type: 'ACTION_RESULT', buttonId: data.control, success }));
+        return;
+      }
+      if (access === 'local') {
+        if (allowsLocalMessage(data)) return this.mouseInput(data, client);
+        return;
       }
       if (access !== 'licensed' && !['OPEN_ACTIVATION_DIALOG','REVALIDATE_LICENSE','GET_LICENSE_STATUS'].includes(data.type)) {
         this.sendLicenseStatus(client);

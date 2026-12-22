@@ -1,3 +1,4 @@
+import { isBasicKey } from '@control-surface/shared';
 import { Injectable } from '@nestjs/common';
 import { keyTap, unicodeTap } from '@jitsi/robotjs';
 import { requireInputAccess } from '../input/accessibility';
@@ -24,9 +25,9 @@ function resolveKey(input: string): string {
 @Injectable()
 export class KeystrokeService {
   async typeKey(key: string): Promise<void> {
+    if (!isBasicKey(key)) throw new Error('Invalid character');
     if (key === 'Backspace' || key === 'Enter' || /^[a-z0-9]$/.test(key)) return this.execute([key]);
     if (key === ' ') return this.execute(['Space']);
-    if (typeof key !== 'string' || !/^[^\p{Cc}\p{Cs}]$/u.test(key)) throw new Error('Invalid character');
     requireInputAccess();
     // RobotJS accepts one UTF-16 code unit per native call on Windows and macOS.
     for (let i = 0; i < key.length; i++) unicodeTap(key.charCodeAt(i));

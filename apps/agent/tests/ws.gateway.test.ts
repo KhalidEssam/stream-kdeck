@@ -35,6 +35,7 @@ jest.mock('@jitsi/robotjs', () => ({
   mouseToggle: jest.fn(),
   scrollMouse: jest.fn(),
   keyTap: jest.fn(),
+  unicodeTap: jest.fn(),
 }));
 jest.mock('fs');
 const mockedFs = fs as jest.Mocked<typeof fs>;
@@ -222,12 +223,25 @@ describe('WsGateway', () => {
           { action: { kind: 'KEYSTROKE', keys: ['enter'] } },
         ] } },
         { type: 'MOUSE_CLICK', button: 'left', action: 'click' },
+        { type: 'BASIC_KEY', key: 'ctrl' },
+        { type: 'BASIC_KEY', key: 'Enter ' },
+        { type: 'BASIC_KEY', key: ['ctrl', 'a'] },
+        { type: 'BASIC_KEY', key: '\n' },
+        { type: 'BASIC_KEY', key: 'two' },
+        { type: 'BUTTON_TAP', buttonId: 'keyboard-key', action: { kind: 'KEYSTROKE', keys: ['enter'] } },
+        { type: 'BASIC_KEY', key: 'م' },
+        { type: 'BASIC_KEY', key: 'Backspace' },
         { type: 'LOCAL_CONTROL', control: 'audio_play' },
         { type: 'LOCAL_CONTROL', control: 'files' },
       ]) ws.send(JSON.stringify(request));
       await complete;
       expect(messages.map(m => m.type)).toEqual(['CONNECTED','ACTION_RESULT','ACTION_RESULT']);
       expect(messages[0]).toMatchObject({ access: 'local', userId: null, localObsStorage: false });
+      expect(messages[0]).toMatchObject({ basicTyping: true, systemControls: true });
+      expect(robot.unicodeTap).toHaveBeenCalledTimes(1);
+      expect(robot.unicodeTap).toHaveBeenCalledWith('م'.charCodeAt(0));
+      expect(robot.keyTap).toHaveBeenCalledTimes(2);
+      expect(robot.keyTap).toHaveBeenCalledWith('backspace', []);
       expect(robot.keyTap).toHaveBeenCalledWith('audio_play');
       expect(robot.keyTap).not.toHaveBeenCalledWith('enter', []);
       expect(robot.mouseClick).toHaveBeenCalled();
@@ -242,6 +256,28 @@ describe('WsGateway', () => {
     }
     const cross = pairedSocket(key, '');
     expect(await new Promise(resolve => cross.on('closed', resolve))).toBe('4001');
+  });
+
+  it('shares fixed remote controls with licensed phones without accepting arbitrary system keys', async () => {
+    jest.clearAllMocks();
+    const ws = pairedSocket();
+    try {
+      await new Promise<void>(resolve => ws.on('message', text => {
+        const message = JSON.parse(text);
+        if (message.type === 'CONNECTED') {
+          ws.send(JSON.stringify({ type: 'LOCAL_CONTROL', control: 'tab' }));
+          ws.send(JSON.stringify({ type: 'BASIC_KEY', key: 'Enter' }));
+          ws.send(JSON.stringify({ type: 'LOCAL_CONTROL', control: 'audio_mute' }));
+        }
+        if (message.type === 'ACTION_RESULT' && message.buttonId === 'audio_mute') resolve();
+      }));
+      expect(robot.keyTap).toHaveBeenCalledTimes(2);
+      expect(robot.keyTap).toHaveBeenCalledWith('enter', []);
+      expect(robot.keyTap).toHaveBeenCalledWith('audio_mute');
+    } finally {
+      ws.close();
+      jest.clearAllMocks();
+    }
   });
 
   it('sends initial connection state on connect', (done) => {

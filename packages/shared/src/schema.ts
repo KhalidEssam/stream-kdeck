@@ -251,11 +251,19 @@ export const localControls = ['files', 'calculator', 'audio_prev', 'audio_play',
 export type LocalControl = typeof localControls[number];
 export interface LocalControlMessage { type: 'LOCAL_CONTROL'; control: LocalControl }
 
+export interface BasicKeyMessage { type: 'BASIC_KEY'; key: string }
+
+// One printable Unicode scalar or an editing key. Never a chord or named shortcut.
+export function isBasicKey(key: unknown): key is string {
+  return typeof key === 'string' && (key === 'Enter' || key === 'Backspace' || /^[^\p{Cc}\p{Cs}]$/u.test(key));
+}
+
 export function allowsLocalMessage(message: unknown): message is
-  LocalControlMessage | MouseMoveMessage | MouseClickMessage | MouseScrollMessage {
+  LocalControlMessage | BasicKeyMessage | MouseMoveMessage | MouseClickMessage | MouseScrollMessage {
   if (!message || typeof message !== 'object') return false;
   const data = message as Record<string, unknown>;
   switch (data.type) {
+    case 'BASIC_KEY': return isBasicKey(data.key);
     case 'LOCAL_CONTROL': return localControls.some(control => control === data.control);
     case 'MOUSE_CLICK': return (data.button === 'left' || data.button === 'right' || data.button === 'middle')
       && (data.action === 'click' || data.action === 'down' || data.action === 'up');
@@ -267,6 +275,9 @@ export function allowsLocalMessage(message: unknown): message is
 
 export interface ConnectedMessage {
   access?: DeckAccess;
+  desktopName?: string;
+  basicTyping?: boolean;
+  systemControls?: boolean;
   type: 'CONNECTED';
   localObsStorage?: boolean;
   agentVersion: string;
@@ -605,6 +616,7 @@ export type AgentMessage =
 
 export type MobileMessage =
   | LocalControlMessage
+  | BasicKeyMessage
   | ButtonTapMessage
   | AddTileMessage
   | RemoveTileMessage
