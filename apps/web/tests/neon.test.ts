@@ -1,4 +1,6 @@
 import { NextRequest } from 'next/server';
+import { proxy } from '../proxy';
+import { ACCESS_TOKEN_COOKIE } from '../lib/auth/cookies';
 import { POST as startOAuth } from '../app/api/integrations/[slug]/oauth/start/route';
 import { GET as finishOAuth } from '../app/api/integrations/[slug]/oauth/callback/route';
 import { POST as disconnect } from '../app/api/integrations/[slug]/disconnect/route';
@@ -110,6 +112,32 @@ test('Neon server flows', async (t) => {
     await revoke(staff.token);
     assert.equal(await readSession(staff.token), null);
     assert.ok((await listUsers()).some(user => user.id === id));
+  });
+
+  await t.test('owners need staff sign-in even when already signed in to their customer dashboard', async () => {
+    const owner = await ensureAccount('owner-login@example.invalid');
+    await sql`UPDATE kdeck.identities SET role='owner' WHERE id=${owner}`;
+    const visit = (path: string, token: string) => proxy(new NextRequest('https://example.invalid' + path, {
+      headers: { cookie: `${ACCESS_TOKEN_COOKIE}=${token}` },
+    }));
+    for (const scope of ['account', 'google', 'support'] as const) {
+      const { token } = await createSession(owner, scope);
+      for (const path of ['/admin', '/admin/platform', '/admin/users?page=2']) {
+        const response = await visit(path, token);
+        assert.equal(response.status, 307);
+        const redirect = new URL(response.headers.get('location')!);
+        assert.equal(redirect.pathname, '/admin/login');
+        assert.equal(redirect.searchParams.get('next'), path);
+      }
+      assert.equal((await visit('/admin/login', token)).status, 200);
+      assert.equal((await visit('/dashboard', token)).status, 200);
+    }
+    const verified = await createSession(owner, 'staff');
+    assert.equal((await visit('/admin', verified.token)).status, 200);
+    assert.equal((await visit('/admin/platform', verified.token)).status, 200);
+    const admin = await createSession(id, 'staff');
+    assert.equal((await visit('/admin', admin.token)).status, 200);
+    assert.equal((await visit('/admin/platform', admin.token)).headers.get('location'), 'https://example.invalid/forbidden');
   });
 
   await t.test('mobile code delivery, replay protection, password setup and logout', async () => {

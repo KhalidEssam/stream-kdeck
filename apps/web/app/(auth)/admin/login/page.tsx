@@ -4,6 +4,14 @@ import { FormEvent, useState } from 'react';
 
 type Step = 'credentials' | 'mfa';
 
+function staffDestination() {
+  const next = new URLSearchParams(window.location.search).get('next');
+  if (!next?.startsWith('/admin/')) return '/admin';
+  const url = new URL(next, window.location.origin);
+  if (!url.pathname.startsWith('/admin/') || url.pathname === '/admin/login') return '/admin';
+  return url.pathname + url.search;
+}
+
 export default function AdminLoginPage() {
   const [step, setStep]         = useState<Step>('credentials');
   const [email, setEmail]       = useState('');
@@ -28,7 +36,10 @@ export default function AdminLoginPage() {
     };
 
     if (!response.ok) {
-      setError(data.error === 'FORBIDDEN' ? 'This account does not have staff access.' : 'Invalid email or password.');
+      if (data.error === 'FORBIDDEN') setError('This account does not have staff access.');
+      else if (data.error === 'INVALID_CREDENTIALS') setError('Invalid email or password.');
+      else if (response.status === 429) setError('Too many attempts. Try again in a few minutes.');
+      else setError('We couldn’t send the staff code. Please try again later.');
       setLoading(false);
       return;
     }
@@ -55,7 +66,7 @@ export default function AdminLoginPage() {
       return;
     }
 
-    window.location.assign('/admin');
+    window.location.replace(staffDestination());
   }
 
   if (step === 'mfa') {
@@ -101,7 +112,7 @@ export default function AdminLoginPage() {
       <form className="status-card" onSubmit={submitCredentials}>
         <p className="eyebrow">Staff</p>
         <h1>Admin sign in</h1>
-        <a href="/login">Set a new password using your email sign-in link</a>
+        <p>Admins and owners sign in separately from the customer dashboard. Enter your password, then verify the eight-digit code we email you.</p>
         <label className="field">
           <span>Email</span>
           <input
@@ -126,6 +137,7 @@ export default function AdminLoginPage() {
         <button className="primary" type="submit" disabled={loading}>
           {loading ? 'Signing in...' : 'Sign in'}
         </button>
+        <a className="nav-link" href="/login">Set a new password using your email sign-in link</a>
       </form>
     </main>
   );

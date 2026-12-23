@@ -27,6 +27,11 @@ export async function proxy(request: NextRequest) {
   const session = await readSession(token);
   if (!session || session.scope === "device") return redirectToLogin(request);
 
+  // Customer and staff sign-ins share a cookie. Only staff sign-in verifies the email code.
+  if (pathname.startsWith("/admin") && session.scope !== "staff") {
+    return redirectToLogin(request);
+  }
+
   if (pathname.startsWith("/admin/platform") && session.role !== "owner") {
     return NextResponse.redirect(new URL("/forbidden", request.url));
   }

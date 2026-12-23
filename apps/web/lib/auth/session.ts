@@ -46,7 +46,7 @@ export async function requireLicensed(): Promise<CurrentSession> {
 
 export async function requireStaff(): Promise<CurrentSession & { user: SessionUser & { role: StaffRole } }> {
   const session = await getCurrentSession();
-  if (!session) {
+  if (session?.user.scope !== 'staff') {
     redirect('/admin/login');
   }
 
