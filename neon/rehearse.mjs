@@ -92,6 +92,7 @@ export async function rehearse(target, snapshot, commit = false) {
     }
     await target.query(await readFile(new URL('auth.sql', import.meta.url), 'utf8'));
     await target.query(await readFile(new URL('deletion.sql', import.meta.url), 'utf8'));
+    await target.query(await readFile(new URL('license-transfers.sql', import.meta.url), 'utf8'));
     if (commit) {
       if (typeof snapshot.identities !== 'string') throw new Error('Unsupported account state');
       const {

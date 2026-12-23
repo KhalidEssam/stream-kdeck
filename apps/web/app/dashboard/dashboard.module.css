@@ -106,7 +106,7 @@
 .panel :global(.dashboard-action-stack) :global(.inline-actions) { margin-top: 0; }
 .panel :global(.license-key) { font-size: 1.125rem; letter-spacing: .04em; }
 .panel :global(.field) { grid-template-columns: minmax(0, 1fr); }
-.panel :global(.field) input { min-width: 0; }
+.panel :global(.field) :is(input,select) { min-width: 0; width: 100%; }
 .deletion { border-top: 1px solid var(--line-strong); }
 .deletion summary, .shell [role="alert"] { color: var(--danger); }
 .shell [role="status"] { color: var(--success); font-size: .9375rem; }

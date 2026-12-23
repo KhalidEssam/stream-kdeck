@@ -31,6 +31,8 @@ export default async function BillingPage() {
             <div><dt>License issued</dt><dd>{formatDate(license.createdAt)}</dd></div>
             {license.paymobOrderId && <div><dt>Order reference</dt><dd>{license.paymobOrderId}</dd></div>}
           </dl>
+          {purchases.length > 1 && license.status !== 'revoked' &&
+            <Link href={`/dashboard/license?license=${license.id}`}>Manage this license →</Link>}
         </section>
       ))}
       {!purchases.length && !subscriptions.length && <p>No purchases found for this account.</p>}

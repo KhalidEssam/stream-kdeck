@@ -50,14 +50,56 @@ export function RevealLicenseKey({ licenseKey }: { licenseKey: string }) {
   );
 }
 
-export function ResendKeyButton() {
+export function TransferRequest({ licenseId, pending, reasons }: {
+  licenseId: string;
+  pending?: string;
+  reasons: Record<string, string>;
+}) {
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!window.confirm(pending ? 'Cancel this transfer request?' :
+      'Request a move? Once staff approve, the old key will stop working. Return here for your replacement key.')) return;
+    const reason = new FormData(event.currentTarget).get('reason');
+    setLoading(true);
+    const problem = await postAction('/api/dashboard/transfer', 'Unable to confirm. Refresh and check the request before trying again.',
+      { licenseId, action: pending ? 'cancel' : 'request', requestId: pending, reason });
+    if (problem) {
+      setError(problem);
+      setLoading(false);
+      return;
+    }
+    window.location.reload();
+  }
+
+  return <form className="dashboard-action-stack" onSubmit={submit}>
+    {pending ? <p>Transfer requested. Your current key works until staff approve the move. Refresh this page to check for your replacement key.</p> : <>
+      <p>Approval retires your current key and desktop session. Your replacement key will appear here. Your purchase and credits stay with your account.</p>
+      <label className="field">
+        <span>Reason for moving</span>
+        <select name="reason" className="secondary" required defaultValue="">
+          <option value="" disabled>Choose a reason</option>
+          {Object.entries(reasons).map(([value,label]) => <option key={value} value={value}>{label}</option>)}
+        </select>
+      </label>
+    </>}
+    <button className="secondary" type="submit" disabled={loading}>
+      {loading ? 'Saving…' : pending ? 'Cancel request' : 'Request transfer'}
+    </button>
+    {error && <p role="alert" className="error">{error}</p>}
+  </form>;
+}
+
+export function ResendKeyButton({ licenseId }: { licenseId: string }) {
   const [status, setStatus] = useState<'idle' | 'loading' | 'sent'>('idle');
   const [error, setError] = useState<string | null>(null);
 
   async function resend() {
     setStatus('loading');
     setError(null);
-    const problem = await postAction('/api/dashboard/resend-key', 'Could not send the key. Check your connection and retry.');
+    const problem = await postAction('/api/dashboard/resend-key?license=' + encodeURIComponent(licenseId), 'Could not send the key. Check your connection and retry.');
     setError(problem);
     setStatus(problem ? 'idle' : 'sent');
   }

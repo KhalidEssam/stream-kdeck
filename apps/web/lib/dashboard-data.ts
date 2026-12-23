@@ -49,16 +49,24 @@ export interface CustomerUsage {
   tokensOut: number | null;
 }
 
-export async function getDesktopLicense(userId: string, email: string | null) {
+export async function getDesktopLicense(userId: string, email: string | null, licenseId: string | null = null) {
   // A later purchase or revocation must not hide the PC already in use.
-  const [row] = await sql`SELECT * FROM kdeck.licenses WHERE user_id = ${userId}
-    ORDER BY CASE status WHEN 'active' THEN 0 WHEN 'unused' THEN 1 ELSE 2 END,
-      created_at DESC, id LIMIT 1`;
+  const [row] = await sql`SELECT l.*, v.version, t.id AS transfer_id, t.status AS transfer_status
+    FROM kdeck.licenses l
+    LEFT JOIN kdeck.current_license_versions v ON v.license_id=l.id
+    LEFT JOIN LATERAL (
+      SELECT id,status FROM kdeck.license_transfers WHERE license_id=l.id
+      ORDER BY requested_at DESC,id DESC LIMIT 1
+    ) t ON true
+    WHERE user_id = ${userId} AND (${licenseId}::uuid IS NULL OR l.id=${licenseId})
+    ORDER BY CASE l.status WHEN 'active' THEN 0 WHEN 'unused' THEN 1 ELSE 2 END,
+      l.created_at DESC, l.id LIMIT 1`;
   const license = mapLicense(row);
   const licenseKey = email && license?.paymobOrderId && license.status !== 'revoked'
-    ? deriveLicenseKey({ email, plan: license.planId, paymobOrderId: license.paymobOrderId })
+    ? deriveLicenseKey({ email, plan: license.planId, paymobOrderId: license.paymobOrderId }, row.version)
     : null;
-  return { license, licenseKey };
+  const last = typeof row?.transfer_id === 'string' ? { id: row.transfer_id, status: String(row.transfer_status) } : null;
+  return { license, licenseKey, last };
 }
 
 export async function getBillingHistory(userId: string) {

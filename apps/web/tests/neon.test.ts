@@ -30,9 +30,10 @@ import { GET as catalog, POST as agentPost } from '../app/api/agent/[action]/rou
 import { generate } from '../lib/ai';
 import { handler } from '../lib/auth/handlers';
 import { getBillingHistory, getCustomerDashboard, getDesktopLicense } from '../lib/dashboard-data';
-import { provisionPaidOrder } from '../lib/licenses';
+import { deriveLicenseKey, provisionPaidOrder } from '../lib/licenses';
 import { checkExistingSubscriptionForCheckout } from '../lib/subscriptions';
-import { listUsers } from '../lib/admin-data';
+import { getAdminStats, getUser, getLicense, listLicenses, listSubscriptions, listUsers, parseSearch } from '../lib/admin-data';
+import { requestTransfer, reviewTransfer, cancelTransfer, transferHistory } from '../lib/license-transfer';
 import { createOAuthState, consumeOAuthState } from '../lib/integrations/oauth/state';
 import { getCloudToken, upsertCloudTokens } from '../lib/integrations/oauth/tokens';
 
@@ -60,7 +61,7 @@ test('Neon server flows', async (t) => {
       await admin.end();
     }
   });
-  for (const file of ['schema.sql', 'auth.sql', 'deletion.sql']) {
+  for (const file of ['schema.sql', 'auth.sql', 'deletion.sql', 'license-transfers.sql']) {
     await database().query(await readFile(new URL('../../../neon/' + file, import.meta.url), 'utf8'));
   }
   await t.test('review fixture uses ordinary password and device validation and rejects a local identity as a bearer', async () => {
@@ -556,5 +557,104 @@ test('Neon server flows', async (t) => {
       client.release();
     }
     assert.equal((await readSession(session.token))?.sub,sub);
+  });
+
+  await t.test('staff counts span all pages and lookup finds older customers and purchases', async () => {
+    const before = await getAdminStats();
+    const customer = await ensureAccount('history@example.invalid');
+    await sql`INSERT INTO kdeck.licenses(user_id,key_hash,status,device_name,paymob_order_id,created_at)
+      SELECT ${customer},gen_random_uuid()::text,'active','Studio '||n,'historic-'||n,now()-n*interval '1 day'
+      FROM generate_series(1,225) n`;
+    await sql`INSERT INTO kdeck.subscriptions(user_id,status,paymob_subscription_id)
+      SELECT ${customer},'active','demo-'||n FROM generate_series(1,215) n`;
+    const stats = await getAdminStats();
+    assert.equal(stats.totalCustomers,before.totalCustomers+1);
+    assert.equal(stats.totalLicenses,before.totalLicenses+225);
+    assert.equal(stats.activeLicenses,before.activeLicenses+225);
+    assert.equal(stats.activeSubscriptions,before.activeSubscriptions+215);
+    assert.equal(stats.recentLicenses.length,6);
+    const account = await getUser(customer);
+    assert.equal(account?.licenses.length,225);
+    assert.equal(account?.subscriptions.length,215);
+    const license = account!.licenses[224];
+    assert.equal((await getLicense(license.id))?.paymobOrderId,'historic-225');
+    assert.equal(await getLicense('invalid'),null);
+    for (const q of ['HISTORY@','historic-225','studio 225',license.id,customer,'demo-215']) {
+      assert.equal((await listUsers(parseSearch({ q },'users')))[0].id,customer);
+    }
+    assert.equal((await listUsers(parseSearch({ q:'%_' },'users'))).length,0);
+    const search = parseSearch({ q:'history@', filter:'active', page:'9' },'licenses');
+    assert.equal((await listLicenses(search))[24].id,license.id);
+    assert.equal((await listSubscriptions(search))[0].matches,215);
+    await sql`UPDATE kdeck.identities SET deleted_at=now() WHERE id=${customer}`;
+    assert.equal((await getAdminStats()).totalLicenses,before.totalLicenses);
+    assert.equal(await getUser(customer),null);
+    assert.equal(await getLicense(license.id),null);
+  });
+
+  await t.test('transfer requires the customer and staff, rotates the key once and preserves other sessions', async () => {
+    process.env.LICENSE_KEY_SECRET = randomUUID();
+    const email = 'move@example.invalid';
+    const userId = await ensureAccount(email);
+    const order = { userId, email, plan: 'desktop_license' as const, paymobOrderId: 'move-order' };
+    const key = deriveLicenseKey(order);
+    const [license] = await sql`INSERT INTO kdeck.licenses(user_id,key_hash,paymob_order_id,credits_used)
+      VALUES(${userId},${digest(key.toLowerCase())},${order.paymobOrderId},7) RETURNING id`;
+    const session = await createSession(userId,'account');
+    const customer = (await readSession(session.token))!;
+    const staffId = await ensureAccount('staff-transfer@example.invalid');
+    await sql`UPDATE kdeck.identities SET role='admin' WHERE id=${staffId}`;
+    const staff = (await readSession((await createSession(staffId,'staff')).token))!;
+    const history = () => transferHistory(license.id);
+    const request = () => requestTransfer(customer,license.id,'replacement');
+    assert.equal(await request(),false);
+    const device = await activate({ key, deviceFingerprint: 'previous' },'move');
+    const originalToken = (await device.json()).token;
+    assert.ok(await readSession(originalToken));
+    assert.equal(await requestTransfer({...customer,scope:'support'},license.id,'replacement'),false);
+    assert.equal(await requestTransfer({...customer,sub:staffId},license.id,'replacement'),false);
+    assert.equal(await request(),true);
+    assert.equal(await request(),false);
+    const first = (await history())[0].id;
+    assert.equal(await cancelTransfer(customer,license.id,first),true);
+    assert.equal(await reviewTransfer(staff,license.id,first,'approve'),false);
+    assert.equal(await request(),true);
+    assert.equal(await reviewTransfer(staff,license.id,(await history())[0].id,'decline'),true);
+    assert.ok(await readSession(originalToken));
+    assert.equal(await request(),true);
+    const requestId = (await history())[0].id;
+    assert.equal(await reviewTransfer(customer,license.id,requestId,'approve'),false);
+    const queue = await listLicenses(parseSearch({ filter:'pending' },'licenses'));
+    assert.equal(queue[0].id,license.id);
+    const approve = () => reviewTransfer(staff,license.id,requestId,'approve');
+    assert.deepEqual((await Promise.all([approve(),approve()])).sort(),[false,true]);
+    assert.equal((await history())[0].reviewer,staff.email);
+    assert.equal(await readSession(originalToken),null);
+    assert.equal((await readSession(session.token))?.sub,userId);
+    assert.equal((await activate({ key,deviceFingerprint:'previous' },'move')).ok,false);
+    const replacement = await getDesktopLicense(userId,email);
+    assert.equal(replacement.last?.status,'approved');
+    assert.equal((await getDesktopLicense(staffId,staff.email,license.id)).licenseKey,null);
+    assert.equal(replacement.license?.status,'unused');
+    assert.equal(replacement.license?.creditsUsed,7);
+    assert.notEqual(replacement.licenseKey,key);
+    assert.equal((await activate({ key:replacement.licenseKey,deviceFingerprint:'new' },'move')).ok,true);
+    assert.equal((await getDesktopLicense(userId,email)).license?.deviceFingerprint,'new');
+    global.fetch = async (_,opts) => {
+      assert.ok(JSON.parse(String(opts?.body)).text.includes(replacement.licenseKey));
+      return Response.json({ ok:true });
+    };
+    assert.equal((await provisionPaidOrder(order)).status,'already_processed');
+    assert.equal(await request(),true);
+    assert.equal(await cancelTransfer(customer,license.id,(await history())[0].id),true);
+    assert.equal((await getDesktopLicense(userId,email)).licenseKey,replacement.licenseKey);
+    assert.equal(await request(),true);
+    assert.equal(await reviewTransfer(staff,license.id,(await history())[0].id,'approve'),true);
+    const next = await getDesktopLicense(userId,email);
+    assert.notEqual(next.licenseKey,replacement.licenseKey);
+    assert.equal((await activate({ key:replacement.licenseKey,deviceFingerprint:'new' },'move')).ok,false);
+    assert.equal((await activate({ key:next.licenseKey,deviceFingerprint:'latest' },'move')).ok,true);
+    await sql`DELETE FROM kdeck.accounts WHERE id=${userId}`;
+    assert.equal((await history()).length,0);
   });
 });

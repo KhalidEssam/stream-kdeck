@@ -3,37 +3,56 @@
 import { FormEvent, useState } from 'react';
 import { PlatformConfigRow } from '@/lib/platform-config';
 
-export function LicenseActions({ id }: { id: string }) {
-  const [loading, setLoading] = useState<string | null>(null);
+const prompts = {
+  approve: 'Approve this transfer? The old key and desktop session will stop working. The new key will appear in the customer dashboard.',
+  decline: 'Decline this transfer and keep the current PC active?',
+  revoke: 'Revoke this license and disable desktop access? This also closes any pending transfer.',
+  reset_credits: 'Reset the AI credits for this license?',
+};
+type Action = keyof typeof prompts;
+
+export function LicenseActions({ id, requestId }: { id: string; requestId?: string }) {
+  const [loading, setLoading] = useState<Action | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  async function run(action: 'revoke' | 'reset_credits') {
-    const prompt = action === 'revoke' ? 'Revoke this license and disable desktop access?' : 'Reset the AI credits for this license?';
-    if (!window.confirm(prompt)) return;
+  async function run(action: Action) {
+    if (!window.confirm(prompts[action])) return;
     setLoading(action);
     setError(null);
-    const response = await fetch(`/api/admin/licenses/${id}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action }),
-    });
-    if (!response.ok) {
-      const data = (await response.json()) as { error?: string; message?: string };
-      setError(data.message ?? data.error ?? 'Action failed.');
-      setLoading(null);
-      return;
+    try {
+      const response = await fetch(`/api/admin/licenses/${id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action, requestId }),
+      });
+      if (response.status === 409) {
+        setError('This license or request has changed. Refresh before trying again.');
+      } else if (response.ok && (await response.json()).ok) {
+        window.location.reload();
+        return;
+      } else {
+        setError('Action failed. Check your staff sign-in and try again.');
+      }
+    } catch {
+      setError('Could not confirm this change. Refresh and check the license before retrying.');
     }
-    window.location.reload();
+    setLoading(null);
   }
 
+  function actionButton(action: Action, label: string, style: string) {
+    return <button className={style} type="button" onClick={() => run(action)} disabled={loading !== null}>
+      {loading === action ? 'Saving…' : label}
+    </button>;
+  }
   return (
     <div className="inline-actions">
-      <button className="secondary danger" type="button" onClick={() => run('revoke')} disabled={loading !== null}>
-        {loading === 'revoke' ? 'Revoking...' : 'Revoke'}
-      </button>
-      <button className="secondary" type="button" onClick={() => run('reset_credits')} disabled={loading !== null}>
-        {loading === 'reset_credits' ? 'Resetting...' : 'Reset credits'}
-      </button>
+      {requestId ? <>
+        {actionButton('approve', 'Approve transfer', 'primary compact')}
+        {actionButton('decline', 'Decline', 'secondary')}
+      </> : <>
+        {actionButton('reset_credits', 'Reset credits', 'secondary')}
+        {actionButton('revoke', 'Revoke license', 'secondary danger')}
+      </>}
       {error && <p role="alert" className="error">{error}</p>}
     </div>
   );
@@ -49,18 +68,23 @@ export function PlatformConfigForm({ rows }: { rows: PlatformConfigRow[] }) {
     setError(null);
     const form = new FormData(event.currentTarget);
     const values = Object.fromEntries(rows.map((row) => [row.key, String(form.get(row.key) ?? '')]));
-    const response = await fetch('/api/admin/platform', {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ values }),
-    });
-    if (!response.ok) {
-      const data = (await response.json()) as { error?: string; message?: string };
-      setError(data.message ?? data.error ?? 'Could not save config.');
+    try {
+      const response = await fetch('/api/admin/platform', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ values }),
+      });
+      if (!response.ok) {
+        const data = (await response.json()) as { message?: string };
+        setError(data.message ?? 'Could not save settings. Check the values and try again.');
+        setStatus('idle');
+        return;
+      }
+      setStatus('saved');
+    } catch {
+      setError('Could not confirm the change. Refresh to check the saved values.');
       setStatus('idle');
-      return;
     }
-    setStatus('saved');
   }
 
   return (

@@ -16,6 +16,7 @@ interface ProvisionInput {
 interface UserLicenseSummary {
   paymobOrderId: string | null;
   planId: PlanId;
+  version: string | null;
 }
 
 export async function getUserLicenseByEmail(
@@ -30,13 +31,15 @@ export async function getUserLicenseByEmail(
 export async function getUserLicenseByUserId(
   userId: string,
 ): Promise<UserLicenseSummary | null> {
-  const [data] = await sql`SELECT paymob_order_id, plan_id FROM kdeck.licenses
+  const [data] = await sql`SELECT paymob_order_id, plan_id, v.version FROM kdeck.licenses l
+    LEFT JOIN kdeck.current_license_versions v ON v.license_id=l.id
     WHERE user_id = ${userId} AND status <> 'revoked' ORDER BY created_at LIMIT 1`;
 
   if (!data) return null;
   return {
     paymobOrderId: typeof data.paymob_order_id === 'string' ? data.paymob_order_id : null,
     planId: (data.plan_id ?? 'desktop_license') as PlanId,
+    version: data.version,
   };
 }
 
@@ -47,10 +50,12 @@ export async function provisionPaidOrder(input: ProvisionInput): Promise<{ statu
   const plan = await getPlanConfig(input.plan);
 
   // Idempotency: order already produced a license row
-  const [existingByOrder] = await sql`SELECT id, user_id FROM kdeck.licenses WHERE paymob_order_id = ${input.paymobOrderId}`;
+  const [existingByOrder] = await sql`SELECT id, user_id, status, plan_id, v.version FROM kdeck.licenses l
+    LEFT JOIN kdeck.current_license_versions v ON v.license_id=l.id WHERE paymob_order_id = ${input.paymobOrderId}`;
 
   if (existingByOrder) {
     if (existingByOrder.user_id !== userId) throw new Error('Order mismatch');
+    if (existingByOrder.status === 'revoked') return { status: 'already_processed' };
     if (plan.includesAiPro) {
       await ensureSubscription({
         userId: existingByOrder.user_id,
@@ -59,7 +64,7 @@ export async function provisionPaidOrder(input: ProvisionInput): Promise<{ statu
         paymobSubscriptionId: input.paymobSubscriptionId,
       });
     }
-    const licenseKey = deriveLicenseKey(input);
+    const licenseKey = deriveLicenseKey({ ...input, plan: existingByOrder.plan_id }, existingByOrder.version);
     await sendLicenseEmail({ to: input.email, licenseKey, planName: plan.name });
     return { status: 'already_processed' };
   }
@@ -85,12 +90,12 @@ export async function provisionPaidOrder(input: ProvisionInput): Promise<{ statu
       paymobOrderId: input.paymobOrderId,
       paymobSubscriptionId: input.paymobSubscriptionId,
     });
-    // Email the user their original key so they know it still works
+    // Upgrades preserve the current desktop key, including any replacement.
     const originalKey = deriveLicenseKey({
       email: input.email,
       plan: existingLicenseRow.planId,
       paymobOrderId: existingLicenseRow.paymobOrderId as string,
-    });
+    }, existingLicenseRow.version);
     await sendLicenseEmail({ to: input.email, licenseKey: originalKey, planName: plan.name });
     return { status: 'created' };
   }
@@ -136,17 +141,17 @@ async function ensureSubscription(input: {
         AND excluded.paymob_subscription_id IS NOT NULL AND subscriptions.status<>'cancelled'`;
 }
 
-export function deriveLicenseKey(input: Pick<ProvisionInput, 'email' | 'plan' | 'paymobOrderId'>): string {
+export function deriveLicenseKey(input: Pick<ProvisionInput, 'email' | 'plan' | 'paymobOrderId'>, version?: string | null): string {
   const digest = crypto
     .createHmac('sha256', getEnv('LICENSE_KEY_SECRET'))
-    .update(`${input.paymobOrderId}:${input.email.toLowerCase()}:${input.plan}`)
+    .update(`${input.paymobOrderId}:${input.email.toLowerCase()}:${input.plan}${version ? ':' + version : ''}`)
     .digest('hex')
     .toUpperCase();
   const chunks = digest.slice(0, 20).match(/.{1,4}/g) ?? [];
   return `CS-${chunks.join('-')}`;
 }
 
-function hashLicenseKey(licenseKey: string): string {
+export function hashLicenseKey(licenseKey: string): string {
   return crypto.createHash('sha256').update(licenseKey.toLowerCase().trim()).digest('hex');
 }
 

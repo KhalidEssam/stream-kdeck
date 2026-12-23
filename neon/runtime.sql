@@ -2,6 +2,8 @@
 -- Schema ownership and staff role changes stay with the migration owner.
 GRANT USAGE ON SCHEMA kdeck TO kdeck_runtime;
 GRANT SELECT ON ALL TABLES IN SCHEMA kdeck TO kdeck_runtime;
+GRANT INSERT (license_id,reason), UPDATE (status,reviewed_by,resolved_at)
+  ON kdeck.license_transfers TO kdeck_runtime;
 GRANT INSERT (id), UPDATE (auth_subject) ON kdeck.accounts TO kdeck_runtime;
 GRANT INSERT (id,email,password_hash), UPDATE (password_hash,last_sign_in_at,deleted_at)
   ON kdeck.identities TO kdeck_runtime;

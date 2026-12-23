@@ -34,9 +34,9 @@ export function DesktopSummary({ license, overview = false }: {
         </div>
         <div><dt>Desktop license</dt><dd>{license.planId === 'desktop_license' ? 'One-time purchase' : 'Included with AI Pro'}</dd></div>
       </dl>
-      {active && <details>
+      {active && overview && <details>
         <summary>Moving to a new PC?</summary>
-        <p>Your license covers one PC at a time. <a href="mailto:support@kdeck.rwaq.app?subject=Moving%20KDeck%20to%20a%20new%20PC">Ask support about moving your license</a> before activating a replacement. Include the order reference from <Link href="/dashboard/billing">Billing</Link> and keep your key private.</p>
+        <p>Your license covers one PC at a time. <Link href="/dashboard/license">Request a transfer</Link> before activating a replacement.</p>
       </details>}
       {active && !overview && <details>
         <summary>Manage paired phones</summary>

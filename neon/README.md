@@ -134,6 +134,26 @@ See the [deletion runbook](../docs/google-play-phase-1b.md) for backup and legac
    previous deployment if checks fail. After Neon has received writes,
    reconcile them first to preserve new accounts, payments and revocations.
 
+## Staff console and desktop transfers
+
+For an existing KDeck installation with the deletion schema, apply
+[license-transfers.sql](license-transfers.sql) once, then [runtime.sql](runtime.sql)
+as the schema owner in the same transaction before rolling out the web app.
+Fresh imports include the transfer schema. The existing license keys stay valid
+until staff approve a customer request. Verify a signed-in dashboard and
+the staff queue using the restricted login.
+
+The customer requests a move under License. Staff review pending transfers
+under Overview → License transfers. Approval removes the old device sessions
+and replaces the key on the same license. A customer with several purchases
+can choose the correct license in Billing. Older agents may retain cached
+offline access until their next check. Transfer history belongs to the
+license and is removed with the account.
+
+Keep the history and version view intact after approvals. Restoring an
+older web app that derives only original keys would show customers stale keys.
+Use a version-aware rollback build if needed.
+
 ## Local checks
 
 Use a disposable loopback PostgreSQL instance with database creation
