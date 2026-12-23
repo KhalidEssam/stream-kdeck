@@ -246,7 +246,7 @@ function Desktop() {
   );
 }
 
-export function Monitor() {
+export function Monitor({ children }: { children?: ReactNode }) {
   return (
     <svg aria-hidden="true" viewBox="0 0 1240 880" width="100%" style={{ display: 'block' }}>
       <defs>
@@ -261,7 +261,7 @@ export function Monitor() {
       <rect x="2" y="2" width="1236" height="718" rx="28" stroke="#62616d" strokeWidth="4" fill="#12111a" />
       <rect x="10" y="10" width="1220" height="698" rx="19" fill="#030307" />
       <g transform="translate(20 20)">
-        <Desktop />
+        {children ?? <Desktop />}
       </g>
     </svg>
   );

@@ -1,11 +1,66 @@
 import { releaseFeatures } from '../../../../packages/shared/src/release-policy';
 import Link from 'next/link';
 import { requireSession } from '@/lib/auth/session';
-import { getCustomerDashboard } from '@/lib/dashboard-data';
+import { getCustomerDashboard, getDesktopLicense, type CustomerDashboard } from '@/lib/dashboard-data';
+import { DesktopSummary, LicenseHelp, desktopState, formatDate } from './desktop';
+import { DesktopArt } from './desktop-art';
+import styles from './dashboard.module.css';
+
+export const metadata = { title: 'Your dashboard' };
 
 export default async function DashboardPage() {
-  const session = await requireSession();
-  const dashboard = await getCustomerDashboard(session.user.sub, session.user.email);
+  const { user } = await requireSession();
+  const dashboard = releaseFeatures.ai ? await getCustomerDashboard(user.sub, null) : null;
+  const { license } = dashboard ?? await getDesktopLicense(user.sub, null);
+  const state = desktopState(license);
+  if (!license || (state !== 'active' && state !== 'unused')) return <LicenseHelp license={license} />;
+  const active = state === 'active';
+
+  return (
+    <>
+      <section className={styles.hero}>
+        <div className={styles.intro}>
+          <span className={active ? styles.active : styles.ready}>
+            {active ? '✓  Desktop license active' : 'Ready to activate'}
+          </span>
+          <h1>{active ? `${license.deviceName?.trim() || 'Your PC'} is activated` : 'Activate your PC'}</h1>
+          <p>{active
+            ? 'Scan the pairing code in KDeck Agent with your Android phone to control this PC.'
+            : 'Install KDeck Agent on your Windows PC, then enter your license key from the tray menu.'}</p>
+        </div>
+        <DesktopArt active={active} />
+        {active ? <PairingGuide /> : (
+          <div className="inline-actions">
+            <Link href="/dashboard/license" className="primary compact">Get license key →</Link>
+            <Link href="/setup#download" className="secondary">Get KDeck Agent</Link>
+          </div>
+        )}
+      </section>
+      <DesktopSummary license={license} overview />
+      {dashboard && <Usage dashboard={dashboard} />}
+    </>
+  );
+}
+
+function PairingGuide() {
+  return (
+    <details className={styles.pair}>
+      <summary className="primary compact">
+        <span>Pair a phone</span><span>Close pairing guide</span>
+      </summary>
+      <div className={styles.guide}>
+        <ol>
+          <li>Connect both devices to the same private Wi-Fi network.</li>
+          <li>Open KDeck Agent near the Windows clock and choose <strong>Pair a phone</strong>.</li>
+          <li>Sign in to the Android app with this account. Scan the code on your PC within two minutes.</li>
+        </ol>
+        <p>Android access requires a Google Play invitation. <Link href="/setup#install">Troubleshoot pairing</Link></p>
+      </div>
+    </details>
+  );
+}
+
+function Usage({ dashboard }: { dashboard: CustomerDashboard }) {
   const percent =
     dashboard.credits.total > 0
       ? Math.min(100, Math.round((dashboard.credits.remaining / dashboard.credits.total) * 100))
@@ -13,35 +68,6 @@ export default async function DashboardPage() {
 
   return (
     <section className="workspace-grid">
-      <div className="workspace-intro">
-        <div>
-          <h2>{dashboard.license?.deviceName ? 'Desktop linked' : 'Connect your first desktop'}</h2>
-          <p>{dashboard.license?.deviceName
-            ? `Your license is linked to ${dashboard.license.deviceName}.`
-            : 'Copy your license key, then open KDeck Agent to activate it.'}</p>
-        </div>
-        <div className="inline-actions">
-          <Link href="/dashboard/license" className="primary compact">View license key</Link>
-          <Link href="/setup" className="secondary">Pairing guide</Link>
-        </div>
-      </div>
-      <article className="panel workspace-panel">
-        <h2>License</h2>
-        <div className="stat-row">
-          <span>Status</span>
-          <strong>{dashboard.license?.status ?? 'none'}</strong>
-        </div>
-        <div className="stat-row">
-          <span>Plan</span>
-          <strong>{dashboard.license?.planId?.replaceAll('_', ' ') ?? 'None'}</strong>
-        </div>
-        <div className="stat-row">
-          <span>Device</span>
-          <strong>{dashboard.license?.deviceName ?? 'not activated'}</strong>
-        </div>
-      </article>
-
-      {releaseFeatures.ai && <>
       <article className="panel workspace-panel">
         <h2>{dashboard.credits.label}</h2>
         <div className="stat-row">
@@ -92,12 +118,6 @@ export default async function DashboardPage() {
           </table>
         )}
       </article>
-      </>}
     </section>
   );
-}
-
-function formatDate(value: string | null | undefined): string {
-  if (!value) return 'not set';
-  return new Intl.DateTimeFormat('en', { dateStyle: 'medium' }).format(new Date(value));
 }

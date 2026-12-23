@@ -2,20 +2,34 @@
 
 import { FormEvent, useState } from 'react';
 
-export function RevealLicenseKey({ licenseKey }: { licenseKey: string | null }) {
-  const [revealed, setRevealed] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
-
-  if (!licenseKey) {
-    return <p className="fine-print">No license key is available for this account yet.</p>;
+async function postAction(path: string, fallback: string, body?: object): Promise<string | null> {
+  try {
+    const response = await fetch(path, {
+      method: 'POST',
+      ...(body && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
+    });
+    const result = await response.json();
+    if (response.ok && result.ok === true) return null;
+    if (response.status === 401) return 'Please sign in again and retry.';
+    if (response.status === 429) return 'Too many attempts. Wait a few minutes and retry.';
+    if (result.error === 'WEAK_PASSWORD') return 'Use a password of 8 or more characters, up to 72 bytes.';
+    return result.message || fallback;
+  } catch {
+    return fallback;
   }
+}
+
+export function RevealLicenseKey({ licenseKey }: { licenseKey: string }) {
+  const [revealed, setRevealed] = useState(false);
+  const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
 
   async function copy() {
+    setCopyState('idle');
     try {
-      await navigator.clipboard.writeText(licenseKey ?? '');
-      setMessage('Copied to clipboard.');
+      await navigator.clipboard.writeText(licenseKey);
+      setCopyState('copied');
     } catch {
-      setMessage('Could not copy. Reveal the key and copy it manually.');
+      setCopyState('failed');
     }
   }
 
@@ -23,14 +37,15 @@ export function RevealLicenseKey({ licenseKey }: { licenseKey: string | null }) 
     <div className="dashboard-action-stack">
       <code className="license-key">{revealed ? licenseKey : maskLicenseKey(licenseKey)}</code>
       <div className="inline-actions">
-        <button className="secondary" type="button" onClick={() => setRevealed((value) => !value)}>
+        <button className="secondary" type="button" aria-pressed={revealed} onClick={() => setRevealed((value) => !value)}>
           {revealed ? 'Hide key' : 'Reveal key'}
         </button>
         <button className="primary compact" type="button" onClick={copy}>
-          Copy key
+          {copyState === 'copied' ? '✓ Copied' : 'Copy key'}
         </button>
       </div>
-      {message && <p className="fine-print" role="status">{message}</p>}
+      {copyState === 'copied' && <p className="fine-print" role="status">Copied to clipboard.</p>}
+      {copyState === 'failed' && <p className="error" role="alert">Could not copy. Reveal the key and copy it manually.</p>}
     </div>
   );
 }
@@ -42,23 +57,18 @@ export function ResendKeyButton() {
   async function resend() {
     setStatus('loading');
     setError(null);
-    const response = await fetch('/api/dashboard/resend-key', { method: 'POST' });
-    if (!response.ok) {
-      const data = (await response.json()) as { error?: string; message?: string };
-      setError(data.message ?? data.error ?? 'Could not resend key.');
-      setStatus('idle');
-      return;
-    }
-    setStatus('sent');
+    const problem = await postAction('/api/dashboard/resend-key', 'Could not send the key. Check your connection and retry.');
+    setError(problem);
+    setStatus(problem ? 'idle' : 'sent');
   }
 
   return (
     <div>
-      <button className="primary compact" type="button" onClick={resend} disabled={status === 'loading'}>
-        {status === 'loading' ? 'Sending...' : 'Resend key'}
+      <button className="secondary compact" type="button" onClick={resend} disabled={status === 'loading'}>
+        {status === 'loading' ? 'Sending...' : 'Email my key'}
       </button>
-      {status === 'sent' && <p className="fine-print">License key sent if a license exists.</p>}
-      {error && <p className="error">{error}</p>}
+      {status === 'sent' && <p className="fine-print" role="status">Key sent to your account email.</p>}
+      {error && <p role="alert" className="error">{error}</p>}
     </div>
   );
 }
@@ -95,7 +105,7 @@ export function StartCheckoutButton({
       <button className="primary compact" type="button" onClick={startCheckout} disabled={loading}>
         {loading ? 'Opening Paymob...' : label}
       </button>
-      {error && <p className="error">{error}</p>}
+      {error && <p role="alert" className="error">{error}</p>}
     </div>
   );
 }
@@ -122,18 +132,18 @@ export function DisconnectService({ slug, name }: { slug: string; name: string }
   </div>;
 }
 
-export function CancelSubscriptionButton({ disabled }: { disabled: boolean }) {
+export function CancelSubscriptionButton({ multiple }: { multiple: boolean }) {
   const [status, setStatus] = useState<'idle' | 'loading' | 'done'>('idle');
   const [error, setError] = useState<string | null>(null);
 
   async function cancel() {
-    if (!window.confirm('Cancel AI Pro for this account?')) return;
+    if (!window.confirm(multiple ? 'Cancel all AI Pro subscriptions for this account?' : 'Cancel AI Pro for this account?')) return;
     setStatus('loading');
     setError(null);
-    const response = await fetch('/api/dashboard/cancel-subscription', { method: 'POST' });
-    if (!response.ok) {
-      const data = (await response.json()) as { error?: string; message?: string };
-      setError(data.message ?? data.error ?? 'Could not cancel subscription.');
+    const problem = await postAction('/api/dashboard/cancel-subscription',
+      'Cancellation unconfirmed. Charges may continue. Retry or contact support.');
+    if (problem) {
+      setError(problem);
       setStatus('idle');
       return;
     }
@@ -143,10 +153,10 @@ export function CancelSubscriptionButton({ disabled }: { disabled: boolean }) {
 
   return (
     <div>
-      <button className="secondary danger" type="button" onClick={cancel} disabled={disabled || status === 'loading'}>
-        {status === 'loading' ? 'Cancelling...' : 'Cancel subscription'}
+      <button className="secondary danger" type="button" onClick={cancel} disabled={status !== 'idle'}>
+        {status === 'loading' ? 'Cancelling...' : multiple ? 'Cancel all AI Pro subscriptions' : 'Cancel subscription'}
       </button>
-      {error && <p className="error">{error}</p>}
+      {error && <p role="alert" className="error">{error}</p>}
     </div>
   );
 }
@@ -175,15 +185,9 @@ export function PasswordSetupForm({ required }: { required?: boolean }) {
     }
 
     setStatus('saving');
-    const response = await fetch('/api/auth/set-password', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ password }),
-    });
-    const data = (await response.json()) as { error?: string };
-
-    if (!response.ok) {
-      setError(data.error === 'WEAK_PASSWORD' ? 'Password must be at least 8 characters.' : (data.error ?? 'Could not save password.'));
+    const problem = await postAction('/api/auth/set-password', 'Could not confirm the change. Check your connection and retry.', { password });
+    if (problem) {
+      setError(problem);
       setStatus('idle');
       return;
     }
@@ -194,7 +198,10 @@ export function PasswordSetupForm({ required }: { required?: boolean }) {
   }
 
   return (
-    <form className="dashboard-action-stack" onSubmit={save}>
+    <form className="dashboard-action-stack" onSubmit={save} onChange={() => {
+      if (status === 'saved') setStatus('idle');
+      if (error) setError(null);
+    }}>
       {required && (
         <p className="notice-banner">
           Choose a new password for your existing KDeck account.
@@ -225,25 +232,36 @@ export function PasswordSetupForm({ required }: { required?: boolean }) {
       <button className="primary compact" type="submit" disabled={status === 'saving'}>
         {status === 'saving' ? 'Saving...' : 'Save password'}
       </button>
-      {status === 'saved' && <p className="fine-print">Password saved. <a href="/dashboard">Open dashboard</a> or <a href="/admin/login">sign in as staff</a>.</p>}
-      {error && <p className="error">{error}</p>}
+      {status === 'saved' && <p className="fine-print" role="status">Password saved. {required && <a href="/dashboard">Open dashboard</a>}</p>}
+      {error && <p role="alert" className="error">{error}</p>}
     </form>
   );
 }
 
 export function LogoutButton() {
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   async function logout() {
-    await fetch('/api/auth/logout', { method: 'POST' });
+    setPending(true);
+    const problem = await postAction('/api/auth/logout', 'Sign out failed. Please retry.');
+    if (problem) {
+      setError(problem);
+      setPending(false);
+      return;
+    }
     window.location.assign('/login');
   }
 
   return (
-    <button className="secondary compact" type="button" onClick={logout}>
-      Sign out
-    </button>
+    <div>
+      <button className="secondary compact" type="button" onClick={logout} disabled={pending}>
+        {pending ? 'Signing out…' : 'Sign out'}
+      </button>
+      {error && <p role="alert" className="error">{error}</p>}
+    </div>
   );
 }
 
 function maskLicenseKey(key: string): string {
-  return `${key.slice(0, 7)}****-****-****-${key.slice(-4)}`;
+  return `${key.slice(0, 7)}-****-****-****-${key.slice(-4)}`;
 }

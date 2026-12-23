@@ -16,6 +16,7 @@
     "NEXT_PUBLIC_SITE_URL": "https://kdeck.rwaq.app",
     "GOOGLE_WEB_CLIENT_ID": "1089764679158-cekma07lbnedghvnjdps29l4dlrcddp4.apps.googleusercontent.com",
     "EMAIL_FROM": "KDeck <kdeck@rwaq-meet.com>",
+    "LICENSE_EMAIL_FROM": "KDeck <support@kdeck.rwaq.app>",
     "PAYMOB_CURRENCY": "EGP",
     "KDECK_PAYMENTS_PAUSED": "true",
     "KDECK_REMOTE_ENABLED": "true",

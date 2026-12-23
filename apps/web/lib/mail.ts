@@ -6,7 +6,7 @@ export async function sendLicenseEmail(input: {
   planName: string;
 }): Promise<void> {
   const apiKey = getOptionalEnv('RESEND_API_KEY');
-  const from = getEnv('EMAIL_FROM', 'KDeck <licenses@example.com>');
+  const from = getEnv('LICENSE_EMAIL_FROM', 'KDeck <support@kdeck.rwaq.app>');
   const subject = 'Your KDeck license key';
   const text = [
     'Thanks for buying KDeck.',

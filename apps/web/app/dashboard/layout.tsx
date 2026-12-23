@@ -2,6 +2,7 @@ import { WorkspaceTabs } from '../components/workspace-tabs';
 import { Brand } from '../components/brand';
 import { requireLicensed } from '@/lib/auth/session';
 import { LogoutButton } from './dashboard-actions';
+import styles from './dashboard.module.css';
 
 const navItems = [
   { href: '/dashboard', label: 'Overview' },
@@ -14,19 +15,20 @@ export default async function DashboardLayout({ children }: { children: React.Re
   const session = await requireLicensed();
 
   return (
-    <main className="workspace-page">
-      <div className="workspace-shell">
-        <header className="workspace-header">
-          <div>
-            <Brand />
-            <h1>Your dashboard</h1>
-            <p>{session.user.email}</p>
-          </div>
-          <LogoutButton />
-        </header>
-        <WorkspaceTabs label="Dashboard" items={navItems} />
-        {children}
-      </div>
+    <main className={styles.shell}>
+      <header className={styles.header}>
+        <Brand />
+        <span>{session.user.email}</span>
+        <LogoutButton />
+      </header>
+      <WorkspaceTabs label="Dashboard" items={navItems} />
+      {session.user.scope === 'support' && <p className="notice-banner">Read-only support view</p>}
+      {children}
+      <footer className={styles.footer}>
+        <a href="/setup#download">Get KDeck</a>
+        <a href="/setup#install">Setup guide</a>
+        <a href="mailto:support@kdeck.rwaq.app">Contact support</a>
+      </footer>
     </main>
   );
 }

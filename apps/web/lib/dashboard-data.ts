@@ -49,19 +49,43 @@ export interface CustomerUsage {
   tokensOut: number | null;
 }
 
-export async function getCustomerDashboard(userId: string, email: string | null): Promise<CustomerDashboard> {
+export async function getDesktopLicense(userId: string, email: string | null) {
+  // A later purchase or revocation must not hide the PC already in use.
+  const [row] = await sql`SELECT * FROM kdeck.licenses WHERE user_id = ${userId}
+    ORDER BY CASE status WHEN 'active' THEN 0 WHEN 'unused' THEN 1 ELSE 2 END,
+      created_at DESC, id LIMIT 1`;
+  const license = mapLicense(row);
+  const licenseKey = email && license?.paymobOrderId && license.status !== 'revoked'
+    ? deriveLicenseKey({ email, plan: license.planId, paymobOrderId: license.paymobOrderId })
+    : null;
+  return { license, licenseKey };
+}
 
-  const [[licenseRow], [subscriptionRow], usage] = await Promise.all([
-    sql`SELECT * FROM kdeck.licenses WHERE user_id = ${userId} ORDER BY created_at DESC LIMIT 1`,
+export async function getBillingHistory(userId: string) {
+  // Only show fulfilled purchases. Checkout intentions may expire without payment.
+  const [licenses, subscriptions] = await Promise.all([
+    sql`SELECT l.*, o.amount_cents, o.currency FROM kdeck.licenses l
+      LEFT JOIN kdeck.checkout_orders o ON o.order_id=l.paymob_order_id AND o.user_id=l.user_id
+      WHERE l.user_id=${userId} ORDER BY l.created_at DESC`,
+    sql`SELECT * FROM kdeck.subscriptions WHERE user_id=${userId} ORDER BY created_at DESC`,
+  ]);
+  return {
+    purchases: licenses.map(row => ({
+      license: mapLicense(row)!,
+      amountCents: typeof row.amount_cents === 'number' ? row.amount_cents : null,
+      currency: typeof row.currency === 'string' ? row.currency : null,
+    })),
+    subscriptions: subscriptions.map(row => mapSubscription(row)!),
+  };
+}
+
+export async function getCustomerDashboard(userId: string, email: string | null): Promise<CustomerDashboard> {
+  const [{ license, licenseKey }, [subscriptionRow], usage] = await Promise.all([
+    getDesktopLicense(userId, email),
     sql`SELECT * FROM kdeck.subscriptions WHERE user_id = ${userId} ORDER BY created_at DESC LIMIT 1`,
     sql`SELECT * FROM kdeck.ai_usage_log WHERE user_id = ${userId} ORDER BY used_at DESC LIMIT 8`,
   ]);
-  const license = mapLicense(licenseRow);
   const subscription = mapSubscription(subscriptionRow);
-  const licenseKey =
-    email && license?.paymobOrderId
-      ? deriveLicenseKey({ email, plan: license.planId, paymobOrderId: license.paymobOrderId })
-      : null;
 
   return {
     email,

@@ -29,7 +29,7 @@ import { activate, deviceAction } from '../lib/agent';
 import { GET as catalog, POST as agentPost } from '../app/api/agent/[action]/route';
 import { generate } from '../lib/ai';
 import { handler } from '../lib/auth/handlers';
-import { getCustomerDashboard } from '../lib/dashboard-data';
+import { getBillingHistory, getCustomerDashboard, getDesktopLicense } from '../lib/dashboard-data';
 import { provisionPaidOrder } from '../lib/licenses';
 import { checkExistingSubscriptionForCheckout } from '../lib/subscriptions';
 import { listUsers } from '../lib/admin-data';
@@ -207,6 +207,9 @@ test('Neon server flows', async (t) => {
 
   await t.test('payment retries and upgrades preserve the original license and account', async () => {
     process.env.LICENSE_KEY_SECRET = randomUUID();
+    const { vars } = JSON.parse(await readFile(new URL('../wrangler.jsonc', import.meta.url), 'utf8'));
+    assert.equal(vars.LICENSE_EMAIL_FROM, 'KDeck <support@kdeck.rwaq.app>');
+    process.env.LICENSE_EMAIL_FROM = vars.LICENSE_EMAIL_FROM;
     const email = 'buyer@example.invalid';
     const buyer = await ensureAccount(email);
     const order = { userId: buyer, email, plan: 'desktop_license' as const, paymobOrderId: 'order-1' };
@@ -215,6 +218,7 @@ test('Neon server flows', async (t) => {
     global.fetch = async (_url, options) => {
       const message = JSON.parse(String(options?.body));
       assert.equal(message.to, email);
+      assert.equal(message.from, 'KDeck <support@kdeck.rwaq.app>');
       keys.add(message.text.match(/CS-[A-F0-9-]+/)[0]);
       return Response.json({ ok: true });
     };
@@ -230,6 +234,30 @@ test('Neon server flows', async (t) => {
       [{ paymob_order_id: 'order-2' }]);
     assert.equal((await checkExistingSubscriptionForCheckout(upgrade)).exists, true);
     assert.equal(await passwordLogin(email, 'unverified', true), null);
+  });
+
+  await t.test('dashboard keeps an activated PC selected and shows only fulfilled purchases for this account', async () => {
+    process.env.LICENSE_KEY_SECRET = randomUUID();
+    const email = 'desktop@example.invalid';
+    const customer = await ensureAccount(email);
+    await sql`INSERT INTO kdeck.checkout_orders(order_id,user_id,plan,amount_cents,currency)
+      VALUES ('desktop-paid',${customer},'desktop_license',1299,'USD'),
+             ('desktop-unpaid',${customer},'desktop_license',2500,'USD')`;
+    await sql`INSERT INTO kdeck.licenses(user_id,key_hash,status,device_fingerprint,paymob_order_id,created_at)
+      VALUES (${customer},${randomUUID()},'active','test-pc','desktop-paid',now()-interval '1 day'),
+             (${customer},${randomUUID()},'revoked',null,'desktop-old',now())`;
+    const { license, licenseKey } = await getDesktopLicense(customer, email);
+    assert.equal(license?.deviceName, null);
+    assert.equal(license?.deviceFingerprint, 'test-pc');
+    assert.ok(licenseKey);
+    assert.equal((await getDesktopLicense(customer, null)).licenseKey, null);
+    const { purchases, subscriptions } = await getBillingHistory(customer);
+    assert.deepEqual(purchases.map(p => [p.license.paymobOrderId, p.amountCents, p.currency]), [
+      ['desktop-old', null, null], ['desktop-paid', 1299, 'USD'],
+    ]);
+    assert.equal(subscriptions.length, 0);
+    await sql`UPDATE kdeck.licenses SET status='revoked' WHERE user_id=${customer}`;
+    assert.equal((await getDesktopLicense(customer, email)).licenseKey, null);
   });
 
   await t.test('OAuth state is single-use and encrypted tokens round-trip', async () => {
