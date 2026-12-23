@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { WorkspaceTabs } from '../components/workspace-tabs';
 import { Brand } from '../components/brand';
 import { requireLicensed } from '@/lib/auth/session';
@@ -19,6 +20,11 @@ export default async function DashboardLayout({ children }: { children: React.Re
       <header className={styles.header}>
         <Brand />
         <span>{session.user.email}</span>
+        {session.user.showAdminLink && (
+          <Link className="nav-link" href="/admin" prefetch={false} aria-label="Admin dashboard">
+            Admin<span className={styles.adminLabel}>&nbsp;dashboard</span>
+          </Link>
+        )}
         <LogoutButton />
       </header>
       <WorkspaceTabs label="Dashboard" items={navItems} />

@@ -101,6 +101,7 @@ test('Neon server flows', async (t) => {
     assert.equal(hits.filter(Boolean).length, 1);
     const account = await createSession(id, 'account');
     assert.equal((await readSession(account.token))?.role, null);
+    assert.equal((await readSession(account.token))?.showAdminLink, true);
     assert.ok(await setPassword(account.token, 'new-password'));
     assert.equal((await passwordLogin(email, 'new-password'))?.id, id);
     assert.equal(await passwordLogin(email, 'bad-password'), null);
@@ -122,6 +123,9 @@ test('Neon server flows', async (t) => {
     }));
     for (const scope of ['account', 'google', 'support'] as const) {
       const { token } = await createSession(owner, scope);
+      const session = await readSession(token);
+      assert.equal(session?.showAdminLink, scope !== 'support');
+      assert.equal(session?.role, null);
       for (const path of ['/admin', '/admin/platform', '/admin/users?page=2']) {
         const response = await visit(path, token);
         assert.equal(response.status, 307);
@@ -133,11 +137,17 @@ test('Neon server flows', async (t) => {
       assert.equal((await visit('/dashboard', token)).status, 200);
     }
     const verified = await createSession(owner, 'staff');
+    assert.equal((await readSession(verified.token))?.showAdminLink, true);
     assert.equal((await visit('/admin', verified.token)).status, 200);
     assert.equal((await visit('/admin/platform', verified.token)).status, 200);
     const admin = await createSession(id, 'staff');
+    assert.equal((await readSession(admin.token))?.showAdminLink, true);
     assert.equal((await visit('/admin', admin.token)).status, 200);
     assert.equal((await visit('/admin/platform', admin.token)).headers.get('location'), 'https://example.invalid/forbidden');
+    await sql`UPDATE kdeck.identities SET role=NULL WHERE id=${owner}`;
+    assert.equal((await readSession(verified.token))?.showAdminLink, false);
+    const customer = await createSession(owner, 'account');
+    assert.equal((await readSession(customer.token))?.showAdminLink, false);
   });
 
   await t.test('mobile code delivery, replay protection, password setup and logout', async () => {

@@ -10,6 +10,8 @@ export interface SessionUser {
   sub: string;
   email: string;
   role: StaffRole | null;
+  /** Navigation only. Staff authorization requires the verified session role. */
+  showAdminLink: boolean;
   scope: Scope;
   deviceId: string | null;
   passwordSet: boolean;
@@ -53,6 +55,7 @@ export async function readSession(token: string): Promise<SessionUser | null> {
   const [user] = await sql<SessionUser>`
     SELECT i.id AS sub,i.email,s.scope,s.device_id AS "deviceId",i.password_hash IS NOT NULL AS "passwordSet",
       CASE WHEN s.scope='staff' THEN i.role END AS role,
+      (s.scope IN ('account','google','staff') AND coalesce(i.role IN ('admin','owner'),false)) AS "showAdminLink",
       l.id IS NOT NULL AS licensed, p.id IS NOT NULL AS "aiPro",
       greatest(0,coalesce(p.credits_remaining,q.desktop-l.credits_used,0)) AS "creditsRemaining",
       CASE WHEN p.id IS NOT NULL THEN q.pro WHEN l.id IS NOT NULL THEN q.desktop ELSE 0 END AS "creditQuota"

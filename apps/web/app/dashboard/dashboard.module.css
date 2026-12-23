@@ -115,7 +115,7 @@
 
 @media (max-width: 46rem) {
   .shell { padding: 20px 16px 32px; }
-  .header { margin-bottom: 14px; }
+  .header { margin-bottom: 14px; column-gap: 8px; }
   .header > span { order: 1; width: 100%; }
   .shell :global(.workspace-tabs) { justify-content: space-between; gap: 0 8px; }
   .shell :global(.workspace-tabs) a { font-size: .9rem; }
@@ -127,6 +127,9 @@
   .panel :global(.license-key) { font-size: .9375rem; letter-spacing: 0; padding: 12px 8px; }
   .footer { gap: 0 14px; font-size: .875rem; }
   .footer a:last-child { margin-inline-start: 0; }
+}
+@media (max-width: 25rem) {
+  .adminLabel { display: none; }
 }
 @media (max-width: 19rem) {
   .shell :global(.workspace-tabs) { display: grid; grid-template-columns: 1fr 1fr; text-align: center; }
