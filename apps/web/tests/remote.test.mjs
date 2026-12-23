@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { randomBytes } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { build } from 'esbuild';
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 import { remoteRole, signTicket, verifyTicket } from '../lib/remote.ts';
@@ -123,18 +124,27 @@ test('a reconnect can replace stale sockets without a late close tearing down th
 
 test('Worker isolates account and desktop rooms, consumes tickets once and forwards records both ways',
   { timeout: 30000 }, async t => {
+    const config = JSON.parse(readFileSync(new URL('../wrangler.jsonc', import.meta.url), 'utf8'));
+    const binding = config.durable_objects.bindings.find(b => b.name === 'REMOTE_ROOMS');
+    assert.ok(config.migrations.some(m => m.new_sqlite_classes?.includes(binding.class_name)));
     const script = (await build({
-      stdin: { contents: `import {upgradeRemote} from './remote-relay.mjs';
-        export {RemoteRoom} from './remote-relay.mjs';
-        export default {fetch:upgradeRemote};`, resolveDir: process.cwd() },
+      entryPoints: [config.main],
+      // Exercise the real Worker router and class export without requiring a Next build.
+      plugins: [{ name: 'stub-next', setup(b) {
+        b.onResolve({ filter: /^\.\/\.open-next\/worker\.js$/ }, () => ({ path: 'next', namespace: 'stub' }));
+        b.onLoad({ filter: /.*/, namespace: 'stub' }, () => ({
+          contents: 'export default { fetch: () => new Response("Next fallback") }',
+        }));
+      } }],
       bundle: true, format: 'esm', write: false,
     })).outputFiles[0].text;
     const mf = new Miniflare(convertV4MiniflareOptions({
-      script, modules: true, compatibilityDate: '2026-11-01',
-      durableObjects: { REMOTE_ROOMS: { className: 'RemoteRoom', useSQLite: true } },
-      bindings: { KDECK_REMOTE_ENABLED: 'true', KDECK_REMOTE_SECRET: secret },
+      script, modules: true, compatibilityDate: config.compatibility_date, compatibilityFlags: config.compatibility_flags,
+      durableObjects: { [binding.name]: { className: binding.class_name, useSQLite: true } },
+      bindings: { KDECK_REMOTE_ENABLED: config.vars.KDECK_REMOTE_ENABLED, KDECK_REMOTE_SECRET: secret },
     }));
     t.after(() => mf.dispose());
+    assert.equal(await (await mf.dispatchFetch('https://test.invalid/')).text(), 'Next fallback');
     const connect = ticket => mf.dispatchFetch('https://test.invalid/api/remote/socket', {
       headers: { Upgrade: 'websocket', Authorization: 'Bearer ' + ticket, role: 'agent' },
     });

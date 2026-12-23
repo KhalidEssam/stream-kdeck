@@ -14,6 +14,11 @@ npm run deploy:worker --workspace apps/web
 
 The deploy command rebuilds the Worker. Use the workspace scripts so the
 build removes OpenNext's embedded dotenv defaults before deployment.
+Keep the explicit `--config wrangler.jsonc` on the deploy step. This deploys
+`worker.mjs` directly, including the `RemoteRoom` export and scheduled handler.
+Automatic framework detection runs a separate OpenNext settings proxy that
+cannot load the internal Durable Object. This app has no OpenNext cache to
+populate or version mapping to publish. Revisit that if either is enabled.
 Keep private settings in Worker secrets. Redeploying retains those secrets.
 The current deployment uses `NEON_DATABASE_URL` with the restricted runtime
 role, `KDECK_AUTH_SECRET`, `CRON_SECRET`, `RESEND_API_KEY`, `LICENSE_KEY_SECRET`,
